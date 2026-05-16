@@ -75,7 +75,7 @@ void setting_menu_set_focused_item(setting_menu_e item)
         {
             scroll_view_t* scroll_view = SCROLL_VIEW(scroll_widget);
             scroll_view->xoffset_end = scroll_view->xoffset ;
-            scroll_view->yoffset_end = scroll_view->yoffset + offset * 50;
+            scroll_view->yoffset_end = scroll_view->yoffset + offset * 62;
 
             scroll_view_set_offset(scroll_widget, scroll_view->xoffset_end, scroll_view->yoffset_end);
         }

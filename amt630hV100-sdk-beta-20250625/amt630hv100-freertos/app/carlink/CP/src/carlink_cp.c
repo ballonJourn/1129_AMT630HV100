@@ -19,7 +19,8 @@
 #include <task.h>
 #include "carlink_common.h"
 #include "board.h"
-
+#include "vehicle_param/vehicle_param.h"
+#include "config/hcn_config.h"
 
 #if CARLINK_CP
 
@@ -384,6 +385,7 @@ static void onEventCarplay(void* ctx, const struct carlink_event *ev)
 		case CARLINK_EVENT_BT_IAP_READY: {
 			pctx->mIapReady = true;
 			printf("%s:%d\r\n", __func__, __LINE__);
+			vehicle_set_data(VEH_CARLINK_CP_STATUS, 1);
 			start_cp(pctx);
             break;
         }
@@ -394,6 +396,8 @@ static void onEventCarplay(void* ctx, const struct carlink_event *ev)
 				carplay_stop();
 			}
 			pctx->mIapReady = false;
+			vehicle_set_data(VEH_CARLINK_CP_STATUS, 0);
+
             break;
         }
         case CARLINK_EVENT_WIFI_CONNECT: {
@@ -402,6 +406,7 @@ static void onEventCarplay(void* ctx, const struct carlink_event *ev)
 		case CARLINK_EVENT_MSG_SESSION_CONNECT: {
 			printf("CARLINK_EVENT_MSG_SESSION_CONNECT\r\n");
 			pctx->mCarplayConnected = 1;
+			vehicle_set_data(VEH_CARLINK_CP_STATUS, 1);
             break;
         }
 		case CARLINK_EVENT_MSG_SESSION_STOP: {
@@ -412,6 +417,7 @@ static void onEventCarplay(void* ctx, const struct carlink_event *ev)
 				}
 			} else {
 				pctx->mCarplayConnected = 0;
+				vehicle_set_data(VEH_CARLINK_CP_STATUS, 0);
 				carlink_bt_open();
 				printf("%s:%d\r\n", __func__, __LINE__);
 				start_cp(pctx);
@@ -442,6 +448,10 @@ static void carplay_iap_data_read(void* ctx, const void* buf, int len)
 
 static void  taskInitCarlinkCpProc(void* param)
 {
+	printf("cp task start\r\n");
+	while (vehicle_get_data(VEH_CARLINK_URL_STATUS) == 0) {
+		vTaskDelay(pdMS_TO_TICKS(100));
+	}
 	struct carplay_ctx* pctx = &g_cp_handle;
 	struct carlink_event ev = {0};
 	int ret  = -1;
@@ -529,6 +539,7 @@ static void  taskInitCarlinkCpProc(void* param)
 
 static void carplay_init_parameter()
 {
+	printf("cp init parameter\r\n");
 	g_link_info->link_type 							= CARPLAY_WIRELESS;
 
 	g_link_info->iap2_name = IAP2NAME;

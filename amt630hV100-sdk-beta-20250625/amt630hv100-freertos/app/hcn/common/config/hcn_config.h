@@ -67,8 +67,8 @@ extern "C" {
 #endif
 
 ///< OSD显示设置, UI显示大小
-#define OSD_WIDTH      800
-#define OSD_HEIGHT     480       
+#define OSD_WIDTH      1024
+#define OSD_HEIGHT     600       
 
 /**
  * @brief memory config 以FreeRTos + AWTK为例

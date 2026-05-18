@@ -157,6 +157,7 @@ static void iap2_msg_wl_carplay_update(void *ctx, int status)//手机端"Carplay
 	struct carplay_ctx* pctx = (struct carplay_ctx*)ctx;
 	
 	pctx->mPhoneCarplayFlag = status;
+	vehicle_set_data(VEH_CARLINK_CP_PHONE_DEV_STATUS, status);
 	printf("%s:%d status:%d %d\r\n", __func__, __LINE__, status, pctx->mPhoneCarplayFlag);
 }
 //static void iap2_msg_language_update(void *ctx, const char *lang){}
@@ -396,15 +397,13 @@ static void onEventCarplay(void* ctx, const struct carlink_event *ev)
 				carplay_stop();
 			}
 			pctx->mIapReady = false;
-			vehicle_set_data(VEH_CARLINK_CP_STATUS, 0);
-
             break;
         }
         case CARLINK_EVENT_WIFI_CONNECT: {
             break;
         }
 		case CARLINK_EVENT_MSG_SESSION_CONNECT: {
-			printf("CARLINK_EVENT_MSG_SESSION_CONNECT\r\n");
+			printf("\r\nCARLINK_EVENT_MSG_SESSION_CONNECT\r\n");
 			pctx->mCarplayConnected = 1;
 			vehicle_set_data(VEH_CARLINK_CP_STATUS, 1);
             break;
@@ -418,6 +417,7 @@ static void onEventCarplay(void* ctx, const struct carlink_event *ev)
 			} else {
 				pctx->mCarplayConnected = 0;
 				vehicle_set_data(VEH_CARLINK_CP_STATUS, 0);
+				vehicle_set_data(VEH_CARLINK_CP_PHONE_DEV_STATUS, 0);
 				carlink_bt_open();
 				printf("%s:%d\r\n", __func__, __LINE__);
 				start_cp(pctx);

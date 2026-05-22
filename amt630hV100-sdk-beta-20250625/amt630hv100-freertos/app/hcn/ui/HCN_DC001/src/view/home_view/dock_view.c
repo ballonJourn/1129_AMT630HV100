@@ -1,7 +1,7 @@
 #include "dock_view.h"
 
 const char* home_dock_widget_name[ICON_NUM_MAX] = {
-    "icon_info" , "icon_navi" , "icon_music" , "icon_phone" , "icon_setting" , " "
+    "icon_info" , "icon_navi" , "icon_music" , "icon_phone" , "icon_setting" , " " , "icon_dvr"
 } ;
 
 static widget_t* home_dock_widget[ICON_NUM_MAX] = { NULL };

@@ -358,13 +358,14 @@ void main(void)
 		SendUartString("read sysinfo fail, use default.\r\n");
 		SetDefaultSysInfo();
 	}
-        gpio_direction_output(HCN_LCD_DISPLAY_EN_GPIO, 1);
-        lvds_avdd_init();
+
 	pSysInfo = GetSysInfo();
 	//pSysInfo->update_status = UPDATE_STATUS_START;
 	//pSysInfo->update_media_type = UPDATE_MEDIA_USB;
 	if (pSysInfo->update_status == UPDATE_STATUS_START) {
 			///< 屏幕供电
+		gpio_direction_output(HCN_LCD_DISPLAY_EN_GPIO, 1);
+        lvds_avdd_init();
 		lcd_init();
 		wdt_stop();
 

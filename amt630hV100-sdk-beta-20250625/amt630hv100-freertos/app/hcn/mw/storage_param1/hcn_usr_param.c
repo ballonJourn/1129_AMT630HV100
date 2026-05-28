@@ -206,7 +206,7 @@ void check_start_source(uint8_t start_src) {
         usr_param.usr_set.mile_format = 0;
         usr_param.usr_set.mile_display = 0,
         usr_param.usr_set.language = 0;
-        usr_param.usr_set.theme = 1;
+        usr_param.usr_set.theme = 0;
         usr_param.usr_set.bt_switch = 1;
         usr_param.usr_set.tpms_unit = 0;
         usr_param.usr_set.brightness = 3;

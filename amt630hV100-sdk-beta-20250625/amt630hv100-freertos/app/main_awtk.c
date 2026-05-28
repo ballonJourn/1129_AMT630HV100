@@ -906,14 +906,14 @@ __no_init static uint8_t vgHeap[VG_HEAP_SIZE];
 #endif
 
 #ifdef CARLINK_ENABLE
-static char qr_text_buf[100] = {0};	//手机互联二维码数据缓存
+static char qr_text_buf[256] = {0};	//手机互联二维码数据缓存
 
 int get_qr_text_buf(char *buf, int len)
 {
 	int ret = -1;
 	int qr_len = strlen(qr_text_buf);
 
-	if ((qr_len > 0) && (len > qr_len)) {
+	if ((qr_len > 0) && (len >= qr_len)) {
 		strcpy(buf, qr_text_buf);
 		ret = 0;
 	}

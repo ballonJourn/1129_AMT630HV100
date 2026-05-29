@@ -3,6 +3,7 @@
 
 #include "config/hcn_config.h"
 
+#define  ENABLE_BD_USB_DVR_FUNC  1
 /********** display configuration **********/
 #define LCD_INTERFACE_TTL		0
 #define LCD_INTERFACE_LVDS		1

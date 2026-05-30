@@ -93,6 +93,7 @@ static BaseType_t prvParameterIperfCommand( char *pcWriteBuffer, size_t xWriteBu
 static BaseType_t prvDVRCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 static BaseType_t prvDVRStatusCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 static BaseType_t prvDVRViewCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
+static BaseType_t prvDVRDisplayCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 #endif
 
 /*
@@ -242,6 +243,15 @@ static const CLI_Command_Definition_t xDVRViewCommand =
 	prvDVRViewCommand, /* The function to run. */
 	1 /* One parameter is expected. */
 };
+
+/* Structure that defines the "dvrdsp" command line command. */
+static const CLI_Command_Definition_t xDVRDisplayCommand =
+{
+	"dvrdsp",
+	"\r\ndvrdsp [x] [y] [w] [h]:\r\n Set DVR display window position and size\r\n",
+	prvDVRDisplayCommand, /* The function to run. */
+	4 /* Four parameters are expected: x y width height */
+};
 #endif
 /*-----------------------------------------------------------*/
 
@@ -280,6 +290,7 @@ void vRegisterSampleCLICommands( void )
 	FreeRTOS_CLIRegisterCommand( &xDVRCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRStatusCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRViewCommand );
+	FreeRTOS_CLIRegisterCommand( &xDVRDisplayCommand );
 #endif
 }
 /*-----------------------------------------------------------*/
@@ -848,6 +859,8 @@ extern uint16_t dvr_get_photo_list_count(void);
 extern uint8_t dvr_get_view_mode(void);
 extern int dvr_api_check_exists(void);
 extern int dvr_api_is_running(void);
+extern void dvr_api_set_display_window(int32_t x, int32_t y, int32_t width, int32_t height);
+extern void dvr_api_get_display_window(int32_t *x, int32_t *y, int32_t *width, int32_t *height);
 
 /*
  * Implements the "dvr" command line command.
@@ -1040,6 +1053,80 @@ static BaseType_t prvDVRViewCommand( char *pcWriteBuffer, size_t xWriteBufferLen
     else
     {
         sprintf( pcWriteBuffer, "DVR: Usage: dvrview [0|1|2|3|4] (0=front, 1=rear, 2=f+r, 3=r+f, 4=hzh)\r\n" );
+    }
+
+    return pdFALSE;
+}
+
+/*
+ * Implements the "dvrdsp" command line command.
+ * Usage: dvrdsp [x] [y] [w] [h] - Set display window position and size
+ *        dvrdsp -1 - Get current display window settings
+ */
+static BaseType_t prvDVRDisplayCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+    const char *pcParameter;
+    BaseType_t xParameterStringLength;
+    int32_t x, y, w, h;
+
+    ( void ) pcCommandString;
+    ( void ) xWriteBufferLen;
+    configASSERT( pcWriteBuffer );
+
+    /* Obtain the first parameter string. */
+    pcParameter = FreeRTOS_CLIGetParameter(
+        pcCommandString,
+        1,
+        &xParameterStringLength );
+
+    if( pcParameter != NULL )
+    {
+        /* Check if it's a get status request (-1) */
+        if( strncmp( pcParameter, "-1", strlen( "-1" ) ) == 0 )
+        {
+            dvr_api_get_display_window( &x, &y, &w, &h );
+            sprintf( pcWriteBuffer, "DVR Display Window: x=%d y=%d w=%d h=%d\r\n", x, y, w, h );
+        }
+        else
+        {
+            /* Get x parameter */
+            x = atoi( pcParameter );
+
+            /* Get y parameter */
+            pcParameter = FreeRTOS_CLIGetParameter( pcCommandString, 2, &xParameterStringLength );
+            if( pcParameter == NULL )
+            {
+                sprintf( pcWriteBuffer, "DVR: Usage: dvrdsp [x] [y] [w] [h] or dvrdsp -1 to get current settings\r\n" );
+                return pdFALSE;
+            }
+            y = atoi( pcParameter );
+
+            /* Get w parameter */
+            pcParameter = FreeRTOS_CLIGetParameter( pcCommandString, 3, &xParameterStringLength );
+            if( pcParameter == NULL )
+            {
+                sprintf( pcWriteBuffer, "DVR: Usage: dvrdsp [x] [y] [w] [h] or dvrdsp -1 to get current settings\r\n" );
+                return pdFALSE;
+            }
+            w = atoi( pcParameter );
+
+            /* Get h parameter */
+            pcParameter = FreeRTOS_CLIGetParameter( pcCommandString, 4, &xParameterStringLength );
+            if( pcParameter == NULL )
+            {
+                sprintf( pcWriteBuffer, "DVR: Usage: dvrdsp [x] [y] [w] [h] or dvrdsp -1 to get current settings\r\n" );
+                return pdFALSE;
+            }
+            h = atoi( pcParameter );
+
+            /* Set display window */
+            dvr_api_set_display_window( x, y, w, h );
+            sprintf( pcWriteBuffer, "DVR: Display window set to x=%d y=%d w=%d h=%d\r\n", x, y, w, h );
+        }
+    }
+    else
+    {
+        sprintf( pcWriteBuffer, "DVR: Usage: dvrdsp [x] [y] [w] [h] or dvrdsp -1 to get current settings\r\n" );
     }
 
     return pdFALSE;

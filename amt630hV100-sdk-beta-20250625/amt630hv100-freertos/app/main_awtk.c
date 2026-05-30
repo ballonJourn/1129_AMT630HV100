@@ -174,6 +174,12 @@ static uint8_t dvr_view_mode = 0;  // 0:front, 1:rear, 2:f+r, 3:r+f, 4:hzh
 static uint16_t dvr_video_list_count = 0;
 static uint16_t dvr_photo_list_count = 0;
 
+// Display window configuration (for external control)
+static int32_t dvr_display_x = 0;       // X coordinate of display window
+static int32_t dvr_display_y = 0;       // Y coordinate of display window
+static int32_t dvr_display_width = LCD_WIDTH;   // Width of display window
+static int32_t dvr_display_height = LCD_HEIGHT; // Height of display window
+
 // Framerate statistics
 static uint32_t dvr_frame_count = 0;
 static uint32_t dvr_frame_count_last = 0;
@@ -567,7 +573,7 @@ static int dvr_decode_and_display(st_dvr_capture_t *cap, uint32_t jpg_size)
            jpginfo.dec_width, jpginfo.dec_height, (uint32_t)cap->dst_buf[next_idx], LCD_WIDTH, LCD_HEIGHT);
     #endif
     ret = pxp_scaler_rotate(yaddr, uvaddr, vaddr, format, jpginfo.dec_width, jpginfo.dec_height,
-                            (uint32_t)cap->dst_buf[next_idx], 0, PXP_OUT_FMT_RGB565, LCD_WIDTH, LCD_HEIGHT, 0);
+                            (uint32_t)cap->dst_buf[next_idx], 0, PXP_OUT_FMT_RGB565, dvr_display_width, dvr_display_height, 0);
     if (ret) {
         #if JPEG_DEBUG_PRINT
         printf("DVR: pxp_scaler_rotate failed\n");
@@ -576,10 +582,10 @@ static int dvr_decode_and_display(st_dvr_capture_t *cap, uint32_t jpg_size)
     }
 
     LcdOsdInfo info = {0};
-    info.x = 0;
-    info.y = 0;
-    info.width = LCD_WIDTH;
-    info.height = LCD_HEIGHT;
+    info.x = dvr_display_x;
+    info.y = dvr_display_y;
+    info.width = dvr_display_width;
+    info.height = dvr_display_height;
     info.format = LCD_OSD_FORAMT_RGB565;
     info.yaddr = (uint32_t)cap->dst_buf[next_idx];
 
@@ -1287,6 +1293,39 @@ int dvr_api_is_running(void)
 {
     return (dvr_task_handle != NULL) ? 1 : 0;
 }
+
+// DVR control API - Set display window position and size
+// x/y: window top-left coordinates
+// width/height: window size
+// Note: This affects the OSD layer display area, PXP scales content to fit
+void dvr_api_set_display_window(int32_t x, int32_t y, int32_t width, int32_t height)
+{
+    dvr_display_x = x;
+    dvr_display_y = y;
+    dvr_display_width = width;
+    dvr_display_height = height;
+    printf("DVR: set display window - x:%d y:%d w:%d h:%d\n", x, y, width, height);
+}
+
+// DVR control API - Get display window position and size
+void dvr_api_get_display_window(int32_t *x, int32_t *y, int32_t *width, int32_t *height)
+{
+    if (x) *x = dvr_display_x;
+    if (y) *y = dvr_display_y;
+    if (width) *width = dvr_display_width;
+    if (height) *height = dvr_display_height;
+    printf("DVR: get display window - x:%d y:%d w:%d h:%d\n", dvr_display_x, dvr_display_y, dvr_display_width, dvr_display_height);
+}
+
+// DVR control API - Reset display window to full screen
+void dvr_api_reset_display_window(void)
+{
+    dvr_display_x = 0;
+    dvr_display_y = 0;
+    dvr_display_width = LCD_WIDTH;
+    dvr_display_height = LCD_HEIGHT;
+    printf("DVR: reset display window to full screen\n");
+}
 #endif
 
 /**********************
@@ -1895,7 +1934,7 @@ static void usb_read_thread(void *para)
 			#if ENABLE_BD_USB_DVR_FUNC
 			// Check if elene file exists and start DVR task if found
 			// #ifdef USB_SUPPORT
-				
+			dvr_api_set_display_window(100, 50, 800, 480);
 			dvr_start_if_elene_exists();
 			// #endif
 			#endif

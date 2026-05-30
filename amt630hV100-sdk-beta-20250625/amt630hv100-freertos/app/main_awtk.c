@@ -180,6 +180,9 @@ static int32_t dvr_display_y = 0;       // Y coordinate of display window
 static int32_t dvr_display_width = LCD_WIDTH;   // Width of display window
 static int32_t dvr_display_height = LCD_HEIGHT; // Height of display window
 
+// Preview mode control flag (for skip jpeg decode when UI not in preview)
+static uint8_t dvr_preview_enable = 0;  // 0: skip jpeg decode, 1: enable jpeg decode
+
 // Framerate statistics
 static uint32_t dvr_frame_count = 0;
 static uint32_t dvr_frame_count_last = 0;
@@ -669,6 +672,11 @@ static int dvr_capture_get_pic_process(st_dvr_capture_t *cap)
     /* Skip JPEG processing when waiting for file list response */
     if (dvr_skip_jpeg_process) {
         ff_fseek(fp, 0, FF_SEEK_SET);
+        return -1;
+    }
+
+    /* Skip JPEG decode when UI is not in preview mode (dvr_preview_enable == 0) */
+    if (!dvr_preview_enable) {
         return -1;
     }
 
@@ -1325,6 +1333,29 @@ void dvr_api_reset_display_window(void)
     dvr_display_width = LCD_WIDTH;
     dvr_display_height = LCD_HEIGHT;
     printf("DVR: reset display window to full screen\n");
+}
+
+// DVR control API - Enable/disable preview mode (jpeg decode)
+// enable: 0=disable preview (skip jpeg decode), 1=enable preview (run jpeg decode)
+void dvr_api_set_preview_enable(uint8_t enable)
+{
+    dvr_preview_enable = enable;
+    printf("DVR: preview enable set to %d\n", enable);
+
+    /* Restore UI layer when preview is disabled */
+    if (enable == 0) {
+        ark_lcd_osd_enable(LCD_UI_LAYER, 1);
+        ark_lcd_set_osd_sync(LCD_UI_LAYER);
+        ark_lcd_osd_enable(LCD_VIDEO_LAYER, 0);
+        ark_lcd_set_osd_sync(LCD_VIDEO_LAYER);
+        printf("DVR: UI layer restored\n");
+    }
+}
+
+// DVR control API - Get preview mode status
+uint8_t dvr_api_get_preview_enable(void)
+{
+    return dvr_preview_enable;
 }
 #endif
 

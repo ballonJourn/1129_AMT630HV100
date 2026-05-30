@@ -94,6 +94,7 @@ static BaseType_t prvDVRCommand( char *pcWriteBuffer, size_t xWriteBufferLen, co
 static BaseType_t prvDVRStatusCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 static BaseType_t prvDVRViewCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 static BaseType_t prvDVRDisplayCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
+static BaseType_t prvDVRPreviewCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 #endif
 
 /*
@@ -252,6 +253,15 @@ static const CLI_Command_Definition_t xDVRDisplayCommand =
 	prvDVRDisplayCommand, /* The function to run. */
 	4 /* Four parameters are expected: x y width height */
 };
+
+/* Structure that defines the "dvrpreview" command line command. */
+static const CLI_Command_Definition_t xDVRPreviewCommand =
+{
+	"dvrpreview",
+	"\r\ndvrpreview [0|1]:\r\n Enable/disable DVR preview mode (0=disable jpeg decode, 1=enable)\r\n",
+	prvDVRPreviewCommand, /* The function to run. */
+	1 /* One parameter is expected. */
+};
 #endif
 /*-----------------------------------------------------------*/
 
@@ -291,6 +301,7 @@ void vRegisterSampleCLICommands( void )
 	FreeRTOS_CLIRegisterCommand( &xDVRStatusCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRViewCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRDisplayCommand );
+	FreeRTOS_CLIRegisterCommand( &xDVRPreviewCommand );
 #endif
 }
 /*-----------------------------------------------------------*/
@@ -861,6 +872,8 @@ extern int dvr_api_check_exists(void);
 extern int dvr_api_is_running(void);
 extern void dvr_api_set_display_window(int32_t x, int32_t y, int32_t width, int32_t height);
 extern void dvr_api_get_display_window(int32_t *x, int32_t *y, int32_t *width, int32_t *height);
+extern void dvr_api_set_preview_enable(uint8_t enable);
+extern uint8_t dvr_api_get_preview_enable(void);
 
 /*
  * Implements the "dvr" command line command.
@@ -1127,6 +1140,50 @@ static BaseType_t prvDVRDisplayCommand( char *pcWriteBuffer, size_t xWriteBuffer
     else
     {
         sprintf( pcWriteBuffer, "DVR: Usage: dvrdsp [x] [y] [w] [h] or dvrdsp -1 to get current settings\r\n" );
+    }
+
+    return pdFALSE;
+}
+
+/*
+ * Implements the "dvrpreview" command line command.
+ * Usage: dvrpreview [0|1] - 0=disable preview (skip jpeg decode), 1=enable preview
+ *        dvrpreview -1 - Get current preview status
+ */
+static BaseType_t prvDVRPreviewCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+    const char *pcParameter;
+    BaseType_t xParameterStringLength;
+
+    ( void ) pcCommandString;
+    ( void ) xWriteBufferLen;
+    configASSERT( pcWriteBuffer );
+
+    /* Obtain the first parameter string. */
+    pcParameter = FreeRTOS_CLIGetParameter(
+        pcCommandString,
+        1,
+        &xParameterStringLength );
+
+    if( pcParameter != NULL )
+    {
+        /* Check if it's a get status request (-1) */
+        if( strncmp( pcParameter, "-1", strlen( "-1" ) ) == 0 )
+        {
+            uint8_t enable = dvr_api_get_preview_enable();
+            sprintf( pcWriteBuffer, "DVR Preview: %s (dvr_preview_enable=%d)\r\n",
+                     enable ? "Enabled" : "Disabled", enable );
+        }
+        else
+        {
+            uint8_t enable = (uint8_t)atoi( pcParameter );
+            dvr_api_set_preview_enable( enable ? 1 : 0 );
+            sprintf( pcWriteBuffer, "DVR Preview: %s\r\n", enable ? "Enabled" : "Disabled" );
+        }
+    }
+    else
+    {
+        sprintf( pcWriteBuffer, "DVR: Usage: dvrpreview [0|1] or dvrpreview -1 to get status\r\n" );
     }
 
     return pdFALSE;

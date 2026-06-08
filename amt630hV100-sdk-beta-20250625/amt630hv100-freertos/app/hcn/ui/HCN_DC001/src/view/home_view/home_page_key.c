@@ -5,7 +5,6 @@
 #include "home_view_interface.h"
 #include "common/navigator.h"
 #include "proxy/bluetooth_data.h"
-#include "dvr_api.h"
 
 void home_page_deal_key_set()
 {
@@ -31,9 +30,12 @@ void home_page_deal_key_set()
             setting_menu_set_focused_item(get_current_menu_index());
             break;
         case ICON_DVR:
-            set_current_level(MENU_LEVEL_1);
-            /* Start DVR preview when entering DVR page */
-            // dvr_start_preview();
+            /* Open DVR as independent transparent window ON TOP of home_page.
+             * MUST NOT use navigator_replace() — that destroys home_page,
+             * but global timers (50ms/500ms) still reference home_page widgets
+             * through static pointers, causing Data Abort on freed memory.
+             * navigator_to() keeps home_page alive underneath. */
+            navigator_to(DVR_PAGE);
             break;
         default:
             break;

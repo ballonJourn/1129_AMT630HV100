@@ -227,7 +227,8 @@ Enter the map without navigation</language>
 <string name="OTA_started">
   <language name="zh_CN">启动成功</language>
   <language name="en_US">Startup Successful</language>
-</string><string name="dvr_front_video">
+</string>
+<string name="dvr_front_video">
   <language name="zh_CN">前摄视频</language>
   <language name="en_US">Front Video</language>
 </string>
@@ -282,4 +283,16 @@ Enter the map without navigation</language>
 <string name="dvr_cancel">
   <language name="zh_CN">取消</language>
   <language name="en_US">Cancel</language>
+</string>
+<string name="radar">
+  <language name="zh_CN">毫米波雷达</language>
+  <language name="en_US">Radar</language>
+</string>
+<string name="radar_on">
+  <language name="zh_CN">开</language>
+  <language name="en_US">ON</language>
+</string>
+<string name="radar_off">
+  <language name="zh_CN">关</language>
+  <language name="en_US">OFF</language>
 </string>

@@ -4514,6 +4514,18 @@
                     </file>
                 </group>
                 <group>
+                    <name>mmwave_radar</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\mmwave_radar\hcn_mmwave_radar.c</name>
+                    </file>
+                </group>
+                <group>
+                    <name>debug_cli</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\debug_cli\hcn_debug_cli.c</name>
+                    </file>
+                </group>
+                <group>
                     <name>mw_init</name>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\mw_init\hcn_mw_common.c</name>
@@ -4672,6 +4684,9 @@
                             <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\update_page.c</name>
                             </file>
+                            <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\dvr_page.c</name>
+                            </file>
                         </group>
                         <group>
                             <name>proxy</name>
@@ -4811,6 +4826,9 @@
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\unit.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\radar_switch.c</name>
                                 </file>
                             </group>
                             <group>

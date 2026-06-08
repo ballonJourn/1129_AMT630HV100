@@ -1,0 +1,662 @@
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/ArkmicroFiles/libboard-amt630hv100/include/board.h                               |   2 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/carlink/common/carlink_video.c                                               |   2 [32m+[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/mw/backlight/hcn_backlight.c                                             |   6 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/mw/storage_param1/hcn_usr_param.c                                        |   2 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/3rd/awtk-widget-qr/SConstruct                               |   8 [31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/SConstruct                                                  |  24 [31m---[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/bg_center.png                          | Bin [31m25926[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/bg_cricle.png                          | Bin [31m18107[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/bg_halo_0.png                          | Bin [31m21641[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/bg_halo_1.png                          | Bin [31m21641[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/bg_halo_2.png                          | Bin [31m21641[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/box_power_pointer.png                  | Bin [31m231[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/box_power_progress_n.png               | Bin [31m166[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/box_power_progress_p.png               | Bin [31m162[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_bluetooth_n.png                   | Bin [31m1059[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_bluetooth_p.png                   | Bin [31m747[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_dvr_n.png                         | Bin [31m640[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_dvr_p.png                         | Bin [31m461[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_instrument_n.png                  | Bin [31m1031[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_instrument_p.png                  | Bin [31m781[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_music_n.png                       | Bin [31m733[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_music_p.png                       | Bin [31m577[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_navi_n.png                        | Bin [31m1118[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_navi_p.png                        | Bin [31m788[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_settings_n.png                    | Bin [31m1482[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/dock_settings_p.png                    | Bin [31m1015[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/gear_d_n.png                           | Bin [31m676[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/gear_d_p.png                           | Bin [31m791[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/gear_n_n.png                           | Bin [31m378[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/gear_n_p.png                           | Bin [31m396[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/gear_r_n.png                           | Bin [31m687[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/gear_r_p.png                           | Bin [31m835[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_answer.png                        | Bin [31m2755[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_incoming_call.png                 | Bin [31m2894[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_0.png                         | Bin [31m160[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_1.png                         | Bin [31m986[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_10.png                        | Bin [31m6781[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_11.png                        | Bin [31m2672[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_12.png                        | Bin [31m2663[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_13.png                        | Bin [31m1703[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_14.png                        | Bin [31m3105[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_15.png                        | Bin [31m7019[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_16.png                        | Bin [31m5976[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_17.png                        | Bin [31m5499[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_18.png                        | Bin [31m3931[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_19.png                        | Bin [31m4694[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_2.png                         | Bin [31m1796[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_20.png                        | Bin [31m3902[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_21.png                        | Bin [31m4806[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_22.png                        | Bin [31m4410[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_23.png                        | Bin [31m3708[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_24.png                        | Bin [31m4199[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_25.png                        | Bin [31m3959[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_26.png                        | Bin [31m3740[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_27.png                        | Bin [31m5491[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_28.png                        | Bin [31m5634[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_29.png                        | Bin [31m4607[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_3.png                         | Bin [31m1767[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_30.png                        | Bin [31m5237[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_31.png                        | Bin [31m3635[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_4.png                         | Bin [31m2032[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_5.png                         | Bin [31m1955[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_51.png                        | Bin [31m2602[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_52.png                        | Bin [31m2604[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_53.png                        | Bin [31m160[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_54.png                        | Bin [31m3271[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_55.png                        | Bin [31m3282[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_56.png                        | Bin [31m3154[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_57.png                        | Bin [31m2991[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_58.png                        | Bin [31m2784[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_59.png                        | Bin [31m2658[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_6.png                         | Bin [31m2525[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_60.png                        | Bin [31m2513[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_61.png                        | Bin [31m1724[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_62.png                        | Bin [31m3463[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_63.png                        | Bin [31m3341[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_64.png                        | Bin [31m3326[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_65.png                        | Bin [31m3087[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_66.png                        | Bin [31m4574[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_67.png                        | Bin [31m3931[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_68.png                        | Bin [31m5634[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_69.png                        | Bin [31m4621[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_7.png                         | Bin [31m2551[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_70.png                        | Bin [31m3828[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_71.png                        | Bin [31m3828[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_72.png                        | Bin [31m3708[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_73.png                        | Bin [31m3635[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_74.png                        | Bin [31m4410[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_75.png                        | Bin [31m160[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_76.png                        | Bin [31m160[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_77.png                        | Bin [31m3118[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_78.png                        | Bin [31m3367[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_79.png                        | Bin [31m3362[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_8.png                         | Bin [31m2630[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_80.png                        | Bin [31m3347[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_nav_9.png                         | Bin [31m1653[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_next_n.png                        | Bin [31m1023[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_next_p.png                        | Bin [31m1665[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_pause_n.png                       | Bin [31m412[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_pause_p.png                       | Bin [31m1015[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_play_n.png                        | Bin [31m834[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_play_p.png                        | Bin [31m1493[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_pre_n.png                         | Bin [31m1034[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_pre_p.png                         | Bin [31m1702[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_riding_distance.png               | Bin [31m899[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/icon_riding_time.png                   | Bin [31m1245[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/left_bg_n.png                          | Bin [31m9516[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/left_bg_p.png                          | Bin [31m13769[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/music_bar.png                          | Bin [31m393[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/music_bar_bg.png                       | Bin [31m331[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/music_bar_bg_n.png                     | Bin [31m331[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_0.png                            | Bin [31m1461[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_1.png                            | Bin [31m338[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_2.png                            | Bin [31m1454[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_3.png                            | Bin [31m1656[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_4.png                            | Bin [31m937[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_5.png                            | Bin [31m1422[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_6.png                            | Bin [31m1727[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_7.png                            | Bin [31m575[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_8.png                            | Bin [31m1889[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_9.png                            | Bin [31m1736[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_bg.png                           | Bin [31m11834[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_level_bg.png                     | Bin [31m1170[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_level_n.png                      | Bin [31m262[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/power_progress.png                     | Bin [31m2592[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/progress_n.png                         | Bin [31m331[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/progress_p.png                         | Bin [31m393[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_bg.png                         | Bin [31m7281[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_bluebooth_open.png             | Bin [31m1685[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_line.png                       | Bin [31m1557[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_menu_selec.png                 | Bin [31m499[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_page_down_n.png                | Bin [31m637[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_page_down_p.png                | Bin [31m617[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_page_up_n.png                  | Bin [31m612[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_page_up_p.png                  | Bin [31m610[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_selected.png                   | Bin [31m5282[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/setting_tire_pressure_bg.png           | Bin [31m90358[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_0.png                            | Bin [31m2892[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_1.png                            | Bin [31m615[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_2.png                            | Bin [31m2749[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_3.png                            | Bin [31m3160[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_4.png                            | Bin [31m1703[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_5.png                            | Bin [31m2748[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_6.png                            | Bin [31m3304[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_7.png                            | Bin [31m1038[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_8.png                            | Bin [31m3724[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_9.png                            | Bin [31m3337[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/speed_p.png                            | Bin [31m1603[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_abs_n.png                          | Bin [31m2629[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_charge_n.png                       | Bin [31m918[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_gps_n.png                          | Bin [31m1645[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_left.png                           | Bin [31m1138[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_left_n.png                         | Bin [31m769[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_lock_n.png                         | Bin [31m2019[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_ready.png                          | Bin [31m2668[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_ready_n.png                        | Bin [31m2470[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_right.png                          | Bin [31m1121[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_right_n.png                        | Bin [31m747[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_signal_0_n.png                     | Bin [31m476[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_signal_1_n.png                     | Bin [31m583[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_signal_2_n.png                     | Bin [31m593[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_signal_3_n.png                     | Bin [31m471[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/top_tcs_n.png                          | Bin [31m1358[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/unit_km_h.png                          | Bin [31m2878[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/unit_mph.png                           | Bin [31m2492[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/day/images/xx/wallpaper.png                          | Bin [31m421431[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/bg_center.png                      | Bin [31m28736[m -> [32m4715[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/bg_cricle.png                      | Bin [31m19712[m -> [32m5515[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/bg_halo_0.png                      | Bin [31m30967[m -> [32m3571[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/bg_halo_1.png                      | Bin [31m27104[m -> [32m3571[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/bg_halo_2.png                      | Bin [31m23182[m -> [32m3571[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_level_100_.png           | Bin [31m332[m -> [32m198[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_level_10_.png            | Bin [31m327[m -> [32m197[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_level_25_.png            | Bin [31m332[m -> [32m197[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_level_50_.png            | Bin [31m332[m -> [32m199[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_level_75_.png            | Bin [31m332[m -> [32m198[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_pointer.png              | Bin [31m407[m -> [32m179[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_progress_n.png           | Bin [31m204[m -> [32m125[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/box_power_progress_p.png           | Bin [31m215[m -> [32m119[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/call_huang.png                     | Bin [31m1626[m -> [32m643[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/call_pick.png                      | Bin [31m1538[m -> [32m647[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dashboard_progress_0.png           | Bin [31m86887[m -> [32m21711[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dashboard_progress_1.png           | Bin [31m88687[m -> [32m21496[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dashboard_progress_2.png           | Bin [31m84994[m -> [32m20953[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_bg.png                        | Bin [31m0[m -> [32m698[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_bluetooth_n.png               | Bin [31m1001[m -> [32m350[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_bluetooth_p.png               | Bin [31m520[m -> [32m332[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_dvr_n.png                     | Bin [31m598[m -> [32m234[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_dvr_p.png                     | Bin [31m345[m -> [32m213[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_instrument_n.png              | Bin [31m971[m -> [32m361[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_instrument_p.png              | Bin [31m547[m -> [32m341[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_music_n.png                   | Bin [31m669[m -> [32m281[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_music_p.png                   | Bin [31m441[m -> [32m284[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_navi_n.png                    | Bin [31m1025[m -> [32m358[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_navi_p.png                    | Bin [31m554[m -> [32m342[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_selected.png                  | Bin [31m0[m -> [32m8515[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_settings_n.png                | Bin [31m1373[m -> [32m452[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dock_settings_p.png                | Bin [31m621[m -> [32m408[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/drv_mode_0.png                     | Bin [31m888[m -> [32m467[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/drv_mode_1.png                     | Bin [31m1328[m -> [32m678[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/drv_mode_2.png                     | Bin [31m896[m -> [32m479[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dvr_bg.png                         | Bin [31m0[m -> [32m58314[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/dvr_list_bg.png                    | Bin [31m0[m -> [32m3573[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/gear_d_n.png                       | Bin [31m647[m -> [32m244[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/gear_d_p.png                       | Bin [31m1079[m -> [32m378[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/gear_n_n.png                       | Bin [31m984[m -> [32m205[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/gear_n_p.png                       | Bin [31m1665[m -> [32m233[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/gear_r_n.png                       | Bin [31m724[m -> [32m266[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/gear_r_p.png                       | Bin [31m1182[m -> [32m396[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_answer.png                    | Bin [31m6303[m -> [32m868[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_camera_n.png                  | Bin [31m0[m -> [32m1298[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_camera_p.png                  | Bin [31m0[m -> [32m9317[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_delete_n.png                  | Bin [31m0[m -> [32m2061[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_delete_p.png                  | Bin [31m0[m -> [32m2158[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_incoming_call.png             | Bin [31m6634[m -> [32m882[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_media_cover_n.png             | Bin [31m12137[m -> [32m4653[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_0.png                     | Bin [31m169[m -> [32m107[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_1.png                     | Bin [31m915[m -> [32m460[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_10.png                    | Bin [31m4341[m -> [32m1803[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_11.png                    | Bin [31m1965[m -> [32m748[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_12.png                    | Bin [31m1958[m -> [32m763[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_13.png                    | Bin [31m1352[m -> [32m559[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_14.png                    | Bin [31m2043[m -> [32m911[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_15.png                    | Bin [31m5798[m -> [32m3256[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_16.png                    | Bin [31m4176[m -> [32m1673[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_17.png                    | Bin [31m3410[m -> [32m1433[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_18.png                    | Bin [31m2376[m -> [32m1001[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_19.png                    | Bin [31m3023[m -> [32m1290[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_2.png                     | Bin [31m1388[m -> [32m543[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_20.png                    | Bin [31m2527[m -> [32m1055[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_21.png                    | Bin [31m2973[m -> [32m1220[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_22.png                    | Bin [31m2719[m -> [32m1129[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_23.png                    | Bin [31m2436[m -> [32m1018[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_24.png                    | Bin [31m2788[m -> [32m1106[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_25.png                    | Bin [31m2467[m -> [32m1039[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_26.png                    | Bin [31m2254[m -> [32m870[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_27.png                    | Bin [31m3454[m -> [32m1458[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_28.png                    | Bin [31m3253[m -> [32m1404[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_29.png                    | Bin [31m2849[m -> [32m1185[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_3.png                     | Bin [31m1341[m -> [32m545[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_30.png                    | Bin [31m3059[m -> [32m1307[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_31.png                    | Bin [31m2282[m -> [32m962[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_4.png                     | Bin [31m1454[m -> [32m608[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_5.png                     | Bin [31m1452[m -> [32m610[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_51.png                    | Bin [31m1920[m -> [32m721[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_52.png                    | Bin [31m1917[m -> [32m691[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_53.png                    | Bin [31m169[m -> [32m107[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_54.png                    | Bin [31m2351[m -> [32m936[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_55.png                    | Bin [31m2383[m -> [32m844[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_56.png                    | Bin [31m2300[m -> [32m880[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_57.png                    | Bin [31m2202[m -> [32m909[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_58.png                    | Bin [31m1986[m -> [32m769[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_59.png                    | Bin [31m1902[m -> [32m748[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_6.png                     | Bin [31m1870[m -> [32m710[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_60.png                    | Bin [31m1873[m -> [32m818[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_61.png                    | Bin [31m1242[m -> [32m515[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_62.png                    | Bin [31m2489[m -> [32m910[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_63.png                    | Bin [31m2337[m -> [32m956[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_64.png                    | Bin [31m2409[m -> [32m874[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_65.png                    | Bin [31m2198[m -> [32m920[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_66.png                    | Bin [31m2880[m -> [32m1295[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_67.png                    | Bin [31m2376[m -> [32m1001[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_68.png                    | Bin [31m3253[m -> [32m1404[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_69.png                    | Bin [31m2966[m -> [32m1253[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_7.png                     | Bin [31m1904[m -> [32m714[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_70.png                    | Bin [31m2450[m -> [32m936[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_71.png                    | Bin [31m2450[m -> [32m936[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_72.png                    | Bin [31m2436[m -> [32m1018[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_73.png                    | Bin [31m2282[m -> [32m962[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_74.png                    | Bin [31m2719[m -> [32m1129[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_75.png                    | Bin [31m169[m -> [32m107[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_76.png                    | Bin [31m169[m -> [32m107[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_77.png                    | Bin [31m2276[m -> [32m944[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_78.png                    | Bin [31m2426[m -> [32m888[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_79.png                    | Bin [31m2400[m -> [32m948[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_8.png                     | Bin [31m1934[m -> [32m794[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_80.png                    | Bin [31m2388[m -> [32m937[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_nav_9.png                     | Bin [31m1200[m -> [32m498[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_next_n.png                    | Bin [31m746[m -> [32m359[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_next_p.png                    | Bin [31m1946[m -> [32m559[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_pause_n.png                   | Bin [31m327[m -> [32m188[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_pause_p.png                   | Bin [31m1290[m -> [32m352[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_photo_n.png                   | Bin [31m0[m -> [32m1408[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_photo_p.png                   | Bin [31m0[m -> [32m9431[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_play_n.png                    | Bin [31m546[m -> [32m321[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_play_p.png                    | Bin [31m1732[m -> [32m507[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_playback_n.png                | Bin [31m0[m -> [32m1596[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_playback_p.png                | Bin [31m0[m -> [32m9522[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_pre_n.png                     | Bin [31m751[m -> [32m352[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_pre_p.png                     | Bin [31m1939[m -> [32m568[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_riding_distance.png           | Bin [31m919[m -> [32m448[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_riding_time.png               | Bin [31m1252[m -> [32m446[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_settings_n.png                | Bin [31m0[m -> [32m1745[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_settings_p.png                | Bin [31m0[m -> [32m9865[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_tmps_n.png                    | Bin [31m1245[m -> [32m466[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_tmps_p.png                    | Bin [31m1206[m -> [32m576[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_view_n.png                    | Bin [31m0[m -> [32m2184[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/icon_view_p.png                    | Bin [31m0[m -> [32m2308[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/interconnection_bg.png             | Bin [31m2856[m -> [32m1135[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/left_bg_n.png                      | Bin [31m9220[m -> [32m2278[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/left_bg_p.png                      | Bin [31m13354[m -> [32m2944[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/line.png                           | Bin [31m0[m -> [32m221[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/list_bg_n.png                      | Bin [31m0[m -> [32m789[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/list_bg_p.png                      | Bin [31m0[m -> [32m784[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/list_icon_img_n.png                | Bin [31m0[m -> [32m584[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/list_icon_img_p.png                | Bin [31m0[m -> [32m584[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/list_icon_video_n.png              | Bin [31m0[m -> [32m478[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/list_icon_video_p.png              | Bin [31m0[m -> [32m478[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/music_bar.png                      | Bin [31m365[m -> [32m204[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/music_bar_bg.png                   | Bin [31m306[m -> [32m200[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/music_bar_bg_n.png                 | Bin [31m306[m -> [32m200[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/pointer_0.png                      | Bin [31m693[m -> [32m411[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/pointer_1.png                      | Bin [31m628[m -> [32m440[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/pointer_2.png                      | Bin [31m613[m -> [32m427[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/pop up_bg.png                      | Bin [31m0[m -> [32m1458[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/pop up_btn_n.png                   | Bin [31m0[m -> [32m817[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/pop up_btn_p.png                   | Bin [31m0[m -> [32m847[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_0.png                        | Bin [31m1008[m -> [32m590[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_1.png                        | Bin [31m299[m -> [32m184[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_2.png                        | Bin [31m906[m -> [32m541[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_3.png                        | Bin [31m1070[m -> [32m633[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_4.png                        | Bin [31m694[m -> [32m382[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_5.png                        | Bin [31m979[m -> [32m578[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_6.png                        | Bin [31m1151[m -> [32m646[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_7.png                        | Bin [31m408[m -> [32m242[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_8.png                        | Bin [31m1203[m -> [32m689[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_9.png                        | Bin [31m1193[m -> [32m644[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_bg.png                       | Bin [31m11589[m -> [32m3174[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_level_bg.png                 | Bin [31m1166[m -> [32m383[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_level_n.png                  | Bin [31m254[m -> [32m181[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_level_p.png                  | Bin [31m281[m -> [32m181[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_pointer.png                  | Bin [31m236[m -> [32m181[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/power_progress.png                 | Bin [31m2657[m -> [32m1268[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/progress_n.png                     | Bin [31m306[m -> [32m200[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/progress_p.png                     | Bin [31m365[m -> [32m204[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_bg.png                     | Bin [31m6639[m -> [32m1908[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_bluebooth_close.png        | Bin [31m1557[m -> [32m529[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_bluebooth_open.png         | Bin [31m1600[m -> [32m537[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_line.png                   | Bin [31m1278[m -> [32m718[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_menu_selec.png             | Bin [31m497[m -> [32m254[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_page_down_n.png            | Bin [31m381[m -> [32m341[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_page_down_p.png            | Bin [31m454[m -> [32m261[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_page_up_n.png              | Bin [31m379[m -> [32m358[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_page_up_p.png              | Bin [31m450[m -> [32m261[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_selected.png               | Bin [31m6529[m -> [32m828[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/setting_tire_pressure_bg.png       | Bin [31m110247[m -> [32m27907[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_btn1_n.png                | Bin [31m0[m -> [32m752[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_btn1_p.png                | Bin [31m0[m -> [32m748[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_btn2_n.png                | Bin [31m0[m -> [32m720[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_btn2_p.png                | Bin [31m0[m -> [32m716[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_btn3_n.png                | Bin [31m0[m -> [32m893[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_btn3_p.png                | Bin [31m0[m -> [32m890[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/settings_s.png                     | Bin [31m0[m -> [32m527[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_0.png                        | Bin [31m2116[m -> [32m952[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_1.png                        | Bin [31m552[m -> [32m238[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_2.png                        | Bin [31m1781[m -> [32m831[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_3.png                        | Bin [31m2268[m -> [32m1012[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_4.png                        | Bin [31m1404[m -> [32m572[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_5.png                        | Bin [31m1930[m -> [32m925[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_6.png                        | Bin [31m2310[m -> [32m1050[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_7.png                        | Bin [31m891[m -> [32m340[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_8.png                        | Bin [31m2583[m -> [32m1148[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_9.png                        | Bin [31m2390[m -> [32m1042[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/speed_p.png                        | Bin [31m1319[m -> [32m564[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/storage_n.png                      | Bin [31m0[m -> [32m431[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/storage_p.png                      | Bin [31m0[m -> [32m476[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_abs_n.png                      | Bin [31m2005[m -> [32m866[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_auto_high_beams_n.png          | Bin [31m1874[m -> [32m746[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_bluetooth_n.png                | Bin [31m1173[m -> [32m417[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_brake_failure_n.png            | Bin [31m1339[m -> [32m822[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_charge_n.png                   | Bin [31m757[m -> [32m353[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_ecu_n.png                      | Bin [31m793[m -> [32m464[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_gps_n.png                      | Bin [31m1080[m -> [32m657[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_high_beam_n.png                | Bin [31m1257[m -> [32m518[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_high_temperature_n.png         | Bin [31m959[m -> [32m542[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_left.png                       | Bin [31m1197[m -> [32m488[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_left_n.png                     | Bin [31m779[m -> [32m365[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_lock_n.png                     | Bin [31m1345[m -> [32m730[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_low_beam_n.png                 | Bin [31m1749[m -> [32m653[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_low_temperature_n.png          | Bin [31m1210[m -> [32m538[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_motor_failure_n.png            | Bin [31m878[m -> [32m477[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_ready.png                      | Bin [31m1760[m -> [32m716[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_ready_n.png                    | Bin [31m2492[m -> [32m908[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_right.png                      | Bin [31m1190[m -> [32m471[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_right_n.png                    | Bin [31m758[m -> [32m363[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_signal_0_n.png                 | Bin [31m399[m -> [32m190[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_signal_1_n.png                 | Bin [31m412[m -> [32m227[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_signal_2_n.png                 | Bin [31m422[m -> [32m263[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_signal_3_n.png                 | Bin [31m415[m -> [32m209[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_system_failure_n.png           | Bin [31m680[m -> [32m437[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_tcs_n.png                      | Bin [31m1113[m -> [32m505[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/top_tire_pressure_n.png            | Bin [31m1206[m -> [32m565[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/unit_km_h.png                      | Bin [31m2924[m -> [32m883[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/unit_mph.png                       | Bin [31m2507[m -> [32m717[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/images/xx/wallpaper.png                      | Bin [31m4953[m -> [32m421431[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/strings/strings.xml                          |  57 [32m++++[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/styles/default.bin                           | Bin [31m37166[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/styles/default.xml                           |  70 [32m+++[m[31m----[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/ui/home_page.bin                             | Bin [31m30682[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/ui/home_page.xml                             | 108 [32m+++++++++[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/default/ui/link_page.bin                             | Bin [31m3624[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/bg_center.png                        | Bin [31m0[m -> [32m28736[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/bg_cricle.png                        | Bin [31m0[m -> [32m19712[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/bg_halo_0.png                        | Bin [31m0[m -> [32m30967[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/bg_halo_1.png                        | Bin [31m0[m -> [32m27104[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/bg_halo_2.png                        | Bin [31m0[m -> [32m23182[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/box.png                 | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/box_power_level_100_.png    | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/box_power_level_10_.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/box_power_level_25_.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/box_power_level_50_.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/box_power_level_75_.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/box_power_pointer.png                | Bin [31m0[m -> [32m407[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/box_power_progress_n.png             | Bin [31m0[m -> [32m204[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/box_power_progress_p.png             | Bin [31m0[m -> [32m215[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/call_huang.png              | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/call_pick.png               | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/dashboard_progress_0.png    | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/dashboard_progress_1.png    | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/dashboard_progress_2.png    | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_bg.png                          | Bin [31m0[m -> [32m698[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_bluetooth_n.png                 | Bin [31m0[m -> [32m1001[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_bluetooth_p.png                 | Bin [31m0[m -> [32m520[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_dvr_n.png                       | Bin [31m0[m -> [32m598[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_dvr_p.png                       | Bin [31m0[m -> [32m345[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_instrument_n.png                | Bin [31m0[m -> [32m971[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_instrument_p.png                | Bin [31m0[m -> [32m547[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_music_n.png                     | Bin [31m0[m -> [32m669[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_music_p.png                     | Bin [31m0[m -> [32m441[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_navi_n.png                      | Bin [31m0[m -> [32m1025[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_navi_p.png                      | Bin [31m0[m -> [32m554[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_selected.png                    | Bin [31m0[m -> [32m8515[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_settings_n.png                  | Bin [31m0[m -> [32m1373[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dock_settings_p.png                  | Bin [31m0[m -> [32m621[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/dog.gif                 | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/drv_mode_0.png              | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/drv_mode_1.png              | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/drv_mode_2.png              | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dvr_bg.png                           | Bin [31m0[m -> [32m58314[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/dvr_list_bg.png                      | Bin [31m0[m -> [32m3573[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/gear_d_n.png                         | Bin [31m0[m -> [32m647[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/gear_d_p.png                         | Bin [31m0[m -> [32m1079[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/gear_n_n.png                         | Bin [31m0[m -> [32m984[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/gear_n_p.png                         | Bin [31m0[m -> [32m1665[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/gear_r_n.png                         | Bin [31m0[m -> [32m724[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/gear_r_p.png                         | Bin [31m0[m -> [32m1182[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/icon_WiFi.png           | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_answer.png                      | Bin [31m0[m -> [32m6303[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/icon_call.png           | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_camera_n.png                    | Bin [31m0[m -> [32m1298[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_camera_p.png                    | Bin [31m0[m -> [32m9317[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_delete_n.png                    | Bin [31m0[m -> [32m2061[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_delete_p.png                    | Bin [31m0[m -> [32m2158[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_incoming_call.png               | Bin [31m0[m -> [32m6634[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/icon_media_cover_n.png      | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_0.png                       | Bin [31m0[m -> [32m169[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_1.png                       | Bin [31m0[m -> [32m915[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_10.png                      | Bin [31m0[m -> [32m4341[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_11.png                      | Bin [31m0[m -> [32m1965[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_12.png                      | Bin [31m0[m -> [32m1958[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_13.png                      | Bin [31m0[m -> [32m1352[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_14.png                      | Bin [31m0[m -> [32m2043[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_15.png                      | Bin [31m0[m -> [32m5798[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_16.png                      | Bin [31m0[m -> [32m4176[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_17.png                      | Bin [31m0[m -> [32m3410[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_18.png                      | Bin [31m0[m -> [32m2376[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_19.png                      | Bin [31m0[m -> [32m3023[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_2.png                       | Bin [31m0[m -> [32m1388[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_20.png                      | Bin [31m0[m -> [32m2527[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_21.png                      | Bin [31m0[m -> [32m2973[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_22.png                      | Bin [31m0[m -> [32m2719[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_23.png                      | Bin [31m0[m -> [32m2436[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_24.png                      | Bin [31m0[m -> [32m2788[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_25.png                      | Bin [31m0[m -> [32m2467[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_26.png                      | Bin [31m0[m -> [32m2254[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_27.png                      | Bin [31m0[m -> [32m3454[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_28.png                      | Bin [31m0[m -> [32m3253[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_29.png                      | Bin [31m0[m -> [32m2849[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_3.png                       | Bin [31m0[m -> [32m1341[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_30.png                      | Bin [31m0[m -> [32m3059[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_31.png                      | Bin [31m0[m -> [32m2282[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_4.png                       | Bin [31m0[m -> [32m1454[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_5.png                       | Bin [31m0[m -> [32m1452[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_51.png                      | Bin [31m0[m -> [32m1920[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_52.png                      | Bin [31m0[m -> [32m1917[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_53.png                      | Bin [31m0[m -> [32m169[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_54.png                      | Bin [31m0[m -> [32m2351[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_55.png                      | Bin [31m0[m -> [32m2383[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_56.png                      | Bin [31m0[m -> [32m2300[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_57.png                      | Bin [31m0[m -> [32m2202[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_58.png                      | Bin [31m0[m -> [32m1986[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_59.png                      | Bin [31m0[m -> [32m1902[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_6.png                       | Bin [31m0[m -> [32m1870[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_60.png                      | Bin [31m0[m -> [32m1873[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_61.png                      | Bin [31m0[m -> [32m1242[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_62.png                      | Bin [31m0[m -> [32m2489[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_63.png                      | Bin [31m0[m -> [32m2337[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_64.png                      | Bin [31m0[m -> [32m2409[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_65.png                      | Bin [31m0[m -> [32m2198[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_66.png                      | Bin [31m0[m -> [32m2880[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_67.png                      | Bin [31m0[m -> [32m2376[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_68.png                      | Bin [31m0[m -> [32m3253[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_69.png                      | Bin [31m0[m -> [32m2966[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_7.png                       | Bin [31m0[m -> [32m1904[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_70.png                      | Bin [31m0[m -> [32m2450[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_71.png                      | Bin [31m0[m -> [32m2450[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_72.png                      | Bin [31m0[m -> [32m2436[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_73.png                      | Bin [31m0[m -> [32m2282[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_74.png                      | Bin [31m0[m -> [32m2719[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_75.png                      | Bin [31m0[m -> [32m169[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_76.png                      | Bin [31m0[m -> [32m169[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_77.png                      | Bin [31m0[m -> [32m2276[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_78.png                      | Bin [31m0[m -> [32m2426[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_79.png                      | Bin [31m0[m -> [32m2400[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_8.png                       | Bin [31m0[m -> [32m1934[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_80.png                      | Bin [31m0[m -> [32m2388[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_nav_9.png                       | Bin [31m0[m -> [32m1200[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_next_n.png                      | Bin [31m0[m -> [32m746[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_next_p.png                      | Bin [31m0[m -> [32m1946[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/icon_outgoing_call.png  | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_pause_n.png                     | Bin [31m0[m -> [32m327[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_pause_p.png                     | Bin [31m0[m -> [32m1290[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_photo_n.png                     | Bin [31m0[m -> [32m1408[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_photo_p.png                     | Bin [31m0[m -> [32m9431[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_play_n.png                      | Bin [31m0[m -> [32m546[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_play_p.png                      | Bin [31m0[m -> [32m1732[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_playback_n.png                  | Bin [31m0[m -> [32m1596[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_playback_p.png                  | Bin [31m0[m -> [32m9522[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_pre_n.png                       | Bin [31m0[m -> [32m751[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_pre_p.png                       | Bin [31m0[m -> [32m1939[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_riding_distance.png             | Bin [31m0[m -> [32m919[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_riding_time.png                 | Bin [31m0[m -> [32m1252[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_settings_n.png                  | Bin [31m0[m -> [32m1745[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_settings_p.png                  | Bin [31m0[m -> [32m9865[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/icon_tmps_n.png             | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/icon_tmps_p.png             | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/icon_tmps_w.png         | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_view_n.png                      | Bin [31m0[m -> [32m2184[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/icon_view_p.png                      | Bin [31m0[m -> [32m2308[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/interconnection_bg.png      | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/left_bg_n.png                        | Bin [31m0[m -> [32m9220[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/left_bg_p.png                        | Bin [31m0[m -> [32m13354[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/line.png                             | Bin [31m0[m -> [32m221[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/link_elecRect_head.png  | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/linkgear_d_n.png        | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/linkgear_d_p.png        | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/linkgear_n_n.png        | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/linkgear_n_p.png        | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/linkgear_r_n.png        | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{default => night}/images/xx/linkgear_r_p.png        | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/list_bg_n.png                        | Bin [31m0[m -> [32m789[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/list_bg_p.png                        | Bin [31m0[m -> [32m784[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/list_icon_img_n.png                  | Bin [31m0[m -> [32m584[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/list_icon_img_p.png                  | Bin [31m0[m -> [32m584[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/list_icon_video_n.png                | Bin [31m0[m -> [32m478[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/list_icon_video_p.png                | Bin [31m0[m -> [32m478[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/music_bar.png                        | Bin [31m0[m -> [32m365[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/music_bar_bg.png                     | Bin [31m0[m -> [32m306[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/music_bar_bg_n.png                   | Bin [31m0[m -> [32m306[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/pointer_0.png               | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/pointer_1.png               | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/pointer_2.png               | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/pop up_bg.png                        | Bin [31m0[m -> [32m1458[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/pop up_btn_n.png                     | Bin [31m0[m -> [32m817[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/pop up_btn_p.png                     | Bin [31m0[m -> [32m847[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_0.png                          | Bin [31m0[m -> [32m1008[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_1.png                          | Bin [31m0[m -> [32m299[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_2.png                          | Bin [31m0[m -> [32m906[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_3.png                          | Bin [31m0[m -> [32m1070[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_4.png                          | Bin [31m0[m -> [32m694[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_5.png                          | Bin [31m0[m -> [32m979[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_6.png                          | Bin [31m0[m -> [32m1151[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_7.png                          | Bin [31m0[m -> [32m408[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_8.png                          | Bin [31m0[m -> [32m1203[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_9.png                          | Bin [31m0[m -> [32m1193[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_bg.png                         | Bin [31m0[m -> [32m11589[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_level_bg.png                   | Bin [31m0[m -> [32m1166[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_level_n.png                    | Bin [31m0[m -> [32m254[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/power_level_p.png           | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/power_pointer.png           | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/power_progress.png                   | Bin [31m0[m -> [32m2657[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/progress_n.png                       | Bin [31m0[m -> [32m306[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/progress_p.png                       | Bin [31m0[m -> [32m365[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_bg.png                       | Bin [31m0[m -> [32m6639[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/setting_bluebooth_close.png | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_bluebooth_open.png           | Bin [31m0[m -> [32m1600[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_line.png                     | Bin [31m0[m -> [32m1278[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_menu_selec.png               | Bin [31m0[m -> [32m497[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_page_down_n.png              | Bin [31m0[m -> [32m381[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_page_down_p.png              | Bin [31m0[m -> [32m454[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_page_up_n.png                | Bin [31m0[m -> [32m379[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_page_up_p.png                | Bin [31m0[m -> [32m450[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_selected.png                 | Bin [31m0[m -> [32m6529[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/setting_tire_pressure_bg.png         | Bin [31m0[m -> [32m110247[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_btn1_n.png                  | Bin [31m0[m -> [32m752[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_btn1_p.png                  | Bin [31m0[m -> [32m748[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_btn2_n.png                  | Bin [31m0[m -> [32m720[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_btn2_p.png                  | Bin [31m0[m -> [32m716[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_btn3_n.png                  | Bin [31m0[m -> [32m893[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_btn3_p.png                  | Bin [31m0[m -> [32m890[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/settings_s.png                       | Bin [31m0[m -> [32m527[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_0.png                          | Bin [31m0[m -> [32m2116[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_1.png                          | Bin [31m0[m -> [32m552[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_2.png                          | Bin [31m0[m -> [32m1781[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_3.png                          | Bin [31m0[m -> [32m2268[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_4.png                          | Bin [31m0[m -> [32m1404[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_5.png                          | Bin [31m0[m -> [32m1930[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_6.png                          | Bin [31m0[m -> [32m2310[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_7.png                          | Bin [31m0[m -> [32m891[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_8.png                          | Bin [31m0[m -> [32m2583[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_9.png                          | Bin [31m0[m -> [32m2390[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/speed_p.png                          | Bin [31m0[m -> [32m1319[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/storage_n.png                        | Bin [31m0[m -> [32m431[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/storage_p.png                        | Bin [31m0[m -> [32m476[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_abs_n.png                        | Bin [31m0[m -> [32m2005[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_auto_high_beams_n.png   | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_bluetooth_n.png         | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_brake_failure_n.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_charge_n.png                     | Bin [31m0[m -> [32m757[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_ecu_n.png               | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_gps_n.png                        | Bin [31m0[m -> [32m1080[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_high_beam_n.png         | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_high_temperature_n.png  | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_left.png                         | Bin [31m0[m -> [32m1197[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_left_n.png                       | Bin [31m0[m -> [32m779[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_lock_n.png                       | Bin [31m0[m -> [32m1345[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_low_beam_n.png          | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_low_temperature_n.png   | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_motor_failure_n.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_ready.png                        | Bin [31m0[m -> [32m1760[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_ready_n.png                      | Bin [31m0[m -> [32m2492[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_right.png                        | Bin [31m0[m -> [32m1190[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_right_n.png                      | Bin [31m0[m -> [32m758[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_signal_0_n.png                   | Bin [31m0[m -> [32m399[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_signal_1_n.png                   | Bin [31m0[m -> [32m412[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_signal_2_n.png                   | Bin [31m0[m -> [32m422[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_signal_3_n.png                   | Bin [31m0[m -> [32m415[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_system_failure_n.png    | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/top_tcs_n.png                        | Bin [31m0[m -> [32m1113[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/images/xx/top_tire_pressure_n.png     | Bin
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/unit_km_h.png                        | Bin [31m0[m -> [32m2924[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/unit_mph.png                         | Bin [31m0[m -> [32m2507[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/night/images/xx/wallpaper.png                        | Bin [31m0[m -> [32m4953[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/design/{day => night}/styles/default.xml                    |  70 [32m+++[m[31m----[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/dvr_update_png.zip                                          | Bin [31m141012[m -> [32m0[m bytes
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/project.json                                                | 158 [32m+++++++[m[31m-------[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/application.c                                           |   4 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/logic/hcn_global.c                                      |   8 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/logic/hcn_logic.c                                       |   1 [32m+[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/dock_view.c                              |   2 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/dock_view.h                              |   1 [32m+[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/dvr_api.h                                |  63 [32m++++++[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/dvr_view.c                               | 377 [32m+++++++++++++++++++++++++++++++++[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/dvr_view.h                               |  62 [32m++++++[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/home_page_key.c                          |  19 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/home_view/home_view_interface.h                    |   1 [32m+[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/view_manager.c                                     |  68 [32m++++[m[31m--[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/ui/HCN_DC001/src/view/view_manager.h                                     |   5 [32m+[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/main_awtk.c                                                                  | 893 [32m+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++[m[31m----[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/lib/vg_driver/vg_driver_wrapper.c                                                |   2 [32m+[m[31m-[m
+ amt630hV100-sdk-beta-20250625/amt630hv100-freertos/proj/amt630hv100.ewp                                                             |   3 [32m+[m
+ 661 files changed, 1752 insertions(+), 264 deletions(-)

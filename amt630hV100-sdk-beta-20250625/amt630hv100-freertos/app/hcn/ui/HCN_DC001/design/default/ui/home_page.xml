@@ -131,6 +131,7 @@
         <label name="clock" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" w="180" y="375" tr_text="clock"/>
         <label name="display" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" w="180" y="438" tr_text="display"/>
         <label name="device" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" w="180" y="500" tr_text="device"/>
+        <label name="radar" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" w="180" y="562" tr_text="radar"/>
       </scroll_view>
       <list_view name="list_view" x="73" y="55" w="180" h="312" default_item_height="62" style:normal:bg_color="#00000000" item_height="62" style:normal:y_offset="0" style:normal:border_color="#00000000" visible="false" enable="false" disg:lock="true">
         <scroll_view name="scroll_menu1" x="0" y="0" w="180" h="312" snap_to_page="false" style:normal:y_offset="0" style:normal:border_color="#00000000" yslidable="false" visible="true">
@@ -142,6 +143,7 @@
           <label name="unit" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" text="单位"/>
           <label name="clock" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" text="时间"/>
           <label name="device" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" text="设备信息"/>
+          <label name="radar" h="62" style="setting_menu" style:normal:margin_left="0" style:normal:bg_image="" style:normal:bg_image_draw_type="default" focusable="true" text="毫米波雷达"/>
         </scroll_view>
       </list_view>
       <image name="image5" x="145" y="372" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
@@ -239,113 +241,17 @@
           <label name="label3" x="24" y="288" w="179" h="41" style:normal:font_size="33" style:normal:text_align_h="left" text="MCU"/>
           <label name="device_mcu" x="26" y="329" w="538" h="41" style:normal:font_size="33" style:normal:text_align_h="left" text="1.010"/>
         </view>
+        <view name="radar_view" x="0" y="0" w="100%" h="100%">
+          <label name="label3" x="261" y="42" w="179" h="41" style:normal:font_size="33" tr_text="radar"/>
+          <image name="image4" x="13" y="96" w="648" h="2" draw_type="default" image="setting_line"/>
+          <label name="radar_on_option" x="63" y="122" w="576" h="75" style="setting_option" style:normal:icon="" style:normal:icon_at="auto" tr_text="radar_on"/>
+          <label name="radar_off_option" x="63" y="219" w="576" h="75" style="setting_option" style:normal:icon="" style:normal:icon_at="auto" tr_text="radar_off"/>
+        </view>
       </slide_view>
     </view>
+    <view name="dvr_pg" x="0" y="0" w="100%" h="100%">
+      <image name="dvr_bg_placeholder" x="52" y="0" w="972" h="418" draw_type="default" image="dvr_bg"/>
+    </view>
   </pages>
-  <view name="dvr_pg" x="52" y="0" w="972" h="600" visible="false">
-    <view name="dvr_main_view" x="0" y="0" w="972" h="600" visible="true">
-      <image name="dvr_bg_img" x="0" y="0" w="972" h="500" draw_type="default" image="dvr_bg"/>
-      <view name="dvr_dock_bar" x="0" y="500" w="972" h="100" style:normal:bg_image="dock_bg">
-        <image name="dvr_btn_camera" x="45" y="0" w="160" h="100" draw_type="default" style:normal:icon="icon_camera_n" style:selected:icon="icon_camera_p"/>
-        <image name="dvr_dock_line1" x="245" y="0" w="1" h="100" draw_type="default" image="line"/>
-        <image name="dvr_btn_playback" x="286" y="0" w="160" h="100" draw_type="default" style:normal:icon="icon_playback_n" style:selected:icon="icon_playback_p"/>
-        <image name="dvr_dock_line2" x="486" y="0" w="1" h="100" draw_type="default" image="line"/>
-        <image name="dvr_btn_photo" x="527" y="0" w="160" h="100" draw_type="default" style:normal:icon="icon_photo_n" style:selected:icon="icon_photo_p"/>
-        <image name="dvr_dock_line3" x="727" y="0" w="1" h="100" draw_type="default" image="line"/>
-        <image name="dvr_btn_settings" x="768" y="0" w="160" h="100" draw_type="default" style:normal:icon="icon_settings_n" style:selected:icon="icon_settings_p"/>
-      </view>
-    </view>
-    <view name="dvr_list_view" x="0" y="0" w="972" h="600" visible="false">
-      <image name="dvr_list_bg_img" x="0" y="0" w="972" h="600" draw_type="default" image="dvr_list_bg"/>
-      <scroll_view name="dvr_file_scroll" x="18" y="10" w="936" h="480" yslidable="true" xslidable="false">
-        <view name="dvr_file_item_0" x="0" y="0" w="600" h="60" style:normal:bg_image="list_bg_n">
-          <image name="dvr_file_icon_0" x="10" y="0" w="60" h="60" draw_type="default" style:normal:icon="list_icon_video_n" style:selected:icon="list_icon_video_p"/>
-          <label name="dvr_file_name_0" x="80" y="12" w="320" h="35" style:normal:font_size="28"/>
-          <image name="dvr_file_view_0" x="390" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_view_n" style:selected:icon="icon_view_p"/>
-          <image name="dvr_file_del_0" x="500" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_delete_n" style:selected:icon="icon_delete_p"/>
-        </view>
-        <view name="dvr_file_item_1" x="0" y="70" w="600" h="60" style:normal:bg_image="list_bg_n">
-          <image name="dvr_file_icon_1" x="10" y="0" w="60" h="60" draw_type="default" style:normal:icon="list_icon_video_n" style:selected:icon="list_icon_video_p"/>
-          <label name="dvr_file_name_1" x="80" y="12" w="320" h="35" style:normal:font_size="28"/>
-          <image name="dvr_file_view_1" x="390" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_view_n" style:selected:icon="icon_view_p"/>
-          <image name="dvr_file_del_1" x="500" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_delete_n" style:selected:icon="icon_delete_p"/>
-        </view>
-        <view name="dvr_file_item_2" x="0" y="140" w="600" h="60" style:normal:bg_image="list_bg_n">
-          <image name="dvr_file_icon_2" x="10" y="0" w="60" h="60" draw_type="default" style:normal:icon="list_icon_video_n" style:selected:icon="list_icon_video_p"/>
-          <label name="dvr_file_name_2" x="80" y="12" w="320" h="35" style:normal:font_size="28"/>
-          <image name="dvr_file_view_2" x="390" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_view_n" style:selected:icon="icon_view_p"/>
-          <image name="dvr_file_del_2" x="500" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_delete_n" style:selected:icon="icon_delete_p"/>
-        </view>
-        <view name="dvr_file_item_3" x="0" y="210" w="600" h="60" style:normal:bg_image="list_bg_n">
-          <image name="dvr_file_icon_3" x="10" y="0" w="60" h="60" draw_type="default" style:normal:icon="list_icon_video_n" style:selected:icon="list_icon_video_p"/>
-          <label name="dvr_file_name_3" x="80" y="12" w="320" h="35" style:normal:font_size="28"/>
-          <image name="dvr_file_view_3" x="390" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_view_n" style:selected:icon="icon_view_p"/>
-          <image name="dvr_file_del_3" x="500" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_delete_n" style:selected:icon="icon_delete_p"/>
-        </view>
-        <view name="dvr_file_item_4" x="0" y="280" w="600" h="60" style:normal:bg_image="list_bg_n">
-          <image name="dvr_file_icon_4" x="10" y="0" w="60" h="60" draw_type="default" style:normal:icon="list_icon_video_n" style:selected:icon="list_icon_video_p"/>
-          <label name="dvr_file_name_4" x="80" y="12" w="320" h="35" style:normal:font_size="28"/>
-          <image name="dvr_file_view_4" x="390" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_view_n" style:selected:icon="icon_view_p"/>
-          <image name="dvr_file_del_4" x="500" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_delete_n" style:selected:icon="icon_delete_p"/>
-        </view>
-        <view name="dvr_file_item_5" x="0" y="350" w="600" h="60" style:normal:bg_image="list_bg_n">
-          <image name="dvr_file_icon_5" x="10" y="0" w="60" h="60" draw_type="default" style:normal:icon="list_icon_video_n" style:selected:icon="list_icon_video_p"/>
-          <label name="dvr_file_name_5" x="80" y="12" w="320" h="35" style:normal:font_size="28"/>
-          <image name="dvr_file_view_5" x="390" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_view_n" style:selected:icon="icon_view_p"/>
-          <image name="dvr_file_del_5" x="500" y="0" w="100" h="60" draw_type="default" style:normal:icon="icon_delete_n" style:selected:icon="icon_delete_p"/>
-        </view>
-      </scroll_view>
-      <view name="dvr_list_dock" x="0" y="500" w="972" h="100" style:normal:bg_image="dock_bg">
-        <image name="dvr_list_tab_sel" x="0" y="0" w="370" h="100" draw_type="default" image="dock_selected"/>
-        <image name="dvr_list_line" x="486" y="0" w="1" h="100" draw_type="default" image="line"/>
-        <label name="dvr_tab_front_video" x="59" y="19" w="168" h="61" style:normal:font_size="30" tr_text="dvr_front_video"/>
-        <label name="dvr_tab_rear_video" x="545" y="19" w="168" h="61" style:normal:font_size="30" tr_text="dvr_rear_video"/>
-      </view>
-    </view>
-    <view name="dvr_setting_view" x="0" y="0" w="972" h="600" visible="false">
-      <image name="dvr_set_bg" x="0" y="0" w="972" h="600" draw_type="default" image="dvr_list_bg"/>
-      <view name="dvr_set_row_camera" x="31" y="110" w="910" h="80">
-        <image name="dvr_set_cam_label_bg" x="0" y="0" w="250" h="80" draw_type="default" style:normal:icon="settings_btn1_n" style:selected:icon="settings_btn1_p"/>
-        <image name="dvr_set_cam_on_bg" x="270" y="0" w="200" h="80" draw_type="default" style:normal:icon="settings_btn2_n" style:selected:icon="settings_btn2_p"/>
-        <image name="dvr_set_cam_off_bg" x="490" y="0" w="200" h="80" draw_type="default" style:normal:icon="settings_btn2_n" style:selected:icon="settings_btn2_p"/>
-        <label name="dvr_set_cam_label" x="80" y="18" w="90" h="43" style:normal:font_size="30" tr_text="dvr_camera"/>
-        <label name="dvr_set_cam_on" x="305" y="18" w="60" h="43" style:normal:font_size="30" tr_text="dvr_on"/>
-        <image name="dvr_set_cam_on_sel" x="278" y="28" w="24" h="24" draw_type="default" image="settings_s"/>
-        <label name="dvr_set_cam_off" x="530" y="18" w="60" h="43" style:normal:font_size="30" tr_text="dvr_off"/>
-      </view>
-      <view name="dvr_set_row_loop" x="31" y="210" w="910" h="80">
-        <image name="dvr_set_loop_label_bg" x="0" y="0" w="250" h="80" draw_type="default" style:normal:icon="settings_btn1_n" style:selected:icon="settings_btn1_p"/>
-        <image name="dvr_set_loop_1_bg" x="270" y="0" w="200" h="80" draw_type="default" style:normal:icon="settings_btn2_n" style:selected:icon="settings_btn2_p"/>
-        <image name="dvr_set_loop_2_bg" x="490" y="0" w="200" h="80" draw_type="default" style:normal:icon="settings_btn2_n" style:selected:icon="settings_btn2_p"/>
-        <image name="dvr_set_loop_3_bg" x="710" y="0" w="200" h="80" draw_type="default" style:normal:icon="settings_btn2_n" style:selected:icon="settings_btn2_p"/>
-        <label name="dvr_set_loop_label" x="65" y="18" w="120" h="43" style:normal:font_size="30" tr_text="dvr_loop_time"/>
-        <label name="dvr_set_loop_1" x="303" y="18" w="80" h="43" style:normal:font_size="30" text="1 min"/>
-        <image name="dvr_set_loop_sel" x="278" y="28" w="24" h="24" draw_type="default" image="settings_s"/>
-        <label name="dvr_set_loop_2" x="523" y="18" w="80" h="43" style:normal:font_size="30" text="2 min"/>
-        <label name="dvr_set_loop_3" x="743" y="18" w="80" h="43" style:normal:font_size="30" text="3 min"/>
-      </view>
-      <view name="dvr_set_row_format" x="31" y="310" w="910" h="80">
-        <image name="dvr_set_fmt_label_bg" x="0" y="0" w="250" h="80" draw_type="default" style:normal:icon="settings_btn1_n" style:selected:icon="settings_btn1_p"/>
-        <image name="dvr_set_fmt_btn_bg" x="270" y="0" w="640" h="80" draw_type="default" style:normal:icon="settings_btn3_n" style:selected:icon="settings_btn3_p"/>
-        <label name="dvr_set_fmt_label" x="80" y="18" w="90" h="43" style:normal:font_size="30" tr_text="dvr_format"/>
-        <label name="dvr_set_fmt_btn" x="465" y="18" w="150" h="43" style:normal:font_size="30" tr_text="dvr_quick_format"/>
-      </view>
-      <view name="dvr_set_row_about" x="31" y="410" w="910" h="80">
-        <image name="dvr_set_about_label_bg" x="0" y="0" w="250" h="80" draw_type="default" style:normal:icon="settings_btn1_n" style:selected:icon="settings_btn1_p"/>
-        <image name="dvr_set_about_info_bg" x="270" y="0" w="640" h="80" draw_type="default" style:normal:icon="settings_btn3_n" style:selected:icon="settings_btn3_p"/>
-        <label name="dvr_set_about_label" x="80" y="18" w="90" h="43" style:normal:font_size="30" tr_text="dvr_about"/>
-        <progress_bar name="dvr_storage_bar" x="300" y="30" w="360" h="20" style:normal:bg_image="storage_n" style:normal:fg_image="storage_p" value="50"/>
-        <label name="dvr_storage_text" x="683" y="19" w="123" h="43" style:normal:font_size="28" text="10G/20G"/>
-      </view>
-    </view>
-    <view name="dvr_popup_view" x="210" y="165" w="500" h="270" visible="false">
-      <image name="dvr_popup_bg" x="0" y="0" w="500" h="270" draw_type="default" image="pop up_bg"/>
-      <label name="dvr_popup_title" x="170" y="60" w="160" h="46" style:normal:font_size="33" tr_text="dvr_confirm_delete"/>
-      <image name="dvr_popup_confirm_bg" x="50" y="170" w="180" h="60" draw_type="default" style:normal:icon="pop up_btn_n" style:selected:icon="pop up_btn_p"/>
-      <label name="dvr_popup_confirm" x="112" y="179" w="56" h="41" style:normal:font_size="30" tr_text="dvr_confirm"/>
-      <image name="dvr_popup_cancel_bg" x="270" y="170" w="180" h="60" draw_type="default" style:normal:icon="pop up_btn_n" style:selected:icon="pop up_btn_p"/>
-      <label name="dvr_popup_cancel" x="332" y="179" w="56" h="41" style:normal:font_size="30" tr_text="dvr_cancel"/>
-    </view>
-  </view>
   <?include filename="component.xml" ?>
 </window>

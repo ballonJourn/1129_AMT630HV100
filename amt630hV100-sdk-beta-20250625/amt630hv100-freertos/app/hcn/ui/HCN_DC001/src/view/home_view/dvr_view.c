@@ -1,22 +1,16 @@
+/*
+ * dvr_view.c — DVR UI view layer for independent dvr_page window
+ *
+ * Key differences from alpha-punch version:
+ *   - dvr_page_deal_key_back() calls navigator_back() to close window
+ *   - No dvr_clear_ui_alpha() / dvr_restore_ui_alpha_all() needed
+ *   - dvr_stop_preview() only disables VIDEO layer, no framebuffer writes
+ */
+
 #include "dvr_view.h"
 #include "dvr_api.h"
 #include "../view_manager.h"
-
-/*
- * DVR View Layer — bridges AWTK UI with dvr_send_normal_cmd() in main_awtk.c
- *
- * Key action -> dvr_api.h function mapping:
- *   Camera btn SET   -> dvr_send_normal_cmd(BD_CTRL_REC_START/STOP, 0)
- *   Camera btn LONG  -> dvr_send_normal_cmd(BD_CTRL_SNAP, 0)
- *   Playback btn SET -> dvr_get_file_list(0)  (video)
- *   Photo btn SET    -> dvr_get_file_list(1)  (photo)
- *   Settings btn SET -> enter setting sub-page
- *   Setting format   -> dvr_send_normal_cmd(BD_CTRL_FORMAT, 0)
- *   Setting loop 1/2/3 -> dvr_send_normal_cmd(BD_CTRL_SET_REC_TIME, n)
- *   Setting mic      -> dvr_send_normal_cmd(BD_CTRL_MIC_ON, 0/1)
- *   File list delete -> dvr_send_normal_cmd(BD_CTRL_DEL_FILE, file_index)
- *   Back from list   -> dvr_send_normal_cmd(BD_CTRL_REC_START, 0)
- */
+#include "common/navigator.h"
 
 /* ---- Widget pointers ---- */
 static widget_t* dvr_main_view   = NULL;
@@ -126,6 +120,15 @@ ret_t home_dvr_view_init(widget_t* parent)
     dvr_storage_bar  = widget_lookup(parent, "dvr_storage_bar",  TRUE);
     dvr_storage_text = widget_lookup(parent, "dvr_storage_text", TRUE);
 
+    /* Reset ALL state for clean re-entry (window is destroyed on close,
+     * but these statics survive across open/close cycles) */
+    dvr_dock_focus  = DVR_DOCK_CAMERA;
+    dvr_list_focus  = 0;
+    dvr_set_focus   = DVR_SET_CAMERA;
+    dvr_popup_focus = 0;
+    dvr_list_mode   = 0;
+    dvr_popup_source = POPUP_SRC_FILE_DELETE;
+
     dvr_show_sub(DVR_SUB_MAIN);
     dvr_refresh_dock_highlight(DVR_DOCK_CAMERA);
     return RET_OK;
@@ -137,107 +140,61 @@ void dvr_page_deal_key_set(void)
     switch (current_dvr_sub)
     {
     case DVR_SUB_MAIN:
-        switch (dvr_dock_focus) {
+        /* Dock SET: camera=toggle rec, playback=file list, photo=snap, settings=enter */
+        switch (dvr_dock_focus)
+        {
         case DVR_DOCK_CAMERA:
-            /* Toggle recording based on real hardware status */
-            // if (dvr_get_rec_status()) {
-            //     dvr_send_normal_cmd(BD_CTRL_REC_STOP, 0);
-            // } else {
-            //     dvr_send_normal_cmd(BD_CTRL_REC_START, 0);
-            // }
+            /* Toggle recording */
+            if (dvr_get_rec_status())
+                dvr_send_normal_cmd(BD_CTRL_REC_STOP, 0);
+            else
+                dvr_send_normal_cmd(BD_CTRL_REC_START, 0);
             break;
         case DVR_DOCK_PLAYBACK:
-            /* Stop recording first, then request video file list */
-            if (dvr_get_rec_status()) {
-                // dvr_send_normal_cmd(BD_CTRL_REC_STOP, 0);
-            }
+            /* Enter file list (video mode) */
             dvr_list_mode = 0;
-            // dvr_get_file_list(0); /* video */
+            dvr_get_file_list(0);
             dvr_show_sub(DVR_SUB_LIST);
             dvr_list_focus = 0;
             dvr_refresh_list_highlight(0);
-            set_current_level(MENU_LEVEL_2);
             break;
         case DVR_DOCK_PHOTO:
-            // if (dvr_get_rec_status()) {
-            //     dvr_send_normal_cmd(BD_CTRL_REC_STOP, 0);
-            // }
-            // dvr_list_mode = 1;
-            // dvr_get_file_list(1); /* photo */
+            /* Enter file list (photo mode) */
+            dvr_list_mode = 1;
+            dvr_get_file_list(1);
             dvr_show_sub(DVR_SUB_LIST);
             dvr_list_focus = 0;
             dvr_refresh_list_highlight(0);
-            set_current_level(MENU_LEVEL_2);
             break;
         case DVR_DOCK_SETTINGS:
-            // dvr_get_status(); /* refresh status before entering settings */
+            /* Enter DVR settings */
             dvr_show_sub(DVR_SUB_SETTING);
             dvr_set_focus = DVR_SET_CAMERA;
             dvr_refresh_setting_highlight(DVR_SET_CAMERA);
-            set_current_level(MENU_LEVEL_2);
+            break;
+        default:
             break;
         }
         break;
 
     case DVR_SUB_LIST:
-        /* SET on file item -> delete confirmation popup */
-        dvr_popup_source = POPUP_SRC_FILE_DELETE;
-        dvr_show_sub(DVR_SUB_POPUP);
-        dvr_popup_focus = 0;
-        dvr_refresh_popup_highlight(0);
-        set_current_level(MENU_LEVEL_3);
+        /* In file list, SET could trigger playback or view details */
         break;
 
     case DVR_SUB_SETTING:
-        switch (dvr_set_focus) {
-        case DVR_SET_CAMERA:
-            /* Toggle mic on/off */
-            // dvr_send_normal_cmd(BD_CTRL_MIC_ON, dvr_get_mic_status() ? 0 : 1);
-            break;
-        case DVR_SET_LOOP:
-            /* Cycle loop time: 1->2->3->1 */
-            {
-                static uint8_t loop_val = 1;
-                loop_val = (loop_val % 3) + 1;
-                // dvr_send_normal_cmd(BD_CTRL_SET_REC_TIME, loop_val);
-            }
-            break;
-        case DVR_SET_FORMAT:
-            dvr_popup_source = POPUP_SRC_CARD_FORMAT;
-            dvr_show_sub(DVR_SUB_POPUP);
-            dvr_popup_focus = 0;
-            dvr_refresh_popup_highlight(0);
-            set_current_level(MENU_LEVEL_3);
-            break;
-        case DVR_SET_ABOUT:
-            /* No action, display only */
-            break;
-        }
+        /* Handle setting sub-options */
         break;
 
     case DVR_SUB_POPUP:
-        // if (dvr_popup_focus == 0) {
-        //     /* Confirm */
-        //     if (dvr_popup_source == POPUP_SRC_CARD_FORMAT) {
-        //         /* Format: must stop recording first */
-        //         if (dvr_get_rec_status()) {
-        //             // dvr_send_normal_cmd(BD_CTRL_REC_STOP, 0);
-        //         }
-        //         dvr_send_normal_cmd(BD_CTRL_FORMAT, 0);
-        //     } else {
-        //         /* Delete file at current list index */
-        //         dvr_send_normal_cmd(BD_CTRL_DEL_FILE, dvr_list_focus);
-        //     }
-        // }
-        // /* Return to caller */
-        // if (dvr_popup_source == POPUP_SRC_CARD_FORMAT) {
-        //     dvr_show_sub(DVR_SUB_SETTING);
-        //     dvr_refresh_setting_highlight(dvr_set_focus);
-        // } else {
-        //     dvr_show_sub(DVR_SUB_LIST);
-        //     dvr_refresh_list_highlight(dvr_list_focus);
-        // }
-        // set_current_level(MENU_LEVEL_2);
+        if (dvr_popup_focus == 0) {
+            /* Confirm */
+            if (dvr_popup_source == POPUP_SRC_FILE_DELETE)
+                dvr_send_normal_cmd(BD_CTRL_DEL_FILE, dvr_list_focus);
+            else
+                dvr_send_normal_cmd(BD_CTRL_FORMAT, 0);
+        }
+        /* Both confirm and cancel return to previous view */
+        dvr_show_sub(dvr_popup_source == POPUP_SRC_CARD_FORMAT ? DVR_SUB_SETTING : DVR_SUB_LIST);
         break;
 
     default:
@@ -251,35 +208,28 @@ void dvr_page_deal_key_back(void)
     switch (current_dvr_sub)
     {
     case DVR_SUB_MAIN:
-        /* Exit DVR -> stop preview, restore home page */
-        // dvr_stop_preview();
-        // set_dock_view(ICON_INFO); /* switch back to instrument page */
-        // set_current_level(MENU_LEVEL_0);
+        /* Hide DVR UI first so dock bar doesn't linger on screen
+         * during the ~37ms alpha restore in dvr_stop_preview() */
+        if (dvr_main_view) widget_set_visible(dvr_main_view, FALSE);
+        dvr_stop_preview();
+        navigator_back();
         break;
 
     case DVR_SUB_LIST:
-        /* Back to preview, resume recording */
-        // dvr_send_normal_cmd(BD_CTRL_REC_START, 0);
-        // dvr_show_sub(DVR_SUB_MAIN);
-        // dvr_refresh_dock_highlight(dvr_dock_focus);
-        // set_current_level(MENU_LEVEL_1);
+        /* Return from file list to main preview */
+        dvr_show_sub(DVR_SUB_MAIN);
+        dvr_refresh_dock_highlight(dvr_dock_focus);
         break;
 
     case DVR_SUB_SETTING:
+        /* Return from settings to main preview */
         dvr_show_sub(DVR_SUB_MAIN);
         dvr_refresh_dock_highlight(dvr_dock_focus);
-        set_current_level(MENU_LEVEL_1);
         break;
 
     case DVR_SUB_POPUP:
-        if (dvr_popup_source == POPUP_SRC_CARD_FORMAT) {
-            dvr_show_sub(DVR_SUB_SETTING);
-            dvr_refresh_setting_highlight(dvr_set_focus);
-        } else {
-            dvr_show_sub(DVR_SUB_LIST);
-            dvr_refresh_list_highlight(dvr_list_focus);
-        }
-        set_current_level(MENU_LEVEL_2);
+        /* Return from popup to list */
+        dvr_show_sub(DVR_SUB_LIST);
         break;
 
     default:
@@ -293,8 +243,10 @@ void dvr_page_deal_key_up(void)
     switch (current_dvr_sub)
     {
     case DVR_SUB_MAIN: {
-        int idx = (dvr_dock_focus - 1 + DVR_DOCK_BTN_MAX) % DVR_DOCK_BTN_MAX;
-        dvr_refresh_dock_highlight(idx);
+        /* Switch to previous preview mode (front/rear/f+r/r+f/hzh) */
+        uint8_t mode = dvr_get_view_mode();
+        mode = (mode + 4) % 5;   /* -1 mod 5 */
+        dvr_api_view_switch(mode);
         break;
     }
     case DVR_SUB_LIST:
@@ -324,8 +276,10 @@ void dvr_page_deal_key_down(void)
     switch (current_dvr_sub)
     {
     case DVR_SUB_MAIN: {
-        int idx = (dvr_dock_focus + 1) % DVR_DOCK_BTN_MAX;
-        dvr_refresh_dock_highlight(idx);
+        /* Switch to next preview mode (front/rear/f+r/r+f/hzh) */
+        uint8_t mode = dvr_get_view_mode();
+        mode = (mode + 1) % 5;
+        dvr_api_view_switch(mode);
         break;
     }
     case DVR_SUB_LIST:

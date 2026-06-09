@@ -203,20 +203,47 @@ unsigned int xm_vg_get_osd_fb (int *no)
 #include "fb_queue.h"
 
 static fb_queue_s *curr_fb = NULL;
+
+/*
+ * Post-render hook: called after VG canvas finishes painting a framebuffer
+ * but BEFORE the buffer is queued for display.  This lets application code
+ * (e.g. DVR preview alpha-clear) modify the buffer in perfect sync with
+ * AWTK's rendering — no race, no flicker.
+ *
+ * Set via vg_set_post_render_hook(); pass NULL to disable.
+ */
+static void (*g_vg_post_render_hook)(unsigned int fb_base) = NULL;
+
+void vg_set_post_render_hook(void (*hook)(unsigned int fb_base))
+{
+	g_vg_post_render_hook = hook;
+}
+
 unsigned int xm_vg_require_gpu_fb (void)
 {
 	fb_queue_s *fb_unit = NULL;
+	uint32_t wait_loops = 0;
 	while (!fb_unit)
 	{
 		fb_unit = fb_queue_get_free_unit();
 		if(fb_unit)
 			break;
 		OS_Delay (1);
+		wait_loops++;
+		if (wait_loops == 500) {
+			printf("[DIAG-FB] WARN: fb wait 500ms, no free fb\n");
+		} else if (wait_loops == 2000) {
+			printf("[DIAG-FB] CRIT: fb wait 2000ms, AWTK stalled!\n");
+		} else if (wait_loops >= 5000 && (wait_loops % 5000) == 0) {
+			printf("[DIAG-FB] DEAD: fb wait %lums, system hung\n",
+				   (unsigned long)wait_loops);
+		}
+	}
+	if (wait_loops > 50) {
+		printf("[DIAG-FB] fb acquired after %lums wait\n",
+			   (unsigned long)wait_loops);
 	}
 	curr_fb = fb_unit;
-	//XM_lock();
-	//printf ("req %x\n", fb_unit->fb_base);
-	//XM_unlock();
 	return fb_unit->fb_base;
 }
 
@@ -226,10 +253,21 @@ void xm_vg_release_gpu_fb (void)
 	if(fb_unit)
 	{
 		curr_fb = NULL;
+		/* Call post-render hook BEFORE buffer becomes visible */
+		if (g_vg_post_render_hook) {
+			uint32_t t0 = xTaskGetTickCount();
+			g_vg_post_render_hook(fb_unit->fb_base);
+			uint32_t cost = xTaskGetTickCount() - t0;
+			static uint32_t hook_max_ms = 0;
+			if (cost > hook_max_ms) {
+				hook_max_ms = cost;
+				if (cost > 5) {
+					printf("[DIAG-FB] hook cost new max %lums\n",
+						   (unsigned long)cost);
+				}
+			}
+		}
 		fb_queue_set_ready (fb_unit);
-		//XM_lock();
-		//printf ("rdy %x\n", fb_unit->fb_base);
-		//XM_unlock();
 	}
 }
 
@@ -342,7 +380,7 @@ int xm_vg_loop (void *context)
 	tk_snprintf(strName, configMAX_TASK_NAME_LEN-1, "awtk_ui");
 
 	// 修改AWTK线程优先级为16
-	vTaskPrioritySet(NULL, 16);
+	vTaskPrioritySet(NULL, 3);
 
 #ifdef WITH_VGCANVAS
 	gui_app_start (xm_vg_get_width(), xm_vg_get_height());

@@ -95,6 +95,7 @@ static BaseType_t prvDVRStatusCommand( char *pcWriteBuffer, size_t xWriteBufferL
 static BaseType_t prvDVRViewCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 static BaseType_t prvDVRDisplayCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 static BaseType_t prvDVRPreviewCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
+static BaseType_t prvDVRFpsCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 #endif
 
 /*
@@ -262,6 +263,15 @@ static const CLI_Command_Definition_t xDVRPreviewCommand =
 	prvDVRPreviewCommand, /* The function to run. */
 	1 /* One parameter is expected. */
 };
+
+/* Structure that defines the "dvrfps" command line command. */
+static const CLI_Command_Definition_t xDVRFpsCommand =
+{
+	"dvrfps",
+	"\r\ndvrfps [0|1]:\r\n Enable/disable per-second DVR FPS log line (default ON)\r\n",
+	prvDVRFpsCommand, /* The function to run. */
+	1 /* One parameter is expected. */
+};
 #endif
 /*-----------------------------------------------------------*/
 
@@ -302,6 +312,7 @@ void vRegisterSampleCLICommands( void )
 	FreeRTOS_CLIRegisterCommand( &xDVRViewCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRDisplayCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRPreviewCommand );
+	FreeRTOS_CLIRegisterCommand( &xDVRFpsCommand );
 #endif
 }
 /*-----------------------------------------------------------*/
@@ -874,6 +885,8 @@ extern void dvr_api_set_display_window(int32_t x, int32_t y, int32_t width, int3
 extern void dvr_api_get_display_window(int32_t *x, int32_t *y, int32_t *width, int32_t *height);
 extern void dvr_api_set_preview_enable(uint8_t enable);
 extern uint8_t dvr_api_get_preview_enable(void);
+extern void dvr_api_set_fps_print(uint8_t enable);
+extern uint8_t dvr_api_get_fps_print(void);
 
 /*
  * Implements the "dvr" command line command.
@@ -1184,6 +1197,51 @@ static BaseType_t prvDVRPreviewCommand( char *pcWriteBuffer, size_t xWriteBuffer
     else
     {
         sprintf( pcWriteBuffer, "DVR: Usage: dvrpreview [0|1] or dvrpreview -1 to get status\r\n" );
+    }
+
+    return pdFALSE;
+}
+
+/*
+ * Implements the "dvrfps" command line command.
+ * Usage: dvrfps [0|1]   - 0=disable the per-second `DVR: [FPS:xx]` log, 1=enable
+ *        dvrfps -1      - query current state
+ * Default state is ON.
+ */
+static BaseType_t prvDVRFpsCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+    const char *pcParameter;
+    BaseType_t xParameterStringLength;
+
+    ( void ) pcCommandString;
+    ( void ) xWriteBufferLen;
+    configASSERT( pcWriteBuffer );
+
+    /* Obtain the first parameter string. */
+    pcParameter = FreeRTOS_CLIGetParameter(
+        pcCommandString,
+        1,
+        &xParameterStringLength );
+
+    if( pcParameter != NULL )
+    {
+        /* Query: dvrfps -1 */
+        if( strncmp( pcParameter, "-1", strlen( "-1" ) ) == 0 )
+        {
+            uint8_t enable = dvr_api_get_fps_print();
+            sprintf( pcWriteBuffer, "DVR FPS print: %s (dvr_fps_print_enable=%d)\r\n",
+                     enable ? "ON" : "OFF", enable );
+        }
+        else
+        {
+            uint8_t enable = (uint8_t)atoi( pcParameter );
+            dvr_api_set_fps_print( enable ? 1 : 0 );
+            sprintf( pcWriteBuffer, "DVR FPS print: %s\r\n", enable ? "ON" : "OFF" );
+        }
+    }
+    else
+    {
+        sprintf( pcWriteBuffer, "DVR: Usage: dvrfps [0|1] or dvrfps -1 to get status (default ON)\r\n" );
     }
 
     return pdFALSE;

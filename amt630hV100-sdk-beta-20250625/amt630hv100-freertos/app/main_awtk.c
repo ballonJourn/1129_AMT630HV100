@@ -189,6 +189,10 @@ static uint32_t dvr_frame_count_last = 0;
 static uint32_t dvr_last_stat_time = 0;
 static uint32_t dvr_fps = 0;
 
+// FPS print toggle (runtime, default ON). Controls whether the per-second
+// `DVR: [FPS:xx] frame_count=xx` log line is emitted. Toggled via CLI.
+static uint8_t dvr_fps_print_enable = 1;
+
 // Skip JPEG process flag (for file list operations)
 static uint8_t dvr_skip_jpeg_process = 0;
 
@@ -926,7 +930,14 @@ static void dvr_usb_task(void *arg)
             dvr_fps = dvr_frame_count - dvr_frame_count_last;
             dvr_frame_count_last = dvr_frame_count;
             dvr_last_stat_time = current_time;
-            printf("DVR: [FPS:%lu] frame_count=%lu\n", (unsigned long)dvr_fps, (unsigned long)dvr_frame_count);
+            /* FPS print is gated by the runtime flag dvr_fps_print_enable
+             * (CLI-controllable). Stats are always computed; only the
+             * printf is suppressed when disabled. */
+            if (dvr_fps_print_enable) {
+                printf("DVR: [FPS:%lu] frame_count=%lu\n",
+                       (unsigned long)dvr_fps,
+                       (unsigned long)dvr_frame_count);
+            }
 
             /* System health report every 30 seconds */
             static uint32_t diag_interval = 0;
@@ -1464,6 +1475,20 @@ void dvr_api_set_preview_enable(uint8_t enable)
 uint8_t dvr_api_get_preview_enable(void)
 {
     return dvr_preview_enable;
+}
+
+// DVR control API - Enable/disable the per-second FPS log line.
+// enable: 0=suppress `DVR: [FPS:xx]` prints, 1=emit them. Default ON.
+void dvr_api_set_fps_print(uint8_t enable)
+{
+    dvr_fps_print_enable = enable ? 1 : 0;
+    printf("DVR: FPS print %s\n", dvr_fps_print_enable ? "ON" : "OFF");
+}
+
+// DVR control API - Query whether the FPS log line is enabled.
+uint8_t dvr_api_get_fps_print(void)
+{
+    return dvr_fps_print_enable;
 }
 
 // DVR preview lifecycle - called by dvr_page_init() when DVR window opens

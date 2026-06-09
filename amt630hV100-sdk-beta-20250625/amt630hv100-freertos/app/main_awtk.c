@@ -1091,14 +1091,25 @@ static void dvr_filelist_parser(uint8_t *buf, int32_t len, uint16_t cmd_par)
 }
 
 // Get file list from DVR device
+//   mode 0: front-camera video file list
+//   mode 1: rear-camera  video file list
+//   mode 2: front-camera photo file list
+//   mode 3: rear-camera  photo file list
 void dvr_get_file_list(uint8_t mode)
 {
     uint16_t par = 0;
 
     if (mode == 0) {
-        par |= 0;  // Video file list
+        par = 0;        // Video file list F
+    } else if (mode == 1) {
+        par = 0x4000;   // Video file list R
+    } else if (mode == 2) {
+        par = 0x8000;   // Photo file list F
+    } else if (mode == 3) {
+        par = 0xC000;   // Photo file list R
     } else {
-        par |= 0x8000;  // Photo file list (JPG bit)
+        printf("error: invalid mode\n");
+        return;
     }
 
     // Set flag to skip JPEG processing during file list response
@@ -1109,14 +1120,25 @@ void dvr_get_file_list(uint8_t mode)
 }
 
 // Start playback of a specific file by index
+//   mode 0: play front-camera video
+//   mode 1: play rear-camera  video
+//   mode 2: play front-camera photo
+//   mode 3: play rear-camera  photo
 static void dvr_pb_start(uint8_t mode, uint16_t index)
 {
     uint16_t par = index;
 
     if (mode == 0) {
-        par |= 0;  // Play video file
+        par |= 0;        // Video file list F
+    } else if (mode == 1) {
+        par |= 0x4000;   // Video file list R
+    } else if (mode == 2) {
+        par |= 0x8000;   // Photo file list F
+    } else if (mode == 3) {
+        par |= 0xC000;   // Photo file list R
     } else {
-        par |= 0x8000;  // Play photo file (JPG bit)
+        printf("error: invalid file\n");
+        return;
     }
 
     dvr_send_normal_cmd(BD_CTRL_PB_START, par);

@@ -224,7 +224,7 @@ static const CLI_Command_Definition_t xParameterEcho =
 static const CLI_Command_Definition_t xDVRCommand =
 {
 	"dvr",
-	"\r\ndvr [getid|recstart|recstop|snap|sos|getlist|pbstart|pbpause|pbstop|getsts] [mode] [index]:\r\n DVR control\r\n",
+	"\r\ndvr [getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts] [mode] [index]:\r\n DVR control\r\n",
 	prvDVRCommand, /* The function to run. */
 	-1 /* The user can enter any number of commands. */
 };
@@ -880,6 +880,7 @@ extern void dvr_api_pb_start(uint8_t mode, uint16_t index);
 extern void dvr_api_pb_pause(void);
 extern void dvr_api_pb_stop(void);
 extern void dvr_api_get_status(void);
+extern void dvr_api_del_file(uint8_t mode, uint16_t index);
 extern void dvr_api_view_switch(uint8_t mode);
 extern uint8_t dvr_get_sd_status(void);
 extern uint8_t dvr_get_rec_status(void);
@@ -999,14 +1000,38 @@ static BaseType_t prvDVRCommand( char *pcWriteBuffer, size_t xWriteBufferLen, co
             dvr_api_get_status();
             sprintf( pcWriteBuffer, "DVR: Get status command sent\r\n" );
         }
+        else if( strncmp( pcParameter, "delfile", strlen( "delfile" ) ) == 0 )
+        {
+            /* Get second parameter: mode, third parameter: index */
+            const char *pcModeParam = FreeRTOS_CLIGetParameter( pcCommandString, 2, &xParameterStringLength );
+            const char *pcIdxParam = FreeRTOS_CLIGetParameter( pcCommandString, 3, &xParameterStringLength );
+            uint8_t mode = 0;
+            uint16_t index = 0;
+            if( pcModeParam != NULL && xParameterStringLength > 0 )
+            {
+                mode = (uint8_t)atoi( pcModeParam );
+            }
+            if( pcIdxParam != NULL && xParameterStringLength > 0 )
+            {
+                index = (uint16_t)atoi( pcIdxParam );
+            }
+            else
+            {
+                sprintf( pcWriteBuffer, "DVR: Usage: dvr delfile <mode> <index> (mode: 0=F video, 1=R video, 2=F photo, 3=R photo)\r\n" );
+                return pdFALSE;
+            }
+            dvr_api_del_file( mode, index );
+            sprintf( pcWriteBuffer, "DVR: Delete file command sent (mode=%s, index=%d)\r\n",
+                     mode == 0 ? "F video" : (mode == 1 ? "R video" : (mode == 2 ? "F photo" : "R photo")), index );
+        }
         else
         {
-            sprintf( pcWriteBuffer, "DVR: Unknown command. Use: getid|recstart|recstop|snap|sos|getlist|pbstart|pbpause|pbstop|getsts\r\n" );
+            sprintf( pcWriteBuffer, "DVR: Unknown command. Use: getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts\r\n" );
         }
     }
     else
     {
-        sprintf( pcWriteBuffer, "DVR: Usage: dvr [getid|recstart|recstop|snap|sos|getlist|pbstart|pbpause|pbstop|getsts]\r\n" );
+        sprintf( pcWriteBuffer, "DVR: Usage: dvr [getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts]\r\n" );
     }
 
     return pdFALSE;

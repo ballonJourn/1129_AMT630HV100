@@ -1373,10 +1373,29 @@ static void dvr_set_time(uint16_t year, uint8_t month, uint8_t day, uint8_t hour
 }
 
 // Delete file by index
-static void dvr_delete_file(uint16_t index)
+//   mode 0: delete front-camera video
+//   mode 1: delete rear-camera  video
+//   mode 2: delete front-camera photo
+//   mode 3: delete rear-camera  photo
+static void dvr_delete_file(uint8_t mode, uint16_t index)
 {
-    dvr_send_normal_cmd(BD_CTRL_DEL_FILE, index);
-    printf("DVR: delete file index: %d\n", index);
+    uint16_t par = index;
+
+    if (mode == 0) {
+        par |= 0;        // Video file list F
+    } else if (mode == 1) {
+        par |= 0x4000;   // Video file list R
+    } else if (mode == 2) {
+        par |= 0x8000;   // Photo file list F
+    } else if (mode == 3) {
+        par |= 0xC000;   // Photo file list R
+    } else {
+        printf("error: invalid file\n");
+        return;
+    }
+
+    dvr_send_normal_cmd(BD_CTRL_DEL_FILE, par);
+    printf("DVR: delete file, mode=%s, index=%d\n", mode == 0 ? "video" : "photo", index);
 }
 
 // Lock file by index
@@ -1574,10 +1593,10 @@ void dvr_api_set_time(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, u
     dvr_set_time(year, month, day, hour, minute, second);
 }
 
-// DVR control API - Delete file by index
-void dvr_api_del_file(uint16_t index)
+// DVR control API - Delete file by index (mode: 0=F video, 1=R video, 2=F photo, 3=R photo)
+void dvr_api_del_file(uint8_t mode, uint16_t index)
 {
-    dvr_delete_file(index);
+    dvr_delete_file(mode, index);
 }
 
 // DVR control API - Lock file by index

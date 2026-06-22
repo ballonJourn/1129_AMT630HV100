@@ -1284,10 +1284,23 @@ static void dvr_tf_capacity_parser(uint8_t *buf, int32_t len)
     dvr_tf_free_bytes     = free_bytes;
     dvr_tf_capacity_valid = 1;
 
-    printf("DVR: TF capacity total=%u KiB (%u bytes, %.2f GiB), "
-           "free=%u KiB (%u bytes, %.2f GiB)\n",
-           total_kib, total_bytes, (double)total_bytes / (1024.0 * 1024.0 * 1024.0),
-           free_kib,  free_bytes,  (double)free_bytes  / (1024.0 * 1024.0 * 1024.0));
+    /* Dump raw trans_buf bytes (clamped to 8) for protocol verification. */
+    printf("DVR: TF capacity raw[%d]:", (int)len);
+    int32_t dump_len = (len < 8) ? len : 8;
+    for (int32_t i = 0; i < dump_len; i++) {
+        printf(" %02X", buf[i]);
+    }
+    printf("\n");
+
+    printf("DVR: TF capacity raw[HEX] total=0x%08X free=0x%08X  "
+           "[KiB] total=%u free=%u  "
+           "[bytes] total=%u free=%u  "
+           "(%.2f GiB total, %.2f GiB free)\n",
+           total_kib, free_kib,
+           total_kib, free_kib,
+           total_bytes, free_bytes,
+           (double)total_bytes / (1024.0 * 1024.0 * 1024.0),
+           (double)free_bytes  / (1024.0 * 1024.0 * 1024.0));
 }
 
 // Get file list from DVR device

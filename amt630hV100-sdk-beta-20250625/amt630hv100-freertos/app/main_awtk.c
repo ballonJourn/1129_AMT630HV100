@@ -175,6 +175,12 @@ static volatile uint32_t dvr_tf_total_bytes = 0;
 static volatile uint32_t dvr_tf_free_bytes  = 0;
 static volatile uint8_t  dvr_tf_capacity_valid = 0;  /* 0=no response yet, 1=have a fresh sample */
 
+// DVR firmware version string cache (populated by BD_CTRL_GET_ID response).
+// NUL-terminated. 32 bytes covers typical firmware version strings; truncated if longer.
+#define DVR_VERSION_MAX_LEN  32
+static volatile uint8_t  dvr_version_valid = 0;             /* 0=no response yet, 1=have a sample */
+static char               dvr_version_buf[DVR_VERSION_MAX_LEN];
+
 // File list related
 #define BYTE_PER_FILE  6
 static uint16_t dvr_video_list_count = 0;
@@ -524,7 +530,22 @@ static void dvr_recv_cmd_process(st_bd_ctrl_if_t *pctrl)
 {
     switch (pctrl->cmd_id) {
         case BD_CTRL_GET_ID:
-            printf("DVR version: %s\n", pctrl->trans_buf);
+            /* Cache the NUL-terminated version string from trans_buf. The
+             * string is bounded by data_len (when set) and/or the first NUL
+             * we encounter; we always leave one byte for trailing NUL. */
+            {
+                int32_t copy_len = pctrl->data_len;
+                if (copy_len < 0) copy_len = 0;
+                if (copy_len > (int32_t)(DVR_VERSION_MAX_LEN - 1)) {
+                    copy_len = DVR_VERSION_MAX_LEN - 1;
+                }
+                /* If DVR sent a long string with no NUL in the first data_len
+                 * bytes, force termination by writing a NUL. */
+                memcpy(dvr_version_buf, pctrl->trans_buf, (size_t)copy_len);
+                dvr_version_buf[copy_len] = '\0';
+                dvr_version_valid = 1;
+                printf("DVR version: %s\n", dvr_version_buf);
+            }
             break;
         case BD_CTRL_GET_STS:
             dvr_sd_status = (pctrl->cmd_par & 0x01) ? 1 : 0;
@@ -1560,10 +1581,35 @@ uint8_t dvr_get_view_mode(void) { return dvr_view_mode; }
  *  These functions provide external access to DVR control commands
  **********************/
 
-// DVR control API - Get DVR version ID
+// DVR control API - Get DVR version ID (sends GET_ID; reply arrives async)
 void dvr_api_get_id(void)
 {
     dvr_send_normal_cmd(BD_CTRL_GET_ID, 0);
+}
+
+// DVR control API - Read the most recent DVR firmware version string.
+//   buf:      caller-provided buffer; NUL-terminated on return.
+//   buf_len:  size of buf in bytes (recommend >= DVR_VERSION_MAX_LEN).
+//   Returns 1 if a valid version has been received, 0 otherwise.
+//   The string is a snapshot — call again after dvr_api_get_id() to refresh.
+uint8_t dvr_api_get_version(char *buf, uint32_t buf_len)
+{
+    if (buf == NULL || buf_len == 0) {
+        return 0;
+    }
+    if (!dvr_version_valid) {
+        buf[0] = '\0';
+        return 0;
+    }
+    /* dvr_version_buf is written once and not concurrently mutated, so a
+     * byte-by-byte copy (no locking) is safe and avoids hidden volatile
+     * access on every character. */
+    uint32_t i;
+    for (i = 0; i + 1 < buf_len && dvr_version_buf[i] != '\0'; i++) {
+        buf[i] = dvr_version_buf[i];
+    }
+    buf[i] = '\0';
+    return 1;
 }
 
 // DVR control API - Start recording

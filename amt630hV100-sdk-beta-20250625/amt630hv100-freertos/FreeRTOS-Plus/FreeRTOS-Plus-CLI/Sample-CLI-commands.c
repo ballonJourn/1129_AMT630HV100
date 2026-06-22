@@ -901,6 +901,7 @@ extern void dvr_api_set_fps_print(uint8_t enable);
 extern uint8_t dvr_api_get_fps_print(void);
 extern void    dvr_api_get_tf_capacity_query(void);
 extern uint8_t dvr_api_get_tf_capacity(uint32_t *total_bytes, uint32_t *free_bytes);
+extern uint8_t dvr_api_get_version(char *buf, uint32_t buf_len);
 #define DVR_NAME_MAX  16
 extern uint16_t dvr_api_get_video_list_f(char *out, uint16_t max_entries);
 extern uint16_t dvr_api_get_video_list_r(char *out, uint16_t max_entries);
@@ -933,8 +934,15 @@ static BaseType_t prvDVRCommand( char *pcWriteBuffer, size_t xWriteBufferLen, co
     {
         if( strncmp( pcParameter, "getid", strlen( "getid" ) ) == 0 )
         {
+            /* Issue the query. The reply is parsed asynchronously in dvr_usb_task.
+             * Print the last cached version string if any. */
+            char ver_buf[40];
+            uint8_t ok = dvr_api_get_version(ver_buf, sizeof(ver_buf));
             dvr_api_get_id();
-            sprintf( pcWriteBuffer, "DVR: Get ID command sent\r\n" );
+            sprintf( pcWriteBuffer,
+                     "DVR: Get ID command sent (cached version: \"%s\", %s)\r\n",
+                     ok ? ver_buf : "",
+                     ok ? "valid" : "no-response-yet");
         }
         else if( strncmp( pcParameter, "recstart", strlen( "recstart" ) ) == 0 )
         {

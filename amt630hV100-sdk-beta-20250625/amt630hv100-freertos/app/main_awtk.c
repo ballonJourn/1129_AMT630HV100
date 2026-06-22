@@ -106,6 +106,7 @@ extern int ulog_console_backend_init(void);
 #define BD_CTRL_PB_FB           0x1f    /*回放视频快退*/
 #define BD_CTRL_SENSOR_SEL      0x22   /*多路切换预览显示 0:前路,1:后路*/
 #define BD_ANDROID_VIEW_SWITCH  0x9c    /*多路切换预览显示 0:前路,1:后路*/
+#define BD_CTRL_GET_TF_CAPACITY  0x38    /* Query TF card total/free capacity (reply: 8B LE: total[0..3] free[4..7]) */
 
 #define BD_MAX_DATA_LEN         (60*1024)
 #define BD_FILE_JPG_BIT         0x8000
@@ -168,6 +169,11 @@ static uint8_t dvr_sd_error = 0;      // 0: normal, 1: error
 static uint8_t dvr_sd_full = 0;        // 0: not full, 1: full
 static uint8_t dvr_sensor_switch_enable = 1;  // enable auto sensor switch
 static uint8_t dvr_view_mode = 0;  // 0:front, 1:rear, 2:f+r, 3:r+f, 4:hzh
+
+// TF card capacity cache (populated by BD_CTRL_GET_TF_CAPACITY response, 0 until first response)
+static volatile uint32_t dvr_tf_total_bytes = 0;
+static volatile uint32_t dvr_tf_free_bytes  = 0;
+static volatile uint8_t  dvr_tf_capacity_valid = 0;  /* 0=no response yet, 1=have a fresh sample */
 
 // File list related
 #define BYTE_PER_FILE  6
@@ -264,6 +270,7 @@ static void dvr_pb_pause(void);
 static void dvr_pb_stop(void);
 static void dvr_pb_ff(void);
 static void dvr_pb_fb(void);
+static void dvr_tf_capacity_parser(uint8_t *buf, int32_t len);
 #endif
 /**********************
  *  STATIC VARIABLES
@@ -593,6 +600,10 @@ static void dvr_recv_cmd_process(st_bd_ctrl_if_t *pctrl)
             break;
         case BD_CTRL_TOTAL_TIME:
             printf("DVR: TOTAL_TIME received, index=%d, time=%d sec\n", pctrl->cmd_par, pctrl->data_len);
+            break;
+        case BD_CTRL_GET_TF_CAPACITY:
+            printf("DVR: GET_TF_CAPACITY received, data_len=%d\n", pctrl->data_len);
+            dvr_tf_capacity_parser(pctrl->trans_buf, pctrl->data_len);
             break;
         case BD_CTRL_PB_FF:
             printf("DVR: PB_FF received\n");
@@ -1227,6 +1238,58 @@ static void dvr_filelist_parser(uint8_t *buf, int32_t len, uint16_t cmd_par)
     dvr_filelist_ready_flag = 1;
 }
 
+// Parse TF card capacity response from DVR device.
+// Wire format (little-endian, 8 bytes):
+//   trans_buf[0..3]  = total KiB  (1024-byte units, NOT bytes)
+//   trans_buf[4..7]  = free  KiB  (1024-byte units, NOT bytes)
+// Note: the DVR firmware reports sizes in KiB (1024-byte blocks), matching
+// the typical SD-card stat convention. We convert to bytes for the public API.
+static void dvr_tf_capacity_parser(uint8_t *buf, int32_t len)
+{
+    uint32_t total_kib = 0;
+    uint32_t free_kib  = 0;
+    uint32_t total_bytes = 0;
+    uint32_t free_bytes  = 0;
+
+    if (buf == NULL) {
+        printf("DVR: GET_TF_CAPACITY: null buffer\n");
+        return;
+    }
+
+    if (len >= 4) {
+        total_kib = ((uint32_t)buf[3] << 24) | ((uint32_t)buf[2] << 16) |
+                    ((uint32_t)buf[1] <<  8) |  (uint32_t)buf[0];
+    }
+    if (len >= 8) {
+        free_kib = ((uint32_t)buf[7] << 24) | ((uint32_t)buf[6] << 16) |
+                   ((uint32_t)buf[5] <<  8) |  (uint32_t)buf[4];
+    } else {
+        printf("DVR: GET_TF_CAPACITY: short reply (len=%d), free=0\n", len);
+    }
+
+    /* Convert KiB → bytes. Guard against overflow for very large (>4 TiB)
+     * cards by saturating at UINT32_MAX (effectively 2^32-1 bytes ≈ 4 GiB). */
+    if (total_kib > (0xFFFFFFFFu / 1024U)) {
+        total_bytes = 0xFFFFFFFFu;
+    } else {
+        total_bytes = total_kib * 1024U;
+    }
+    if (free_kib > (0xFFFFFFFFu / 1024U)) {
+        free_bytes = 0xFFFFFFFFu;
+    } else {
+        free_bytes = free_kib * 1024U;
+    }
+
+    dvr_tf_total_bytes    = total_bytes;
+    dvr_tf_free_bytes     = free_bytes;
+    dvr_tf_capacity_valid = 1;
+
+    printf("DVR: TF capacity total=%u KiB (%u bytes, %.2f GiB), "
+           "free=%u KiB (%u bytes, %.2f GiB)\n",
+           total_kib, total_bytes, (double)total_bytes / (1024.0 * 1024.0 * 1024.0),
+           free_kib,  free_bytes,  (double)free_bytes  / (1024.0 * 1024.0 * 1024.0));
+}
+
 // Get file list from DVR device
 //   mode 0: front-camera video file list
 //   mode 1: rear-camera  video file list
@@ -1542,6 +1605,24 @@ void dvr_api_pb_stop(void)
 void dvr_api_get_status(void)
 {
     dvr_get_status();
+}
+
+// DVR control API - Send a TF-card capacity query (no payload).
+// Reply is parsed asynchronously by dvr_recv_cmd_process(); read back via
+// dvr_api_get_tf_capacity() (or check the valid flag it returns).
+void dvr_api_get_tf_capacity_query(void)
+{
+    dvr_send_normal_cmd(BD_CTRL_GET_TF_CAPACITY, 0);
+}
+
+// DVR control API - Read the most recent TF card capacity sample.
+//   total_bytes / free_bytes are out-params; may be NULL.
+//   Returns 1 if at least one valid sample has been received, 0 otherwise.
+uint8_t dvr_api_get_tf_capacity(uint32_t *total_bytes, uint32_t *free_bytes)
+{
+    if (total_bytes) *total_bytes = dvr_tf_total_bytes;
+    if (free_bytes)  *free_bytes  = dvr_tf_free_bytes;
+    return dvr_tf_capacity_valid;
 }
 
 // DVR control API - View switch (mode: 0=front, 1=rear, 2=f+r, 3=r+f, 4=hzh)

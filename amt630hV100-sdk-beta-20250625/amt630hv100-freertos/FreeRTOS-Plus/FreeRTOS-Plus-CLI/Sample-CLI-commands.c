@@ -224,7 +224,7 @@ static const CLI_Command_Definition_t xParameterEcho =
 static const CLI_Command_Definition_t xDVRCommand =
 {
 	"dvr",
-	"\r\ndvr [getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts] [mode] [index]:\r\n DVR control\r\n",
+	"\r\ndvr [getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts|gettf] [mode] [index]:\r\n DVR control\r\n",
 	prvDVRCommand, /* The function to run. */
 	-1 /* The user can enter any number of commands. */
 };
@@ -899,6 +899,8 @@ extern void dvr_api_set_preview_enable(uint8_t enable);
 extern uint8_t dvr_api_get_preview_enable(void);
 extern void dvr_api_set_fps_print(uint8_t enable);
 extern uint8_t dvr_api_get_fps_print(void);
+extern void    dvr_api_get_tf_capacity_query(void);
+extern uint8_t dvr_api_get_tf_capacity(uint32_t *total_bytes, uint32_t *free_bytes);
 #define DVR_NAME_MAX  16
 extern uint16_t dvr_api_get_video_list_f(char *out, uint16_t max_entries);
 extern uint16_t dvr_api_get_video_list_r(char *out, uint16_t max_entries);
@@ -1024,14 +1026,24 @@ static BaseType_t prvDVRCommand( char *pcWriteBuffer, size_t xWriteBufferLen, co
             sprintf( pcWriteBuffer, "DVR: Delete file command sent (mode=%s, index=%d)\r\n",
                      mode == 0 ? "F video" : (mode == 1 ? "R video" : (mode == 2 ? "F photo" : "R photo")), index );
         }
+        else if( strncmp( pcParameter, "gettf", strlen( "gettf" ) ) == 0 )
+        {
+            /* Issue the query. The reply is parsed asynchronously in dvr_usb_task. */
+            uint32_t total = 0, free_bytes = 0;
+            uint8_t  ok = dvr_api_get_tf_capacity(&total, &free_bytes);
+            dvr_api_get_tf_capacity_query();
+            sprintf( pcWriteBuffer,
+                     "DVR: Get TF capacity command sent (cached: total=%u, free=%u, %s)\r\n",
+                     total, free_bytes, ok ? "valid" : "no-response-yet");
+        }
         else
         {
-            sprintf( pcWriteBuffer, "DVR: Unknown command. Use: getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts\r\n" );
+            sprintf( pcWriteBuffer, "DVR: Unknown command. Use: getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts|gettf\r\n" );
         }
     }
     else
     {
-        sprintf( pcWriteBuffer, "DVR: Usage: dvr [getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts]\r\n" );
+        sprintf( pcWriteBuffer, "DVR: Usage: dvr [getid|recstart|recstop|snap|sos|getlist|delfile|pbstart|pbpause|pbstop|getsts|gettf]\r\n" );
     }
 
     return pdFALSE;

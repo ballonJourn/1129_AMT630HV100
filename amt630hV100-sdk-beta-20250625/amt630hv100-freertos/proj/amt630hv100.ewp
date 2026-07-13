@@ -4016,6 +4016,9 @@
             <name>carlink</name>
             <group>
                 <name>aa</name>
+                <excluded>
+                    <configuration>AWTK</configuration>
+                </excluded>
                 <file>
                     <name>$PROJ_DIR$\..\app\carlink\AA\src\carlink_aa.c</name>
                 </file>

@@ -4494,9 +4494,6 @@
                         <name>$PROJ_DIR$\..\app\hcn\mw\key_module\hcn_adc_key.c</name>
                     </file>
                     <file>
-                        <name>$PROJ_DIR$\..\app\hcn\mw\key_module\hcn_cp_keyevent.c</name>
-                    </file>
-                    <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\key_module\hcn_gpio_key.c</name>
                     </file>
                     <file>
@@ -4675,6 +4672,9 @@
                         <group>
                             <name>pages</name>
                             <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\cp_page.c</name>
+                            </file>
+                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\device_page.c</name>
                             </file>
                             <file>
@@ -4716,6 +4716,15 @@
                         </group>
                         <group>
                             <name>view</name>
+                            <group>
+                                <name>cp_view</name>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\cp_view\cp_page_key.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\cp_view\cp_view.c</name>
+                                </file>
+                            </group>
                             <group>
                                 <name>device_view</name>
                                 <file>
@@ -4801,6 +4810,9 @@
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\bt_connect.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\carlink_switch.c</name>
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\cycling_energy.c</name>

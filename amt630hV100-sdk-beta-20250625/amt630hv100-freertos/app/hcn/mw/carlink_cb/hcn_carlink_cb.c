@@ -24,6 +24,7 @@
 #include "cJSON.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "board.h"
 #if CARLINK_EC
 #include "ECTiny.h"
 #endif
@@ -122,18 +123,16 @@ static void onHcnLinkConnect(void) {
 }
 
 static void onHcnVideoStatus(bool status) {
-    printf("onHcnVideoStatus: status=%d\n", status);
     if (status) {
         vehicle_set_data(VEH_CARLINK_CONNECTED, 1);
 #if CARLINK_EC
-        {
-            uint32_t hud_flags = EC_APP_HUD_SUPPORT_FUNCTION_LANE_GUIDANCE_PICTURE |
-                                 EC_APP_HUD_SUPPORT_FUNCTION_ROAD_JUNCTION_PICTURE;
-            int32_t ret = EC_enableDownloadPhoneAppHud(hud_flags);
-            printf("EC_enableDownloadPhoneAppHud(0x%x) ret=%d\n",
-                   (unsigned)hud_flags, (int)ret);
-        }
+#ifdef HCN_CARLINK_ROAD_PIC_ENABLE
+        EC_enableDownloadPhoneAppHud(EC_APP_HUD_SUPPORT_FUNCTION_LANE_GUIDANCE_PICTURE |
+                                     EC_APP_HUD_SUPPORT_FUNCTION_ROAD_JUNCTION_PICTURE);
+#else
+        EC_enableDownloadPhoneAppHud(EC_APP_HUD_SUPPORT_FUNCTION_DEFAULT);
 #endif
+#endif 
     } else {
         vehicle_set_data(VEH_CARLINK_CONNECTED, 0);
 
@@ -184,7 +183,6 @@ static void onHcnWeatherReceived(const char *weather_json) {
 
 static void onHcnEasyNavigation(const hcnNavigationHudInfo * naviData) {
     if (naviData) {
-        printf("===================[ouchunhua]easy navi2==========\n");
         parse_easy_navi_info(naviData);
     }
 }

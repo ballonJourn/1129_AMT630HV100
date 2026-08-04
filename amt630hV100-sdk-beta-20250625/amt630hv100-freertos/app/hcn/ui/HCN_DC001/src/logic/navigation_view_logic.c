@@ -22,6 +22,19 @@ static bool g_mirror_url        = false ;
 extern int get_qr_text_buf(char *buf, int len) ;
 #endif
 
+void navigation_view_invalidate(void)
+{
+    /* 
+     *     slide_view 设成了 QR_VIEW（因检测到瞬间断连），invalidate
+     *     只重置 static 缓存但不改变 widget 状态，必须显式重刷。 */
+    g_mirror_state      = false ;
+    g_mirror_navigation = false ;
+    memset(&g_navigation_info, 0, sizeof(g_navigation_info)) ;
+
+    /* 立即求值并刷新 */
+    navigation_view_update() ;
+}
+
 void navigation_view_update()
 {
 
@@ -44,8 +57,6 @@ void navigation_view_update()
         {
             home_refresh_nav_view( TIPS_VIEW )  ;
         }
-        
-        // printf("mirror_state      changed = %s \n" , _mirror_state ? "open" : "close");
     }
     
     if (g_mirror_state)
@@ -53,14 +64,13 @@ void navigation_view_update()
         bool  _mirror_navigation = vehicle_get_mirror_navigation();
         if (g_mirror_navigation != _mirror_navigation)
         {
-            if ( false == _mirror_navigation)
+            if ( false == _mirror_navigation) {
                 home_refresh_nav_view(TIPS_VIEW)  ;
-            else
+            } else {
                 home_refresh_nav_view(NAVI_VIEW)  ;
+            }
 
             g_mirror_navigation = _mirror_navigation ;
-
-            // printf("mirror_navigation  changed = %s \n" , _mirror_state ? "open" : "close");
         }
 
 

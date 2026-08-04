@@ -1948,9 +1948,223 @@ uint8_t dvr_is_device_online(void)
 }
 #endif
 
-/**********************
- *   GLOBAL FUNCTIONS
- **********************/
+/* ═══════════════════════════════════════════════════════════════════════
+ * Link-page (亿连) alpha-clear hook
+ *
+ * Mirrors DVR's post-render hook architecture.  link_page displays the
+ * carlink H264 video stream via LCD_VIDEO_LAYER (OSD0) in a sub-region,
+ * with AWTK UI widgets (speed, gear, power, battery, QR) on LCD_UI_LAYER
+ * (OSD1) in a non-overlapping panel.
+ *
+ * Layout (Frame 4):
+ *   top bar      : (0,  0)  1024×60   UI layer, opaque
+ *   video region : (0, 60)   800×480  VIDEO layer, alpha=0 hole in UI
+ *   right panel  : (800,60)  224×480  UI layer, opaque
+ *   bottom bar   : (0,548)  1024×52   UI layer, opaque
+ *
+ * The hook clears alpha in the video region AFTER AWTK rendering completes,
+ * so the LCD controller always sees a consistent frame — no flicker.
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+#define LINK_VIDEO_X       0
+#define LINK_VIDEO_Y       60
+#define LINK_VIDEO_WIDTH   800
+#define LINK_VIDEO_HEIGHT  480
+
+static uint8_t link_preview_enable = 0;
+
+/* Render gate: checked by h264_video_player_proc() BEFORE any LCD layer
+ * operation.  Must be volatile — written by UI task, read by EY network task.
+ * Closed (0) BEFORE disabling VIDEO layer, so even an in-flight frame that
+ * already passed the link_preview_enable check will be stopped. */
+volatile uint8_t g_link_render_gate = 0;
+
+#include "vehicle_param/vehicle_param.h"
+
+extern void vg_set_post_render_hook(void (*hook)(unsigned int fb_base));
+
+/* Debounce counter: VEH_CARLINK_CONNECTED can transiently drop to 0 during
+ * WiFi retransmission or H264 stream gap (~1 frame).  Without debounce, the
+ * hook skips the alpha-clear for that frame → UI layer is opaque over VIDEO
+ * layer → 1-frame black flash.  We require N consecutive not-connected
+ * readings before actually stopping the alpha-clear. At 60fps render rate,
+ * 6 frames ≈ 100ms — long enough to ride over transients, short enough to
+ * stop quickly on real disconnect. */
+#define LINK_CONNECTED_DEBOUNCE  6
+static uint8_t link_connected_debounce_cnt = 0;
+
+static void link_alpha_clear_hook(unsigned int fb_base)
+{
+    if (!link_preview_enable) return;
+
+    /* Debounced connection check: once connected, keep punching the alpha
+     * hole for LINK_CONNECTED_DEBOUNCE extra frames after disconnect is
+     * first observed.  This prevents 1-frame flicker from WiFi transients. */
+    if (vehicle_get_data(VEH_CARLINK_CONNECTED) == 1) {
+        link_connected_debounce_cnt = 0;  /* reset on every connected frame */
+    } else {
+        if (link_connected_debounce_cnt < LINK_CONNECTED_DEBOUNCE) {
+            link_connected_debounce_cnt++;
+            /* Still in grace period — continue punching alpha hole */
+        } else {
+            /* Truly disconnected: stop punching.  AWTK's bg_color and QR
+             * widget will paint the region (black bg + QR code visible). */
+            return;
+        }
+    }
+
+    int x0 = LINK_VIDEO_X;
+    int y0 = LINK_VIDEO_Y;
+    int x1 = x0 + LINK_VIDEO_WIDTH;
+    int y1 = y0 + LINK_VIDEO_HEIGHT;
+    if (x1 > OSD_WIDTH)  x1 = OSD_WIDTH;
+    if (y1 > OSD_HEIGHT) y1 = OSD_HEIGHT;
+
+    /* Full-width row: fill as one contiguous run (same optimisation as DVR).
+     * Writes 0x00000000 (alpha=0, RGB=0) so VIDEO layer shows through. */
+    if (x0 == 0 && x1 == OSD_WIDTH) {
+        uint32_t *p   = (uint32_t *)fb_base + (uint32_t)y0 * OSD_WIDTH;
+        uint32_t *end = (uint32_t *)fb_base + (uint32_t)y1 * OSD_WIDTH;
+        while (p < end) *p++ = 0x00000000;
+    } else {
+        for (int y = y0; y < y1; y++) {
+            uint32_t *p = (uint32_t *)fb_base + (uint32_t)y * OSD_WIDTH + x0;
+            for (int x = x0; x < x1; x++)
+                *p++ = 0x00000000;
+        }
+    }
+    CP15_clean_dcache_for_dma(fb_base + (uint32_t)y0 * OSD_WIDTH * 4,
+                               fb_base + (uint32_t)y1 * OSD_WIDTH * 4);
+}
+
+/* Restore alpha=0xFF in the link video region on ALL framebuffers.
+ * Called on preview exit so the alpha hole doesn't persist in back-buffers
+ * that AWTK might not immediately repaint (triple-buffering). Mirrors
+ * dvr_restore_ui_alpha_all() for the DVR preview path. */
+static void link_restore_ui_alpha_all(void)
+{
+    int x0 = LINK_VIDEO_X, y0 = LINK_VIDEO_Y;
+    int x1 = x0 + LINK_VIDEO_WIDTH, y1 = y0 + LINK_VIDEO_HEIGHT;
+    if (x1 > OSD_WIDTH)  x1 = OSD_WIDTH;
+    if (y1 > OSD_HEIGHT) y1 = OSD_HEIGHT;
+    for (int i = 0; i < 3; i++) {
+        uint8_t *addr = ark_lcd_get_fb_addr(i);
+        if (!addr) continue;
+        uint32_t *fb = (uint32_t *)addr;
+        for (int y = y0; y < y1; y++) {
+            uint32_t *p = fb + y * OSD_WIDTH + x0;
+            for (int x = x0; x < x1; x++)
+                *p++ |= 0xFF000000;
+        }
+        CP15_clean_dcache_for_dma((uint32_t)addr + y0 * OSD_WIDTH * 4,
+                                   (uint32_t)addr + y1 * OSD_WIDTH * 4);
+    }
+}
+
+void link_api_set_preview_enable(uint8_t enable)
+{
+    printf("LINK: preview enable set to %d\n", enable);
+
+    if (enable) {
+        link_preview_enable = 1;
+        /* Reset debounce counter for fresh session */
+        link_connected_debounce_cnt = LINK_CONNECTED_DEBOUNCE;
+
+        /* Position carlink VIDEO layer to match the alpha-clear region */
+        set_carlink_display_info(LINK_VIDEO_X, LINK_VIDEO_Y,
+                                 LINK_VIDEO_WIDTH, LINK_VIDEO_HEIGHT);
+
+        /* ── Pre-fill all 3 framebuffers with opaque black over the ENTIRE
+         * screen (0,0)~(OSD_WIDTH,OSD_HEIGHT).
+         *
+         * navigator_switch_to() keeps home_page alive underneath link_page,
+         * and AWTK's triple-buffer may still hold home_page wallpaper in
+         * one or two back-buffers that haven't been repainted yet.  If the
+         * LCD controller shows one of those stale buffers before AWTK gets
+         * around to repainting it, the user sees a home_page "ghost".
+         *
+         * The previous fix only filled the video region (0,60,800,480),
+         * leaving the top bar (0,0,1024,60), right panel (800,60,224,480),
+         * the 8px gap (0,540,1024,8), and bottom bar (0,548,1024,52) with
+         * stale home_page content.  link_page's design uses a black
+         * background (#FF000000) for the entire window, so filling the
+         * full screen is both correct and safe — AWTK will repaint its
+         * widgets (clock, icons, speed, gear, etc.) on top of this black
+         * canvas in the very next render pass.
+         *
+         * Cost: 1024×600×4 bytes × 3 buffers ≈ 7.4MB write, one-time at
+         * page open.  Negligible vs. 30fps H264 decode bandwidth. */
+        {
+            uint32_t total_pixels = (uint32_t)OSD_WIDTH * OSD_HEIGHT;
+            for (int i = 0; i < 3; i++) {
+                uint8_t *addr = ark_lcd_get_fb_addr(i);
+                if (!addr) continue;
+                uint32_t *p   = (uint32_t *)addr;
+                uint32_t *end = p + total_pixels;
+                while (p < end)
+                    *p++ = 0xFF000000;  /* opaque black */
+                CP15_clean_dcache_for_dma((uint32_t)addr,
+                                           (uint32_t)addr + total_pixels * 4);
+            }
+        }
+
+        vg_set_post_render_hook(link_alpha_clear_hook);
+        /* Open render gate LAST — after all resources are configured,
+         * so h264_video_player_proc never sees gate=1 with stale state. */
+        g_link_render_gate = 1;
+        printf("LINK: alpha-clear hook registered, video at (%d,%d,%d,%d)\n",
+               LINK_VIDEO_X, LINK_VIDEO_Y, LINK_VIDEO_WIDTH, LINK_VIDEO_HEIGHT);
+    } else {
+        /* === CRITICAL SHUTDOWN SEQUENCE ===
+         * The EY network task calls h264_video_player_proc() at ~30fps in a
+         * separate FreeRTOS task.  If we disable LCD_VIDEO_LAYER while an
+         * in-flight frame has already passed the preview_enable check, that
+         * frame will re-enable VIDEO_LAYER after us → 1-frame flicker.
+         *
+         * Solution: close the render gate FIRST (volatile write, immediately
+         * visible to EY task), then drain one frame period so any in-flight
+         * frame completes or aborts at the gate check.  Only then touch LCD. */
+
+        /* Step 1: Close render gate — EY task will abort at g_link_render_gate
+         * check before any LCD operation, even if it already read
+         * link_preview_enable==1. */
+        g_link_render_gate = 0;
+
+        /* Step 2: Set the preview flag — future h264_video_player_proc calls
+         * will exit at the link_api_get_preview_enable() check. */
+        link_preview_enable = 0;
+
+        /* Step 3: Drain one video frame period (~35ms at 30fps) to guarantee
+         * any in-flight h264_video_player_proc call has either completed its
+         * LCD operations or aborted at the gate check. Without this delay,
+         * an in-flight frame that entered the render loop before step 1
+         * could still be executing pxp_scaler_rotate/LCD writes. */
+        vTaskDelay(pdMS_TO_TICKS(35));
+
+        /* Step 4: Now safe to disable VIDEO layer — no concurrent writer */
+        ark_lcd_osd_enable(LCD_VIDEO_LAYER, 0);
+        ark_lcd_set_osd_sync(LCD_VIDEO_LAYER);
+        ark_lcd_osd_enable(LCD_UI_LAYER, 1);
+        ark_lcd_set_osd_sync(LCD_UI_LAYER);
+
+        /* Step 5: Remove post-render hook */
+        vg_set_post_render_hook(NULL);
+
+        /* Step 6: Restore alpha in ALL framebuffers so the alpha hole from
+         * link_alpha_clear_hook doesn't persist in triple-buffered back-buffers
+         * that AWTK may swap to before repainting the region. */
+        link_restore_ui_alpha_all();
+
+        /* Step 7: Restore carlink VIDEO layer geometry to full screen */
+        set_carlink_display_info(0, 0, LCD_WIDTH, LCD_HEIGHT);
+        printf("LINK: gate closed, VIDEO off, alpha restored, display full\n");
+    }
+}
+
+uint8_t link_api_get_preview_enable(void)
+{
+    return link_preview_enable;
+}
 #ifdef VG_DRIVER
 #pragma data_alignment=1024
 #ifdef __HCN_CONFIG_H__

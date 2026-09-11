@@ -32,7 +32,7 @@ extern "C" {
 
 ///< 屏幕分辨率
 #define HCN_LCD_WIDTH	            1024
-#define HCN_LCD_HEIGHT	            600
+#define HCN_LCD_HEIGHT             600
 
 ///< 屏幕色深
 #define HCN_LCD_BPP		            32
@@ -42,9 +42,9 @@ extern "C" {
 #define HCN_LCD_TIMING_VBP          23
 #define HCN_LCD_TIMING_VFP		    12
 #define HCN_LCD_TIMING_VSW	        2
-#define HCN_LCD_TIMING_HBP		    136
+#define HCN_LCD_TIMING_HBP          136
 #define HCN_LCD_TIMING_HFP		    160
-#define HCN_LCD_TIMING_HSW		    24
+#define HCN_LCD_TIMING_HSW	        24
 #define HCN_LCD_CLK_FREQ            52000000
 
 ///< 屏幕GPIO配置
@@ -68,7 +68,7 @@ extern "C" {
 
 ///< OSD显示设置, UI显示大小
 #define OSD_WIDTH      1024
-#define OSD_HEIGHT     600       
+#define OSD_HEIGHT     600
 
 /**
  * @brief memory config 以FreeRTos + AWTK为例
@@ -80,7 +80,7 @@ extern "C" {
  * define symbol __ICFEDIT_region_RAM_end__   = 0x23ffffff;
  */
 #define HCN_configTOTAL_HEAP_SIZE (( ( size_t ) ( (23.5) * 1024 * 1024) ) )
-#define HCN_VG_HEAP_SIZE  ( (12) * 1024 * 1024) 
+#define HCN_VG_HEAP_SIZE  ( (12) * 1024 * 1024)
 #define HCN_AWTK_HEAP_SIZE ((19) * 1024 * 1024)
 
 ///< 背光亮度控制使能
@@ -102,10 +102,10 @@ extern "C" {
 #define WIFI_BT_PWR_GPIO    (12)
 
 ///< 蓝牙reset io
-#define BT_RESET_IO        (46) 
+#define BT_RESET_IO        (46)
 #define BT_UART_PORT       (1)  ///< bt通信串口号
 
-///<用于解决蓝牙wifi 初始化不成功时 复位 
+///<用于解决蓝牙wifi 初始化不成功时 复位
 #define WIFI_BT_SDO_CMD_GPIO   (20)
 #define WIFI_BT_SDO_CLK_GPIO   (22)
 #define WIFI_BT_SDO_D3_GPIO    (19)
@@ -140,6 +140,23 @@ extern "C" {
 ///< AW功放供电
 #define AW_88028_PWR_EN_GPIO   (23)
 
+///< 音频管理使能(蓝牙音乐/通话下行、通话上行MIC、收音预留)
+#define HCN_AUDIO_MANAGE_ENABLE 
+#ifdef HCN_AUDIO_MANAGE_ENABLE
+#define HCN_AUDIO_DFL_VOLUME   (50)      ///< 默认音量 0-100
+#define HCN_AUDIO_PA_AW88082   (1)
+#define HCN_AUDIO_PA_AD82128B  (2)
+///< 功放选型:AD82128B(寄存器表已按官方 Linux 驱动 v1.6.3 移植);回退 AW88082 改 HCN_AUDIO_PA_AW88082
+#define HCN_AUDIO_PA_TYPE      HCN_AUDIO_PA_AW88082
+
+/* ES7243E 双 ADC 输入通道硬件切换(MIC/收音各一颗,GPIO 控制外部切换器;
+ * 两颗同挂 i2c0(地址区分)/i2s0(采集),I2S1 为播放->AD82128B) */
+#define HCN_AUDIO_ADC_MUX_GPIO      (5)     ///< TODO: 按原理图确认实际管脚
+#define HCN_AUDIO_ADC_MUX_MIC       (1)      ///< 高电平:选 MIC 通道
+#define HCN_AUDIO_ADC_MUX_RADIO     (0)      ///< 低电平:选收音通道
+#define HCN_AUDIO_MUX_SETTLE_MS     (500)    ///< mux 切换后稳定延时(消抖,上限 1000ms)
+#endif
+
 ///< CAN功能
 #define CAN_MODULE_ENABLE
 #define CAN_STB_GPIO        (58)
@@ -157,7 +174,7 @@ extern "C" {
 
 #ifndef HCN_IO_KEY_ENABLE
 #define HCN_ADC_KEY_ENABLE   ///< ADC KEY使能
-#endif  
+#endif
 
 ///< 手机互联名称信息配置
 #define HCN_WIFI_NAME_FORMAT_ENABLE                 ///< hcn wifi名称格式化使能,否则使用默认名称
@@ -184,6 +201,7 @@ extern "C" {
 #ifdef HCN_UART_COMM_ENABLE
 #define HCN_UART_MCU_PORT    (2)
 #define HCN_UART_MCU_BAUDRATE (115200)
+//#define UART_MCU_DATA_DEBUG  ///< 打开后打印每帧收发hex数据(仅调试用,严重影响吞吐)
 #endif
 
 ///< mcu升级
@@ -215,14 +233,46 @@ extern "C" {
 #define PARAM_WEAR_LEVEL_ENABLE     ///< 磨损均衡使能
 #endif
 
-///< use flash db 
+///< use flash db
 //#define HCN_USE_FLASH_DB_ENABLE
 
+///< I2C 调试命令 (i2c scan/probe/rd, 注册到 FreeRTOS+CLI, 用于确认从机地址如 gt9xx 0x5D)
+#define HCN_I2C_DEBUG_ENABLE
+
 ///< 毫米波雷达使能 (BSD/CVW/RCW)
-#define HCN_MMWAVE_RADAR_ENABLE
+//#define HCN_MMWAVE_RADAR_ENABLE
 #ifdef HCN_MMWAVE_RADAR_ENABLE
 #define HCN_UART_RADAR_PORT      (3)        ///< 毫米波雷达串口号 UART3
 #define HCN_UART_RADAR_BAUDRATE  (115200)   ///< 波特率115200
+#endif
+
+
+///< UDS诊断功能(见《骐骥_UDSOnCAN诊断需求规范V1.0》,ISO 14229/15765)
+///< 依赖CAN模块:请求帧由can_module分发,初始化亦由can_module_init调用
+#define HCN_UDS_ENABLE
+#ifdef HCN_UDS_ENABLE
+#define HCN_UDS_CAN_ID_REQ    (0x7E0)   ///< 诊断请求物理ID(TODO 按骐骥诊断数据库调整)
+#define HCN_UDS_CAN_ID_RSP    (0x7E8)   ///< 诊断响应物理ID(TODO 同上,须与请求ID成对配置)
+#define HCN_UDS_CAN_ID_FUNC   (0x7DF)   ///< 功能寻址请求ID(规范2.1)
+#define HCN_UDS_TP_BS         (8)       ///< 流控块大小(规范表8)
+#define HCN_UDS_S3SERVER_MS   (5000)    ///< S3server会话超时ms(规范表11)
+#define HCN_UDS_SEC_MAX_FAIL  (3)       ///< 安全访问连续失败锁定阈值(规范2.3.2)
+#define HCN_UDS_SEC_LOCK_MS   (10000)   ///< 安全访问失败锁定时长ms
+
+///< UDS板载自测(见 plan.md):CLI 命令 `uds selftest` 触发,免CAN工具全自动跑L1~L4
+///< 交付前请注释掉(开启后TP发送路径多一次钩子判断;不运行自测时行为不变)
+#define HCN_UDS_SELF_TEST
+#endif
+///< LIN总线功能(主节点,见《骐骥_LIN总线通信需求规范_V1.0》)
+///< 注意:与毫米波雷达共用UART3,两者不可同时开启
+//#define HCN_LIN_ENABLE
+
+///< CAN接收调试:CAN_RX_DEBUG打开时,can_recv_msg_process每条接收帧打印
+///< "can rx id=0x.. dlc=.. data=.."(含UDS诊断请求帧)。高帧率下刷屏并拖慢RX处理,仅短时调试用。
+//#define CAN_RX_DEBUG
+#ifdef HCN_LIN_ENABLE
+#define HCN_LIN_PORT        (3)       ///< LIN串口号 UART3
+#define HCN_LIN_BAUDRATE    (19200)   ///< 标称波特率(规范2.1,兼容9600/4800/2400)
 #endif
 
 #ifdef __cplusplus

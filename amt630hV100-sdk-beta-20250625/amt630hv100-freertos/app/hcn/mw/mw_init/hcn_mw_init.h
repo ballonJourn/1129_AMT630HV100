@@ -30,6 +30,7 @@ extern "C" {
 #include "backlight/hcn_backlight.h"
 #include "key_module/hcn_gpio_key.h"
 #include "hal_audio/hal_audio.h"
+#include "audio_manage/hcn_audio_manage.h"
 #include "io_module/hcn_gpio_light.h"
 #include "light_sensor/hcn_light_sensor.h"
 #include "uart_communicate/hcn_uart_send_cmd.h"
@@ -42,6 +43,8 @@ extern "C" {
 #include "uart_dvr/hcn_uart_dvr.h"
 #include "mmwave_radar/hcn_mmwave_radar.h"
 #include "debug_cli/hcn_debug_cli.h"
+#include "lin_module/hcn_lin.h"
+#include "uds_module/hcn_uds.h"
 
 void hcn_mw_init(void);
 

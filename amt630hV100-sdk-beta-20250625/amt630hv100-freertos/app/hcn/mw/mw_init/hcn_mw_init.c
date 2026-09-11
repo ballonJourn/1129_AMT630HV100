@@ -16,7 +16,14 @@
 #include <stdbool.h>
 #include "mw_init/hcn_mw_init.h"
 #include "config/hcn_config.h"
+#ifdef HCN_UDS_SELF_TEST
+#include "uds_module/hcn_uds.h"
+#endif
+#ifdef HCN_LIN_ENABLE
+#include "key_module/hcn_lin_key.h"
+#endif
 #include "backlight/hcn_backlight.h"
+#include "debug_cli/hcn_debug_cli.h"
 #include "version/hcn_version.h"
 #include "log/hcn_log.h"
 #include "amt630hv100.h"
@@ -30,12 +37,12 @@ static void hcn_power_io_init(void) {
 
 void hcn_mw_init(void) {
     soc_version_init();
-    
+
     hcn_power_io_init();
 
     init_backlight_pwm();
 
-#ifdef HCN_NOR_FLASH_PARAM_ENABLE    
+#ifdef HCN_NOR_FLASH_PARAM_ENABLE
     usr_param_init();
 #endif
 
@@ -44,15 +51,24 @@ void hcn_mw_init(void) {
 #endif
 
     bt_module_init();
-    
+
     mw_common_init();
 
 #ifdef CAN_MODULE_ENABLE
     can_module_init();
 #endif
 
+#ifdef HCN_LIN_ENABLE
+    lin_module_init();
+    hcn_lin_key_init();  ///< LIN方向盘按键识别(信号由hcn_lin_sig收链路喂入)
+#endif
+
+#ifdef HCN_UDS_SELF_TEST
+    uds_selftest_init();  ///< 注册 `uds selftest` CLI命令(见 uds_module/plan.md)
+#endif
+
     dev_state_init();
-    
+
 #ifdef HCN_ADC_KEY_ENABLE
     hcn_keypad_msg_init();
 #else
@@ -65,6 +81,10 @@ void hcn_mw_init(void) {
 
     hal_audio_init();
 
+#ifdef HCN_AUDIO_MANAGE_ENABLE
+    audio_manage_init();
+#endif
+
     carlink_cb_init();
 
     mw_msg_manage_init();
@@ -76,5 +96,9 @@ void hcn_mw_init(void) {
 #ifdef HCN_MMWAVE_RADAR_ENABLE
     mmwave_radar_init();
     debug_cli_init();
+#endif
+
+#ifdef HCN_I2C_DEBUG_ENABLE
+    hcn_i2c_cli_init();  ///< 注册 `i2c scan/probe/rd` CLI命令(移植自 lib/i2c-tools)
 #endif
 }

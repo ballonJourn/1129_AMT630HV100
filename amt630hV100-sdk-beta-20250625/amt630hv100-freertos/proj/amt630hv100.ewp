@@ -3129,13 +3129,13 @@
                     <state>$PROJ_DIR$\..\lib\awtk\awtk_rgb565.a</state>
                     <state>$PROJ_DIR$\..\lib\awtk\nanovg.a</state>
                     <state>$PROJ_DIR$\..\lib\wlan\rtl8821cs\wlan_lib\wlan_lib_rs440_v1.6.a</state>
-                    <state>$PROJ_DIR$\..\app\carlink\EC\lib\ECTiny.a</state>
                     <state>$PROJ_DIR$\..\lib\faad2\libfaad.a</state>
                     <state>$PROJ_DIR$\..\lib\opus\opus.a</state>
                     <state>$PROJ_DIR$\..\lib\wolfssl\wolfssl.a</state>
                     <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocGsp.a</state>
                     <state>$PROJ_DIR$\..\app\carlink\CP\lib\carplay.a</state>
-                    <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocStackCarplay.a</state>
+                    <state>$PROJ_DIR$\..\app\carlink\EC\lib\ECTiny.a</state>
+                    <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocStack__HCN_090401.a</state>
                 </option>
                 <option>
                     <name>IlinkOverrideProgramEntryLabel</name>
@@ -4423,6 +4423,12 @@
             <group>
                 <name>mw</name>
                 <group>
+                    <name>audio_manage</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_manage.c</name>
+                    </file>
+                </group>
+                <group>
                     <name>backlight</name>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\backlight\hcn_backlight.c</name>
@@ -4475,6 +4481,9 @@
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\debug_cli\hcn_debug_cli.c</name>
                     </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\debug_cli\hcn_i2c_cli.c</name>
+                    </file>
                 </group>
                 <group>
                     <name>display_mode</name>
@@ -4499,11 +4508,29 @@
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\key_module\hcn_key_common.c</name>
                     </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\key_module\hcn_lin_key.c</name>
+                    </file>
                 </group>
                 <group>
                     <name>light_sensor</name>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\light_sensor\hcn_light_sensor.c</name>
+                    </file>
+                </group>
+                <group>
+                    <name>lin_module</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\lin_module\hcn_lin_core.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\lin_module\hcn_lin_diag.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\lin_module\hcn_lin_master.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\lin_module\hcn_lin_sig.c</name>
                     </file>
                 </group>
                 <group>
@@ -4621,6 +4648,21 @@
                     </file>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\uart_mcu_update\mcu_update_simulate.c</name>
+                    </file>
+                </group>
+                <group>
+                    <name>uds_module</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\uds_module\hcn_uds_dcm.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\uds_module\hcn_uds_dtc.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\uds_module\hcn_uds_selftest.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\uds_module\hcn_uds_tp.c</name>
                     </file>
                 </group>
                 <group>
@@ -4983,6 +5025,9 @@
                     <name>$PROJ_DIR$\..\ArkmicroFiles\libboard-amt630hv100\source\touchscreen\touchscreen.c</name>
                 </file>
             </group>
+            <file>
+                <name>$PROJ_DIR$\..\ArkmicroFiles\libboard-amt630hv100\source\ad82128b.c</name>
+            </file>
             <file>
                 <name>$PROJ_DIR$\..\ArkmicroFiles\libboard-amt630hv100\source\animation.c</name>
             </file>

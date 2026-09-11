@@ -27,6 +27,17 @@ int debug_cli_init(void);
 
 #endif
 
+#ifdef HCN_I2C_DEBUG_ENABLE
+
+/**
+ * @brief 注册 I2C 调试命令 (i2c scan/probe/rd) 到 FreeRTOS+CLI
+ *        移植自 lib/i2c-tools, 底层用本平台 i2c_open/i2c_transfer
+ * @return 0:成功
+ */
+int hcn_i2c_cli_init(void);
+
+#endif
+
 #ifdef __cplusplus
 }
 #endif

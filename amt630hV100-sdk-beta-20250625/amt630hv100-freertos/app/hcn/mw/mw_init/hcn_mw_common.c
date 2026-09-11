@@ -111,7 +111,9 @@ static void test_odo_data(void) {
 #endif
 
 extern void ota_mcu_process(void);
+#ifndef HCN_AUDIO_MANAGE_ENABLE
 extern void amp_off_timer_callback(void);
+#endif
 static void common_io_thread(void *param) {
     light_gpio_init(VEHICLE_THREAD_PERIOD);
 
@@ -120,7 +122,9 @@ static void common_io_thread(void *param) {
         scan_frame_light();
         wifi_mode_switching();
         ota_mcu_process();
+#ifndef HCN_AUDIO_MANAGE_ENABLE
         amp_off_timer_callback();
+#endif
     }
 }
 

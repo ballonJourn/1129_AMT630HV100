@@ -2,12 +2,12 @@
 *
 * @file hcn_can_tx.h
 *
-* @brief This message displayed in Doxygen Files index
+* @brief CAN 发送模块 - 对应 CAN 矩阵 V1.7 Tx signals (Motorola LSB)
+*        提供 HMI 按键/状态 → CAN 发送的 setter API
 *
 * @ingroup PackageName
-* (note: this needs exactly one @defgroup somewhere)
 *
-* @date	2025/09/08 09:40
+* @date	2026/08/21
 * @author och
 *
 */
@@ -19,10 +19,47 @@ extern "C" {
 #endif
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "semphr.h"
 #include "can.h"
 
+///< 初始化发送任务(由 can_module_init 调用)
 int can_msg_tx_msg_init(CanPort_t *cap);
+
+/* ===== HMI_ControlCommand 0x348 setter ===== */
+///< HMI_LightKeyState (3bit): 0=Off 1=Position 2=LowBeam 3=Auto
+void can_tx_set_light_key(uint8_t val);
+///< HMI_AcKeyState (3bit): 0=Off 1=AC 2=Heating 3=Defrost 4=Demist
+void can_tx_set_ac_key(uint8_t val);
+///< HMI_BlowerLevelKey (2bit): 0=Off 1=L1 2=L2 3=L3
+void can_tx_set_blower_level(uint8_t val);
+///< HMI_IntakeAirKey (1bit): 0=Fresh 1=Recirculation
+void can_tx_set_intake_air(uint8_t val);
+///< HMI_ShutDownPowerSupplyCommand (2bit,一次性发3帧后回0): 0=NoReq 1=ShutDown
+void can_tx_set_shut_down_req(uint8_t val);
+///< HMI_EPB_ParkButtonState (1bit): 0=NoPress 1=Pressed
+void can_tx_set_epb_park_button(uint8_t val);
+///< HMI_LocalLockCommand (2bit,一次性发3帧后回0): 0=No 1=Lock 2=Unlock
+void can_tx_set_local_lock(uint8_t val);
+///< HMI_InteriorLight_Command (2bit,一次性发3帧后回0): 0=No 1=On 2=Off
+void can_tx_set_interior_light(uint8_t val);
+///< HMI_MCU_ECOMode (2bit): 0=Inactive 1=20km/h 2=25km/h
+void can_tx_set_eco_mode(uint8_t val);
+///< HMI_BCM_LockHorn (2bit): 0=Off 1=SoundLow 2=SoundHigh
+void can_tx_set_lock_horn(uint8_t val);
+///< HMI_BCM_AutoLockMode (1bit): 0=Off 1=ON
+void can_tx_set_autolock(uint8_t val);
+
+/* ===== HMI_NM 0x411 setter ===== */
+void can_tx_set_nm_sleep_ready(uint8_t on);
+void can_tx_set_nm_stayawake(uint8_t power_on, uint8_t ota,
+                             uint8_t sys_reset, uint8_t regular_wake);
+
+/* ===== HMI_Diagnosis1 0x611 setter ===== */
+///< 诊断故障位掩码:bit0..31 对应 byte0..3 的线性 LSB-first 位(B100100..B101100/U00xx87 等)
+void can_tx_set_diag_fault_mask(uint32_t mask);
+void can_tx_set_software_version(uint16_t ver);
+void can_tx_set_hardware_version(uint8_t ver);
 
 #ifdef __cplusplus
 }

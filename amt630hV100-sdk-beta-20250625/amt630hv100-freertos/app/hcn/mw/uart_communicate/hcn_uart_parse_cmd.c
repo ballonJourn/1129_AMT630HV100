@@ -39,6 +39,9 @@ static QueueHandle_t recv_msg_queue = NULL;
 static TimerHandle_t start_src_timer = NULL;
 static TimerHandle_t handshake_timer = NULL;
 
+///< RX方向丢帧计数(池耗尽/队列满丢弃),用于观测吞吐瓶颈
+static volatile uint32_t g_rx_drop_cnt = 0;
+
 static bool is_hande_shake = false;
 
 static char mcu_ver_full[30] = {0};
@@ -92,7 +95,6 @@ static void light_info_parse(uint8_t *data) {
     uint8_t data_tmp = 0;
 
     data_tmp = (data[data_start] & 0x01);
-    hcn_log_info("location value :%d\n", data_tmp);
     vehicle_set_data(VEH_LIGHT_LOCATION, (int)data_tmp);
 
     data_tmp = (data[data_start] >> 1 & 0x01);
@@ -100,26 +102,21 @@ static void light_info_parse(uint8_t *data) {
 
     data_tmp = (data[data_start] >> 2 & 0x01);
     vehicle_set_data(VEH_SIDE_STAND, (int)data_tmp);
-    hcn_log_info("side stand:%d\n", data_tmp);
 
     data_tmp = (data[data_start] >> 3 & 0x01);
     vehicle_set_data(VEH_TILT_SWITCH, (int)data_tmp);
 
     data_tmp = (data[data_start] >> 4 & 0x01);
     vehicle_set_data(VEH_LIGHT_OIL_PRESSURE, (int)data_tmp);
-    hcn_log_info("oil pressure:%d\n", data_tmp);
 
     data_tmp = (data[data_start] >> 5 & 0x01);
     vehicle_set_data(VEH_LIGHT_ENGINE_FAULT, (int)data_tmp);
-    hcn_log_info("obd:%d\n", data_tmp);
 
     data_tmp = (data[data_start + 1] & 0x01);
     vehicle_set_data(VEH_LAUNCH_CONTROL_SWITCH, (int)data_tmp);
-    hcn_log_info("lanuch switch:%d\n", data_tmp);
 
     data_tmp = (data[data_start + 1] >> 1 & 0x01);
     vehicle_set_data(VEH_LAUNCH_CONTROL_STATUS, (int)data_tmp);
-    hcn_log_info("lanuch ctrl status:%d\n", data_tmp);
 
     data_tmp = (data[data_start + 2] >> 3 & 0x01);
     vehicle_set_data(VEH_CRUISE_MAIN_SWITCH, (int)data_tmp);
@@ -127,10 +124,8 @@ static void light_info_parse(uint8_t *data) {
     data_tmp = (data[data_start + 2] >> 4 & 0x01);
     vehicle_set_data(VEH_CRUISE_STATUS, (int)data_tmp);
     vehicle_set_data(VEH_CRUISE_CONTROL_SPEED, (int)data[data_start + 9]);
-    hcn_log_info("Cruise speed:%d\n", data[data_start + 8]);
 
     data_tmp = (data[data_start + 3] >> 2 & 0x01);
-    hcn_log_info("high beam:%d\n", data_tmp);
     vehicle_set_data(VEH_LIGHT_HIGH_BEAM, (int)data_tmp);
 
     int oil_data = ((data[data_start + 6] << 8) + data[data_start + 7]);
@@ -161,7 +156,7 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
         case UART_MCU_CMD_TORQUE_INFO:
         case UART_MCU_CMD_GEAR_INFO:
         case UART_MCU_CMD_START_SRC: {
-#if 1
+#ifdef UART_MCU_DATA_DEBUG
             uint16_t data_len = ((data[6] << 8) + data[7]);
             hcn_hex_config_data_print("Soc analysis", ":Recv(0x)", data,
                                      data_len + UART_MCU_MSG_MIN_LEN);
@@ -397,41 +392,52 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
 }
 
 static void uart_mcu_parse_msg_thread(void *param) {
-    uint8_t *data;
+    hcn_mcu_msg_t *msg;
 
     for (;;) {
-        if (xQueueReceive(recv_msg_queue, &data, portMAX_DELAY) != pdPASS) {
+        if (xQueueReceive(recv_msg_queue, &msg, portMAX_DELAY) != pdPASS) {
             hcn_log_error("xQueueRecv parse msg error.\n");
             continue;
         }
 
-        uart_mcu_parse_msg_process(data);
-        vPortFree(data);
-        vTaskDelay(pdMS_TO_TICKS(1));
+        uart_mcu_parse_msg_process(msg->buffer);
+        mcu_msg_pool_free(msg);
     }
 }
 
 void uart_mcu_parse_add_task(uint8_t *data) {
-    if (recv_msg_queue == NULL) {
+    if (recv_msg_queue == NULL || data == NULL) {
         return;
     }
 
-    uint8_t *msg = pvPortMalloc(UART_MCU_MSG_MAX_LEN);
+    hcn_mcu_msg_t *msg = mcu_msg_pool_alloc();
     if (msg == NULL) {
-        hcn_log_error("Malloc uart msg pointer is NULL.\n");
+        g_rx_drop_cnt++;
+        if ((g_rx_drop_cnt % 100) == 1) {
+            hcn_log_error("Msg pool empty, dropped %u msgs.\n",
+                          (unsigned int)g_rx_drop_cnt);
+        }
         return;
     }
 
     uint16_t data_len = ((data[6] << 8) + data[7]);
-    memcpy(msg, data,
+    memcpy(msg->buffer, data,
            data_len + UART_MCU_MSG_MIN_LEN > UART_MCU_MSG_MAX_LEN
                ? UART_MCU_MSG_MAX_LEN
                : data_len + UART_MCU_MSG_MIN_LEN);
-    if (xQueueSend(recv_msg_queue, &msg, pdMS_TO_TICKS(100)) != pdPASS) {
-        vPortFree(msg);
-        hcn_log_error("xQueueSend uart mcu msg error.\n");
+
+    ///< 队列满时立即丢弃并计数,不阻塞RX线程(周期数据下周期会重新上报)
+    if (xQueueSend(recv_msg_queue, &msg, 0) != pdPASS) {
+        mcu_msg_pool_free(msg);
+        g_rx_drop_cnt++;
+        if ((g_rx_drop_cnt % 100) == 1) {
+            hcn_log_error("Recv queue full, dropped %u msgs.\n",
+                          (unsigned int)g_rx_drop_cnt);
+        }
     }
 }
+
+uint32_t uart_mcu_get_rx_drop_cnt(void) { return g_rx_drop_cnt; }
 
 int uart_mcu_parse_task_init(void) {
     if (recv_msg_queue) {
@@ -439,7 +445,7 @@ int uart_mcu_parse_task_init(void) {
         return 0;
     }
 
-    recv_msg_queue = xQueueCreate(10, sizeof(uint32_t));
+    recv_msg_queue = xQueueCreate(UART_MCU_RX_QUEUE_LEN, sizeof(hcn_mcu_msg_t *));
     if (recv_msg_queue == NULL) {
         hcn_log_error("create recv_msg_queue error.\n");
         return -1;
@@ -471,8 +477,8 @@ int uart_mcu_parse_task_init(void) {
     xTimerStart(start_src_timer, 0);
 
     if (xTaskCreate(uart_mcu_parse_msg_thread, "uart mcu parse thread",
-                    configMINIMAL_STACK_SIZE *2, NULL, configMAX_PRIORITIES / 3,
-                    NULL) != pdPASS) {
+                    configMINIMAL_STACK_SIZE *2, NULL,
+                    UART_MCU_PARSE_TASK_PRIORITY, NULL) != pdPASS) {
         hcn_log_error("Create uart mcu parse task fail.\n");
         return -1;
     }

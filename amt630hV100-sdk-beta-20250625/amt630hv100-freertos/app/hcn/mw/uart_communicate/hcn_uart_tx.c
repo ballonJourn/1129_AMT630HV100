@@ -23,8 +23,8 @@
 
 static QueueHandle_t queue_uart_mcu = NULL;
 
-void uart_mcu_free_msg(hcn_mcu_msg_t *msg) { 
-    vPortFree(msg); 
+void uart_mcu_free_msg(hcn_mcu_msg_t *msg) {
+    mcu_msg_pool_free(msg);
 }
 
 int send_mcu_msg(hcn_mcu_msg_t *msg) {
@@ -39,9 +39,9 @@ int send_mcu_msg(hcn_mcu_msg_t *msg) {
 }
 
 hcn_mcu_msg_t *uart_alloc_msg(void) {
-    hcn_mcu_msg_t *msg = pvPortMalloc(sizeof(hcn_mcu_msg_t));
+    hcn_mcu_msg_t *msg = mcu_msg_pool_alloc();
     if (!msg) {
-        hcn_log_error("pvPortMalloc hcn mcu msg error.\n");
+        hcn_log_error("Alloc hcn mcu msg from pool error.\n");
         return NULL;
     }
 
@@ -69,14 +69,16 @@ static void uart_mcu_tx_thread(void *param) {
         }
 
         uint16_t data_len = ((msg->buffer[6] << 8) + msg->buffer[7]);
-        uint16_t cmd =  ((msg->buffer[4] << 8) + msg->buffer[5]);
-        
-        if ((cmd != UART_MCU_CMD_SET_ODO_DATA) 
+
+#ifdef UART_MCU_DATA_DEBUG
+        uint16_t cmd = ((msg->buffer[4] << 8) + msg->buffer[5]);
+        if ((cmd != UART_MCU_CMD_SET_ODO_DATA)
             && (cmd != UART_MCU_CMD_SET_TRIP_A_DATA)
             && (cmd != UART_MCU_CMD_SET_TRIP_B_DATA)) {
             hcn_hex_config_data_print("Soc", ":send(0x)", msg->buffer,
-                                data_len + UART_MCU_MSG_MIN_LEN);   
+                                data_len + UART_MCU_MSG_MIN_LEN);
         }
+#endif
 
         rtn = iUartWrite(uap, msg->buffer, data_len + UART_MCU_MSG_MIN_LEN,
                          pdMS_TO_TICKS(100));
@@ -85,8 +87,6 @@ static void uart_mcu_tx_thread(void *param) {
             hcn_log_error("Soc send mcu msg error.\n");
             continue;
         }
-
-        vTaskDelay(pdMS_TO_TICKS(1));
     }
 }
 
@@ -96,14 +96,14 @@ int uart_mcu_tx_init(UartPort_t *uap) {
         return -1;
     }
 
-    queue_uart_mcu = xQueueCreate(UART_MCU_QUEUE_LEN, sizeof(uint32_t));
+    queue_uart_mcu = xQueueCreate(UART_MCU_QUEUE_LEN, sizeof(hcn_mcu_msg_t *));
     if (queue_uart_mcu == NULL) {
         hcn_log_error("Create queue_uart_mcu failed!\n");
         return -1;
     }
 
     if (xTaskCreate(uart_mcu_tx_thread, "mcu_tx_thread",
-                    configMINIMAL_STACK_SIZE, uap, configMAX_PRIORITIES / 3,
+                    configMINIMAL_STACK_SIZE, uap, UART_MCU_TX_TASK_PRIORITY,
                     NULL) != pdPASS) {
         vQueueDelete(queue_uart_mcu);
         queue_uart_mcu = NULL;

@@ -219,9 +219,9 @@ void check_start_source(uint8_t start_src) {
         usr_param.usr_set.auto_headlight = 0;
         usr_param.usr_set.carlink_type = 0;
     }
-
     check_usr_param();
     is_recovery_usr_param = true;
+    usr_param.usr_set.carlink_type = 1;
     hcn_log_info("get sys log:%d\r\n", get_system_log());
 }
 

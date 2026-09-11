@@ -39,6 +39,13 @@ int uart_mcu_parse_task_init(void);
 void uart_mcu_parse_add_task(uint8_t *data);
 
 /**
+ * @brief  获取RX方向累计丢帧数(消息池耗尽或队列满丢弃)
+ * @param  none
+ * @return 累计丢帧数
+ */
+uint32_t uart_mcu_get_rx_drop_cnt(void);
+
+/**
  * @brief  获取mcu状态
  * @param  none 
  * @return 0:no status 1：APP staus 2:Preparing to upgrade 3:Update ok

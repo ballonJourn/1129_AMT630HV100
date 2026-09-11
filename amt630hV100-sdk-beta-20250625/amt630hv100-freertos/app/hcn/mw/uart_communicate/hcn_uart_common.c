@@ -12,6 +12,7 @@
 *
 */
 
+#include <string.h>
 #include <FreeRTOS.h>
 #include "uart_communicate/hcn_uart_common.h"
 #include "uart_communicate/hcn_uart_parse_cmd.h"
@@ -31,10 +32,64 @@
 #define UPDATE_MCU_DEBUG
 
 #undef MCU_DATE_TIME_DEBUG
-#undef UART_MCU_DATA_DEBUG
 
 static SystemTime_t g_data_time = {0};
 static bool is_mcu_req_update = false;
+
+///< MCU消息静态池:收发共用,替代每帧malloc/free
+static hcn_mcu_msg_t g_mcu_msg_pool[UART_MCU_MSG_POOL_SIZE];
+static uint16_t g_mcu_msg_free_stack[UART_MCU_MSG_POOL_SIZE];
+static uint16_t g_mcu_msg_free_top = 0;
+static uint8_t g_mcu_msg_in_use[(UART_MCU_MSG_POOL_SIZE + 7) / 8];
+static bool g_mcu_msg_pool_inited = false;
+
+static void mcu_msg_pool_init(void) {
+    memset(g_mcu_msg_in_use, 0, sizeof(g_mcu_msg_in_use));
+    g_mcu_msg_free_top = 0;
+    for (int i = UART_MCU_MSG_POOL_SIZE - 1; i >= 0; i--) {
+        g_mcu_msg_free_stack[g_mcu_msg_free_top++] = (uint16_t)i;
+    }
+    g_mcu_msg_pool_inited = true;
+}
+
+hcn_mcu_msg_t *mcu_msg_pool_alloc(void) {
+    hcn_mcu_msg_t *msg = NULL;
+
+    portENTER_CRITICAL();
+    if (!g_mcu_msg_pool_inited) {
+        mcu_msg_pool_init();
+    }
+    if (g_mcu_msg_free_top > 0) {
+        uint16_t idx = g_mcu_msg_free_stack[--g_mcu_msg_free_top];
+        g_mcu_msg_in_use[idx / 8] |= (uint8_t)(1 << (idx % 8));
+        msg = &g_mcu_msg_pool[idx];
+    }
+    portEXIT_CRITICAL();
+
+    return msg;
+}
+
+void mcu_msg_pool_free(hcn_mcu_msg_t *msg) {
+    if (msg == NULL) {
+        return;
+    }
+
+    if ((msg < &g_mcu_msg_pool[0]) ||
+        (msg >= &g_mcu_msg_pool[UART_MCU_MSG_POOL_SIZE])) {
+        hcn_log_error("Invalid pool msg ptr:%p!\n", (void *)msg);
+        return;
+    }
+
+    uint16_t idx = (uint16_t)(msg - g_mcu_msg_pool);
+    portENTER_CRITICAL();
+    if (g_mcu_msg_in_use[idx / 8] & (uint8_t)(1 << (idx % 8))) {
+        g_mcu_msg_in_use[idx / 8] &= (uint8_t)~(1 << (idx % 8));
+        g_mcu_msg_free_stack[g_mcu_msg_free_top++] = idx;
+    } else {
+        hcn_log_error("Double free pool msg idx:%d!\n", idx);
+    }
+    portEXIT_CRITICAL();
+}
 
 static void soc_ack_mcu_process(uint8_t *data) {
     if (!data) {
@@ -280,8 +335,8 @@ int uart_mcu_init(void) {
     uart_mcu_parse_task_init();
 
     if (xTaskCreate(uart_mcu_rx_thread, "uart_rx_thead",
-                    configMINIMAL_STACK_SIZE * 2, NULL, configMAX_PRIORITIES / 3,
-                    NULL) != pdPASS) {
+                    configMINIMAL_STACK_SIZE * 2, NULL,
+                    UART_MCU_RX_TASK_PRIORITY, NULL) != pdPASS) {
         hcn_log_error("Create uart mcu rx thread failed!\n");
         return -1;
     }

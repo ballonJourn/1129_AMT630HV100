@@ -26,9 +26,29 @@ extern "C" {
 #ifdef HCN_UART_COMM_ENABLE
 
 /**
- * @brief 串口通信消息队列长度
+ * @brief 串口发送消息队列长度
  */
-#define UART_MCU_QUEUE_LEN (10)
+#define UART_MCU_QUEUE_LEN (32)
+
+/**
+ * @brief 串口接收解析消息队列长度
+ * 高密集周期数据(如10ms周期)下需留足缓冲,队列满则丢弃最新消息
+ */
+#define UART_MCU_RX_QUEUE_LEN (32)
+
+/**
+ * @brief MCU消息静态池大小
+ * 收发共用,替代每帧pvPortMalloc/vPortFree,避免堆碎片和分配开销
+ */
+#define UART_MCU_MSG_POOL_SIZE (64)
+
+/**
+ * @brief 串口线程优先级
+ * RX组包线程需高于解析/发送线程,保证及时从驱动环形缓冲取数防止溢出丢字节
+ */
+#define UART_MCU_RX_TASK_PRIORITY    (configMAX_PRIORITIES / 3 + 2)
+#define UART_MCU_PARSE_TASK_PRIORITY (configMAX_PRIORITIES / 3)
+#define UART_MCU_TX_TASK_PRIORITY    (configMAX_PRIORITIES / 3)
 
 /**
  * @brief 通信协议最大最小长度
@@ -158,6 +178,20 @@ typedef struct {
  * @return 校验和
  */
 uint8_t uart_mcu_calc_crc(uint8_t *buffer);
+
+/**
+ * @brief  从MCU消息静态池分配一条消息
+ * @param  none
+ * @return 成功返回消息指针,池耗尽返回NULL
+ */
+hcn_mcu_msg_t *mcu_msg_pool_alloc(void);
+
+/**
+ * @brief  归还消息到静态池
+ * @param  msg 消息指针
+ * @return none
+ */
+void mcu_msg_pool_free(hcn_mcu_msg_t *msg);
 
 /**
  * @brief  初始化MCU串口通信

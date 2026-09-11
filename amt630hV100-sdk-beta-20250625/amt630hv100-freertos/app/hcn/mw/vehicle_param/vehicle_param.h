@@ -182,6 +182,87 @@ typedef enum {
     VEH_RADAR_CURRENT_SPEED,    ///< 雷达上报的当前车速 (km/h)
     VEH_RADAR_BSD_START_SPEED,  ///< BSD启动速度 (km/h)
     VEH_BT_NAME_READY,         ///< 蓝牙设备名称就绪 0:未就绪 1:已改名完成
+
+    ///< CAN Matrix V1.7 新增信号(末尾追加,不改动既有索引)
+    ///< MCU_PresentSpeed 0x108
+    VEH_MCUPresentSpeedValid,  ///< 0:Valid 1:Invalid
+    VEH_LIGHT_ECO,             ///< ECO 指示灯 0:off 1:on
+    ///< MCU_StateIndication 0x0CB
+    VEH_ACCEL_PEDAL,           ///< 加速踏板开度 % precision 0.392
+    VEH_ACCEL_PEDAL_VALID,     ///< 加速踏板失效 0:Valid 1:Invalid
+    VEH_VEH_SPEED_VALID,       ///< 车速有效标志 0:Valid 1:Invalid
+    VEH_GEAR_SWITCH_STATUS,    ///< 档位开关状态 0:OFF 1:R 2:N 3:D 4:P
+    VEH_VEHICLE_OPRATING_MODE, ///< 运行模式 0:Stop 1:Driving 2:OnBoardCharging
+    VEH_EXHIBIT_MODE,          ///< 展车模式 0:Inactive 1:Active
+    VEH_SHIFT_GEAR_WARNING,    ///< 换挡警告 0:Inactive 1:Active
+    VEH_MANUAL_MOVE_CAR_MODE, ///< 手推车模式 0:Inactive 1:Active
+    ///< MCU_Temperature 0x324
+    VEH_MCU_FAILURE_RANK,      ///< MCU 故障等级 0:Normal 1-5
+    VEH_MCU_HIGH_TEMP,         ///< 电机/ECU 高温指示 0:Normal 1:Failure
+    ///< BCU_PowerIndicator 0x0A8
+    VEH_BMU_TOTAL_ENERGY,      ///< 累计放电千瓦时 precision 0.001 kWH
+    ///< BCU_ChargeControl 0x317
+    VEH_CHARGE_STATE,          ///< 充电状态 0:Ready 1:Charging 2:Finish
+    VEH_CHARGE_COMPLETED,      ///< 充电完成标志 0:Uncompleted 1:Completed
+    VEH_CC_CONNECT_STATUS,     ///< CC 连接状态 0:Disconnect 1:Connect
+    VEH_CHARGING_REMAIN_TIME,  ///< 充电剩余时间 min
+    ///< BCU_StatusIndication 0x31C
+    VEH_BMS_FAILURE,           ///< BMS 系统故障 0:Normal 1:Failure
+    VEH_BMS_FAILURE_RANK,      ///< BMS 故障等级 0:Normal 1-5
+    VEH_INSULATION_FAULT,      ///< 绝缘故障 0:Normal 1:L1 2:L2
+    VEH_CHARGE_TEMP_LOW,       ///< 充电温度过低 0:Inactive 1:Active
+    VEH_CHARGE_TEMP_HIGH,      ///< 充电温度过高 0:Inactive 1:Active
+    VEH_HV_CIRCUIT_OPEN_WARN,  ///< 高压回路断开警告 0:NoWarning 1:Warning
+    VEH_BCU_BMU_NOT_MATCH,     ///< BCU 与 BMU 不匹配 0:Inactive 1:Active
+    VEH_REPLACE_HV_BATTERY,    ///< 更换高压电池状态 0:NoAction 1:Replacing
+    VEH_BCU_TIPS,              ///< BCU 提示 0:Normal 1-5 各类故障
+    ///< AC_CurrentStatus 0x32B
+    VEH_AC_STATE,              ///< AC 状态 0:Off 1:On
+    VEH_AC_PTC_RELAY,          ///< PTC 继电器 0:Open 1:Closed
+    VEH_AC_DEFROST,            ///< 除霜 0:Off 1:On
+    VEH_AC_DEMIST,             ///< 除雾 0:Off 1:On
+    VEH_AC_INTAKE_AIR,         ///< 进气循环 0:Fresh 1:Recirc
+    VEH_AC_BLOWER_LEVEL,      ///< 鼓风机档位 0:Off 1-3
+    VEH_AC_WARM,               ///< 暖风 0:Off 1:On
+    ///< BCM_LightStatus 0x212
+    VEH_ALARM_INDICATOR,       ///< 防盗指示灯 0:Disarm 1:Remind 2:Prearm 3:Armed 4:Alarm
+    VEH_REAR_TRUNK_AJAR,       ///< 后备箱 0:Closed 1:Ajar
+    VEH_POWER_MODE,            ///< 电源模式 0:OFF 1:ACC 2:ON
+    VEH_POWER_MODE_VALID,      ///< 电源模式有效 0:NotAvailable 1:Invalid 2:Valid
+    VEH_BATT_12V_LOW,          ///< 12V 电瓶低压故障 0:Normal 1:Failure
+    VEH_SUN_SENSOR,            ///< 光照传感器 0:LampOff 1:LampOn
+    VEH_SCREEN_PRE_SLEEP,      ///< 下电屏幕预睡 0:Inactive 1:Active
+    ///< BCM_SwitchStatus 0x331
+    VEH_UID_CLOSER_TO_STORAGE, ///< 钥匙靠近存储提醒 0:NoWarning 1:Warning
+    VEH_RELAY_WARNING,         ///< 电源继电器警告 0:NoWarning 1:Warning
+    VEH_RKE_LOW_BATT_WARN,     ///< RKE 钥匙低电量 0:NoWarning 1:Warning
+    VEH_KEY_IN_REMINDER,       ///< 钥匙在提醒 0:NoWarning 1:Warning
+    VEH_DOOR_CLOSED_NO_KEY,    ///< 门关未发现钥匙 0:NoWarning 1:Warning
+    VEH_BRAKE_NO_KEY,          ///< 刹车未发现钥匙 0:NoWarning 1:Warning
+    VEH_DOOR_OPEN_LOCK,        ///< 门开锁指示 0:Inactive 1:Active
+    VEH_SEATBELT,              ///< 安全带 0:Tied 1:NotTied
+    VEH_VEHICLE_LOCK_STATE,    ///< 车辆锁状态 0:Unlock 1:Lock
+    VEH_REAR_MECH_SWITCH,      ///< 后备箱机械开关 0:Inactive 1:Active
+    VEH_BRAKE_PEDAL,           ///< 刹车踏板 0:Inactive 1:Active
+    VEH_BRAKE_PEDAL_VALID,     ///< 刹车踏板失效 0:Valid 1:Invalid
+    ///< BCM_NM 0x40C / DCM_NM 0x40F / OBC_NM 0x41A
+    VEH_NM_BCM_SLEEP_CMD,      ///< BCM 睡眠指令 0:Inactive 1:Active
+    VEH_NM_DCM_SLEEP_READY,    ///< DCM 睡眠条件就绪 0:Inactive 1:Active
+    VEH_NM_OBC_SLEEP_READY,    ///< OBC 睡眠条件就绪 0:Inactive 1:Active
+    ///< DCM_DoorStatus 0x333
+    VEH_LEFT_DOOR_AJAR,        ///< 左门 0:Closed 1:Ajar
+    VEH_RIGHT_DOOR_AJAR,       ///< 右门 0:Closed 1:Ajar
+    ///< EPS_StreeingWheelAngle 0x34D
+    VEH_EPS_FAULT,             ///< EPS 故障 0:Normal 1:Yellow 2:Red
+    VEH_STEERING_WHEEL_ANGLE,  ///< 方向盘角度 deg,offset -740
+    ///< EPB_SystemStatus 0x341
+    VEH_EPB_PARK_LAMP,         ///< EPB 驻车灯 0:Off 1:On 2:Flash
+    VEH_EPB_WARNING_LAMP,      ///< EPB 警告灯 0:Off 1:On 2:Flash
+    VEH_EPB_SYSTEM_STATUS,     ///< EPB 系统状态 0:Released 1:Applied 2:Releasing 4:Applying
+    VEH_EPB_EMERGENCY_PARK,    ///< EPB 紧急驻车 0:Inactive 1:Active
+    VEH_EPB_LONG_PRESS_PARK,   ///< EPB 长按驻车指示 0:Inactive 1:Active
+    VEH_EPB_DRIVING_PARK,      ///< EPB 行车驻车 0:Inactive 1:Active
+    VEH_EPB_SHIFT_GEAR_WARN,   ///< EPB 换挡警告 0:Inactive 1:Active
     VEH_DATA_END,
 } veh_data_e;
 

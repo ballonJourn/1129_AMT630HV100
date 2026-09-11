@@ -9,8 +9,10 @@
 
 #if AUDIO_CODEC_ADC_IC == AUDIO_CODEC_ADC_ES7243E
 
-/* Slave device address */
-#define ES7243E_SLAVE_ADDR				0x10
+/* Slave device address:两颗 ES7243E 共挂 i2c0,I2C 地址区分(占位值,按原理图/实测调整) */
+#define ES7243E_SLAVE_ADDR_MIC				0x10	/* MIC 采集 */
+#define ES7243E_SLAVE_ADDR_RADIO				0x11	/* 收音采录 */
+#define ES7243E_CLIENT_NUM					2
 
 typedef enum adc_data_select {
 	ADC_OUTPUT_L_R,
@@ -59,7 +61,10 @@ typedef struct es7243e_private_data {
 
 static int es7243e_mute(int mute);
 
-static es7243e_client *g_es7243e_client = NULL;
+static es7243e_client *g_es7243e_clients[ES7243E_CLIENT_NUM] = {NULL}; /* 双实例:0=MIC 1=收音 */
+static int g_es7243e_sel = 0;              /* 当前选中实例下标 */
+static int g_es7243e_master_saved = 0;     /* 记录 hw_init 的 master 配置,切换后按此重新初始化 */
+static es7243e_client *g_es7243e_client = NULL; /* 当前操作的实例(所有 ops 经此指针) */
 
 
 /**
@@ -651,6 +656,7 @@ static int es7243e_hw_init(int master)
 	}
 
 	client->master = !!master;
+	g_es7243e_master_saved = client->master;
 	client->fmt = SND_SOC_DAIFMT_I2S;			//interface type.
 	client->fmt |= SND_SOC_DAIFMT_NB_NF;		//normal bclk + normal frame.
 	client->fmt &= ~SND_SOC_DAIFMT_MASTER_MASK;
@@ -678,19 +684,28 @@ static int es7243e_reset(es7243e_client *client)
 
 static int es7243e_probe(struct i2c_adapter *adap, struct snd_soc_dai_ops *ops)
 {
-	es7243e_client *client;
+	/* 创建两颗 ES7243E 客户端(MIC/收音,I2C 地址区分),默认选中 MIC */
+	static const unsigned short addr[ES7243E_CLIENT_NUM] = {
+		ES7243E_SLAVE_ADDR_MIC,
+		ES7243E_SLAVE_ADDR_RADIO,
+	};
+	int i;
 
-	client = pvPortMalloc(sizeof(es7243e_client));
-	if (!client)
+	for (i = 0; i < ES7243E_CLIENT_NUM; i++)
 	{
-		printf("%s, pvPortMalloc fail.\n", __func__);
-		return -ENOMEM;
+		es7243e_client *client = pvPortMalloc(sizeof(es7243e_client));
+		if (!client)
+		{
+			printf("%s, pvPortMalloc fail.\n", __func__);
+			return -ENOMEM;
+		}
+		memset(client, 0, sizeof(es7243e_client));
+		client->adap = adap;
+		client->slave_addr = addr[i];
+		g_es7243e_clients[i] = client;
 	}
-	memset(client, 0, sizeof(es7243e_client));
-	g_es7243e_client = client;
-
-	client->adap = adap;
-	client->slave_addr = ES7243E_SLAVE_ADDR;
+	g_es7243e_sel = 0;
+	g_es7243e_client = g_es7243e_clients[0];
 
 	if(ops)
 	{
@@ -702,7 +717,7 @@ static int es7243e_probe(struct i2c_adapter *adap, struct snd_soc_dai_ops *ops)
 		ops->set_mclk	= es7243e_set_mclk;
 	}
 
-	es7243e_reset(client);
+	es7243e_reset(g_es7243e_client);
 
 	es7243e_mute(1);
 
@@ -719,5 +734,37 @@ int audio_codec_adc_init(struct snd_soc_dai_ops *ops)
 	}
 
 	return es7243e_probe(adap, ops);
+}
+
+/**
+ * es7243e_select - 切换当前操作的 ES7243E 实例并重新初始化。
+ *
+ * 两颗 ES7243E(MIC/收音)同挂 i2c0/i2s0,由外部硬件切换器选择输入通道。
+ * 调用方需先停止 I2S 录音、切好 mux GPIO 并等待稳定后再调用本接口;
+ * 重新打开录音设备时 i2s 层会经 adc_ops.hw_params 按新采样率重新配置。
+ *
+ * @index: ES7243E_IDX_MIC(0) / ES7243E_IDX_RADIO(1)
+ * @return 0:成功 -1:参数无效
+ */
+int es7243e_select(int index)
+{
+	if (index < 0 || index >= ES7243E_CLIENT_NUM)
+		return -1;
+	if (!g_es7243e_clients[index])
+		return -1;
+	if (index == g_es7243e_sel)
+		return 0;
+
+	g_es7243e_sel = index;
+	g_es7243e_client = g_es7243e_clients[index];
+
+	/* 对新选中实例重走 probe+init 流程(reset/mute/格式/寄存器) */
+	es7243e_reset(g_es7243e_client);
+	es7243e_hw_init(g_es7243e_master_saved);
+	es7243e_mute(1);
+
+	printf("%s, select es7243e[%d] addr 0x%02x\n", __func__, index,
+	       g_es7243e_client->slave_addr);
+	return 0;
 }
 #endif

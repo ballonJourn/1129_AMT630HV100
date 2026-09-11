@@ -212,19 +212,19 @@
 /*******************************************/
 
 /********* touchscreen configuration *******/
-//#define TP_SUPPORT
+#define TP_SUPPORT
 
 #ifdef TP_SUPPORT
 /* Select one tp IC */
-//#define TP_USE_GT9XX
+#define TP_USE_GT9XX
 //#define TP_USE_GA657X
 //#define TP_USE_FT6336U
 
 /* Config tp parameters */
-#define TP_GPIO_INT			4
-#define TP_GPIO_RST			5
+#define TP_GPIO_INT			15
+#define TP_GPIO_RST			14
 #define TP_INV_X			0
-#define TP_INV_Y			0
+#define TP_INV_Y			1
 #define TP_INV_XY_AXIS		0	//翻转XY轴
 #define TP_MT_TOUCH			0	//支持多点触摸
 #endif
@@ -298,7 +298,7 @@
 //如果要将亿联,carplay和android auto都使能，有可能苹果手机和支持android auto的安卓手机都安装了亿联的应用,
 //v100端应用程序必须加上设置界面来配置优先选择连亿联还是手机自带的互联(android auto/carplay)
 #define CARLINK_EC			1
-#define CARLINK_CP          1
+#define CARLINK_CP          0
 #define CARLINK_AA          0
 #endif
 
@@ -352,7 +352,7 @@
 
 /* choose your audio use type */
 #define AUDIO_REPLAY
-#define AUDIO_RECORD
+//#define AUDIO_RECORD
 
 #ifdef AUDIO_REPLAY
 #define AUDIO_REPLAY_I2S		I2S_ID0					/* Select i2s id */
@@ -568,4 +568,17 @@ int get_carback_status(void);
  int aw_pa_start(void);
  void aw_pa_stop(void);
  void aw_set_volume(unsigned int volume);
+
+/* AD82128B 功放驱动(移植自 ESMT 官方 Linux 驱动 v1.6.3,见 ad82128b.c) */
+ void ad82128b_init(void);
+ int  ad82128b_pa_start(void);
+ void ad82128b_pa_stop(void);
+ void ad82128b_set_volume(unsigned int volume);
+ void ad82128b_set_mute(int mute);
+ int  ad82128b_set_samplerate(unsigned int rate);
+ int  ad82128b_get_fault(unsigned char *fault);
+/* ES7243E ADC 双实例(MIC/收音各一颗,同挂 i2c0、i2s0,I2C 地址区分) */
+#define ES7243E_IDX_MIC		(0)	/* MIC 采集 */
+#define ES7243E_IDX_RADIO	(1)	/* 收音采录 */
+int  es7243e_select(int index);	/* 切换当前操作的 ES7243E 并重新初始化(切换需配合外部 mux 与延时) */
 #endif

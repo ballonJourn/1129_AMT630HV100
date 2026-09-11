@@ -1,0 +1,126 @@
+/**
+*
+* @file hcn_audio_manage.h
+*
+* @brief 音频管理中间件:统一管控蓝牙音乐/通话下行(I2S1->AD82128B 功放)、
+*        蓝牙通话上行 MIC 录音(ES7243E->I2S0->蓝牙)、收音环回采集
+*        (收音 ES7243E->I2S0->环回写 I2S1->功放)。
+*        上行链路 MIC/收音两颗 ES7243E 由 GPIO 硬件切换器选择,
+*        优先级:通话 > 音乐 > 收音(通话可打断收音)。
+*
+* @ingroup PackageName
+* (note: this needs exactly one @defgroup somewhere)
+*
+* @date	2026/08/21
+* @author och
+*
+*/
+#ifndef __HCN_AUDIO_MANAGE_H__
+#define __HCN_AUDIO_MANAGE_H__
+
+#include <stdint.h>
+
+/* ========================================================================
+ * 整个音频管理模块受 HCN_AUDIO_MANAGE_ENABLE 总开关控制。
+ * 关闭时本头无任何类型/接口导出(类型与接口只在本模块内部及已受同一宏
+ * 保护的调用方 hcn_mw_init 使用),对应实现文件 hcn_audio_manage.c 的
+ * 全部函数体亦被同宏包裹为空,保证任意开关组合下均可编译。
+ * ======================================================================== */
+#if defined(HCN_AUDIO_MANAGE_ENABLE)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+///< 音频下行源(同一时刻只允许一条下行)
+typedef enum {
+    AUDIO_SRC_NONE = 0,     ///< 空闲
+    AUDIO_SRC_BT_MUSIC,     ///< 蓝牙音乐下行(A2DP, 44100/48000, 2ch, I2S1),需 AUDIO_REPLAY
+    AUDIO_SRC_BT_CALL,      ///< 蓝牙通话下行(HFP, 8000/16000, 1ch),含上行MIC(I2S0),需 AUDIO_REPLAY
+    AUDIO_SRC_RADIO,        ///< 收音(ES7243E 采集->I2S0->环回写 I2S1->功放),需 AUDIO_REPLAY+AUDIO_RECORD
+} audio_src_e;
+
+///< 上行录音源(两颗 ES7243E 经 GPIO 硬件切换器共享 I2S0,同一时刻仅一路),仅 AUDIO_RECORD
+typedef enum {
+    UPLINK_SRC_NONE = 0,    ///< 空闲
+    UPLINK_SRC_MIC,         ///< MIC 采集(蓝牙通话上行)
+    UPLINK_SRC_RADIO,       ///< 收音采录(环回播放)
+} audio_uplink_src_e;
+
+///< 音频格式描述
+typedef struct {
+    uint32_t samplerate;    ///< 采样率 8000/16000/44100/48000
+    uint16_t channels;      ///< 声道数 1 或 2
+    uint16_t samplebits;     ///< 采样位数(固定 16)
+} audio_format_t;
+
+/**
+ * @brief  音频管理模块初始化
+ *         注册蓝牙 PCM 回调、初始化功放、切换器默认置 MIC 通道。
+ *         由 hcn_mw_init() 调用。
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_init(void);
+
+/**
+ * @brief  启动某下行源(配置 I2S1 播放并打开功放;收音源额外开 I2S0 环回采集)
+ *         互斥:若已有其它源在播,先停旧源再起新源。
+ *         优先级:通话 > 音乐 > 收音(通话进行中收音启动被拒绝)。
+ * @param  src  音频源
+ * @param  fmt  音频格式(采样率/声道/位深)
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_start(audio_src_e src, const audio_format_t *fmt);
+
+/**
+ * @brief  停止某下行源(关闭 I2S1;收音源同时释放上行采集并把切换器恢复 MIC)
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_stop(audio_src_e src);
+
+/**
+ * @brief  设置音量(AUDIO_REPLAY 关闭时本接口不导出)
+ * @param  vol  0-100
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_set_volume(uint8_t vol);
+
+/**
+ * @brief  静音/取消静音(AUDIO_REPLAY 关闭时本接口不导出)
+ * @param  mute  1:静音 0:取消静音
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_set_mute(int mute);
+
+/**
+ * @brief  获取当前活跃下行源
+ * @return audio_src_e
+ */
+audio_src_e audio_manage_get_active_src(void);
+
+/**
+ * @brief  启动上行录音(ES7243E->I2S0),仅 AUDIO_RECORD 使能时可用。
+ *         MIC 源:录音回调经 fscbt_push_mic_data 推给蓝牙通话;
+ *         收音源:录音回调环回写 I2S1 播放设备(由 audio_manage_start
+ *         (AUDIO_SRC_RADIO) 内部调用,外部一般无需直接指定)。
+ *         若上行源发生变化,内部完成:切 ES7243E 实例 -> 切硬件 mux ->
+ *         延时 HCN_AUDIO_MUX_SETTLE_MS 消抖 -> 重开录音设备。
+ * @param  src  上行源(MIC/收音)
+ * @param  fmt  上行音频格式(通话通常 8000/16000, 1ch, 16bit)
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_uplink_start(audio_uplink_src_e src, const audio_format_t *fmt);
+
+/**
+ * @brief  停止上行录音并把切换器恢复默认 MIC 通道,仅 AUDIO_RECORD 使能时可用
+ * @return 0:成功 -1:失败
+ */
+int  audio_manage_uplink_stop(void);
+
+#ifdef __cplusplus
+}
+#endif //__cplusplus
+
+#endif // HCN_AUDIO_MANAGE_ENABLE
+
+#endif // __HCN_AUDIO_MANAGE_H__

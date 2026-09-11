@@ -102,6 +102,7 @@ void hcn_bt_download_book() {
     }
 }
 
+#ifndef HCN_AUDIO_MANAGE_ENABLE
 static void stop_audio(void) {
     vTaskDelay(pdMS_TO_TICKS(20));
     hcn_log_info("Music stop play....\r\n");
@@ -156,6 +157,7 @@ void amp_off_timer_callback(void) {
         }
     }
 }
+#endif
 
 void hcn_bt_pick_up() {
     if (g_bt_call.btHfpState == INCOMING_CALL) {
@@ -447,9 +449,11 @@ static void on_bt_hfp_state_proc(char (*state)[TEXT_PARAM_LEN],
 
             if (audio_ctrl.amp_enabled) {
                 audio_ctrl.amp_enabled = false;
+#ifndef HCN_AUDIO_MANAGE_ENABLE
                 stop_audio_timer();
                 hcn_log_info("BT disconnect, will stop audio..\r\n");
                 stop_audio();
+#endif
             }
         }
     }
@@ -698,32 +702,15 @@ static void on_bt_str_parse(char *at_str) {
         music_info.play_state = atoi(prama_data);
         hcn_log_info("\r\naudio paly state:%d\r\n", music_info.play_state);
         if (music_info.play_state == BT_MUSIC_PLAY_STATE_PLAYING) {
-#if 1
+#ifndef HCN_AUDIO_MANAGE_ENABLE
             open_audio();
-#else
-            int ret = -1;
-            uint8_t try_times = 2;
-            do {
-                vTaskDelay(pdMS_TO_TICKS(200));
-                aw_pa_stop();
-                hcn_log_info("Music start play....\r\n");
-                vTaskDelay(pdMS_TO_TICKS(100));
-                ret = aw_pa_start();
-                if (ret == 0) {
-                    hcn_log_info("Open audio dirver success!\r\n");
-                } else {
-                    hcn_log_error("Open audio driver failed, try times = %d\r\n", try_times);
-                }
-                try_times--;
-            } while ((try_times > 0 ) && (ret != 0));
+
 #endif
         } else if (music_info.play_state == \
                     BT_MUSIC_PLAY_STATE_PAUSED) {
 
-#if 1
+#ifndef HCN_AUDIO_MANAGE_ENABLE
             start_audio_timer();         
-#else
-            stop_audio();            
 #endif
         }
     }  else if (strstr(cmd_str, "+COVERART")) {

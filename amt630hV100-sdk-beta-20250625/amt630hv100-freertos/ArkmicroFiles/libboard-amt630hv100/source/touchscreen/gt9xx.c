@@ -623,8 +623,8 @@ int goodix_init(void)
 {
 	struct i2c_adapter *adap = NULL;
 
-	if (!(adap = i2c_open("i2c0"))) {
-		printf("open i2c0 fail.\n");
+	if (!(adap = i2c_open("i2c1"))) {
+		printf("open i2c1 fail.\n");
 		return -1;
 	}
 

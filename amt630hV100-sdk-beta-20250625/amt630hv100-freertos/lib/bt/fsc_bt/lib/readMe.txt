@@ -1,0 +1,8 @@
+gocStackCarplay.a
+carplay基本可以用的顾凯蓝牙库
+
+gocStack__HCN_090101.a
+顾凯修改声音下行和上行通道版本，去掉了carplay功能，20260901版本，测试版本不行
+
+gocStack__HCN_090401.a
+顾凯修改声音下行和上行通道版本，去掉了carplay功能，测试音乐和通话下行部分，目前ok

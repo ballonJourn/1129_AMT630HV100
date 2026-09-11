@@ -57,6 +57,15 @@ int set_key_event_cb(key_event_cb_t event_cb);
 
 void send_key_event(uint8_t key_event);
 
+/**
+ * @brief  按键事件统一发射入口(ADC/GPIO/LIN 按键共用)
+ * @param  key_id 按键逻辑ID(LIN方向盘按键见 key_module/hcn_lin_key.h lin_key_id_t)
+ * @param  event  事件类型(LIN按键见同头文件 lin_key_event_t)
+ * @param  value  原始值(LIN按键为2bit瞬态状态:0=释放,1=按下)
+ * @note   LIN按键识别框架(hcn_lin_key.c)经此进入 key_module 事件通路;
+ *         UI订阅方案确定后在此按需映射到 send_key_event(key_event_e)
+ */
+void hcn_key_common_emit_key_event(uint8_t key_id, uint8_t event, uint8_t value);
 
 #ifdef __cplusplus
 }

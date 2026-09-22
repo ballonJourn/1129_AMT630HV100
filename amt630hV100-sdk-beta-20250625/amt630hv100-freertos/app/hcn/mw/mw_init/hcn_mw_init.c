@@ -22,6 +22,9 @@
 #ifdef HCN_LIN_ENABLE
 #include "key_module/hcn_lin_key.h"
 #endif
+#ifdef HCN_LIN_DEBUG_ENABLE
+#include "debug_cli/hcn_lin_cli.h"
+#endif
 #include "backlight/hcn_backlight.h"
 #include "debug_cli/hcn_debug_cli.h"
 #include "version/hcn_version.h"
@@ -59,8 +62,14 @@ void hcn_mw_init(void) {
 #endif
 
 #ifdef HCN_LIN_ENABLE
-    lin_module_init();
+#ifndef HCN_LIN_DEBUG_ENABLE
+    lin_module_init();   ///< 真实总线调度(需LIN从节点硬件)
+#endif
     hcn_lin_key_init();  ///< LIN方向盘按键识别(信号由hcn_lin_sig收链路喂入)
+#endif
+
+#ifdef HCN_LIN_DEBUG_ENABLE
+    hcn_lin_cli_init();  ///< 注册 `lin` CLI 软件注入命令(跳过 master 任务,不碰 UART3)
 #endif
 
 #ifdef HCN_UDS_SELF_TEST
@@ -68,6 +77,10 @@ void hcn_mw_init(void) {
 #endif
 
     dev_state_init();
+
+#ifdef HCN_ALARM_MANAGE_ENABLE
+    alarm_manage_init();  ///< 报警规则引擎(依赖vehicle_param数据流,can/dev_state之后)
+#endif
 
 #ifdef HCN_ADC_KEY_ENABLE
     hcn_keypad_msg_init();

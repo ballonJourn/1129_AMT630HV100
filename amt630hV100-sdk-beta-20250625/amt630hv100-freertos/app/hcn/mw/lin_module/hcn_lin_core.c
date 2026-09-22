@@ -43,7 +43,13 @@ extern void udelay(uint32_t usec);
 #define LIN_SYNC_BYTE          (0x55)
 
 ///< 帧间响应超时时间ms(数据场9字节*10bit/19200≈4.7ms,留裕量)
+#ifdef HCN_LIN_USB_SIM_DEBUG
+///< USB串口板模拟联调:PC侧往返延迟(USB CDC+python轮询)40~100ms,
+///< 放宽响应窗口(出货勿开,真实LIN从节点响应<5ms)
+#define LIN_RESPONSE_TIMEOUT_MS (150)
+#else
 #define LIN_RESPONSE_TIMEOUT_MS (20)
+#endif
 
 static UartPort_t *s_lin_uap = NULL;
 
@@ -279,6 +285,8 @@ int lin_core_init(void) {
     ///< flags=0为8N1(与MCU通信串口一致用法)
     vUartInit(s_lin_uap, HCN_LIN_BAUDRATE, 0);
     lin_flush_rx();
+
+    hcn_log_info("lin uart %d init ok, baudrate:%d\n", HCN_LIN_PORT, HCN_LIN_BAUDRATE);
 
     return 0;
 }

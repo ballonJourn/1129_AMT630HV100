@@ -2,13 +2,20 @@
  * @file    hcn_lin_key.h
  * @brief   LIN bus steering wheel key recognition framework.
  *          Maps LIN signal IDs (from steering wheel ECU) to logical key IDs,
- *          performs edge/toggle detection, and dispatches events to up to
- *          HCN_LIN_KEY_CB_SLOTS(=5) registered callback slots.
+ *          performs short/long press detection (aligned with GPIO/ADC keys)
+ *          and dispatches events to up to HCN_LIN_KEY_CB_SLOTS(=5) registered
+ *          callback slots; SHORT_PR/LONG_PR are also forwarded into the
+ *          unified key event path (hcn_key_common -> send_key_event/key_event_e).
  *
  * @note    Horn (logical ID = 1) is hardwired and NOT handled here.
  * @note    Public entry point hcn_lin_key_on_signal() is to be called from
  *          lin_module (hcn_lin_sig.c) whenever a steering-wheel-related LIN
  *          signal is received.
+ * @note    Short/long press semantics (same as hcn_gpio_key/hcn_adc_key):
+ *          - held >= LIN_KEY_LONG_PRESS_TIME   -> LONG_PR fires while held;
+ *          - released before long press fired  -> SHORT_PR fires on release
+ *            (0.5~2s release also counts as short press);
+ *          - once LONG_PR fired, release no longer sends SHORT_PR.
  */
 
 #ifndef __HCN_LIN_KEY_H__
@@ -19,6 +26,17 @@ extern "C" {
 #endif
 
 #include <stdint.h>
+
+/* ------------------------------------------------------------------ */
+/*  Short/long press timing (configurable)                             */
+/*  LONG : fires once while the key is held this long                  */
+/*  SHORT: reserved window param - current short-press judgement is    */
+/*         release-before-long-press (aligned with GPIO/ADC keys),     */
+/*         500~2000ms release also counts as short press; this param   */
+/*         is kept for future multi-click / double-click detection     */
+/* ------------------------------------------------------------------ */
+#define LIN_KEY_SHORT_PRESS_TIME  (500u)   ///< ms, short press window
+#define LIN_KEY_LONG_PRESS_TIME   (2000u)  ///< ms, long press threshold
 
 /* ------------------------------------------------------------------ */
 /*  Logical key IDs (from 方向盘按键功能定义.xlsx; horn=1 excluded)    */
@@ -76,20 +94,27 @@ typedef enum {
 #define LIN_SIG_HOME            (16)    /* SWB_D_SwStatus_num16,       bit 42 */
 #define LIN_SIG_MUTE            (17)    /* SWB_D_SwStatus_num17,       bit 44 */
 
+///< 信号ID上限(0x20..0x22滚轮簇),用于状态数组索引与合法性检查
+#define LIN_SIG_ID_MAX          (0x23)
+
 /* ------------------------------------------------------------------ */
 /*  Key event types                                                    */
+/*  SHORT_PR / LONG_PR are additionally forwarded to the unified key   */
+/*  event path (send_key_event) via hcn_key_common_emit_key_event;     */
+/*  the others are callback-slot only (debug / diagnosis).             */
 /* ------------------------------------------------------------------ */
 typedef enum {
-    LIN_KEY_EVT_PRESS     = 0,  /* edge: released -> pressed              */
-    LIN_KEY_EVT_RELEASE   = 1,  /* edge: pressed  -> released             */
-    LIN_KEY_EVT_LONG      = 2,  /* held (repeatable)                      */
-    LIN_KEY_EVT_TOGGLE_ON = 3,  /* local toggle state became ON (phone/mute/media/hangup);
+    LIN_KEY_EVT_PRESS     = 0,  /* edge: released -> pressed (slots only)    */
+    LIN_KEY_EVT_RELEASE   = 1,  /* edge: pressed -> released (slots only)    */
+    LIN_KEY_EVT_SHORT_PR  = 2,  /* short press confirmed on release          */
+    LIN_KEY_EVT_LONG_PR   = 3,  /* long press threshold reached while held   */
+    LIN_KEY_EVT_TOGGLE_ON = 4,  /* local toggle state became ON (phone/mute/media/hangup);
                                    * ECU sends momentary press only (复位式开关),
                                    * the ON/OFF decision is made here per press  */
-    LIN_KEY_EVT_TOGGLE_OFF= 4,  /* local toggle state became OFF          */
-    LIN_KEY_EVT_SCROLL_CW = 5,  /* scroll wheel clockwise step (slide up)   */
-    LIN_KEY_EVT_SCROLL_CCW= 6,  /* scroll wheel counter-clockwise step (slide down) */
-    LIN_KEY_EVT_VALUE     = 7,  /* raw analog / multi-level value         */
+    LIN_KEY_EVT_TOGGLE_OFF= 5,  /* local toggle state became OFF             */
+    LIN_KEY_EVT_SCROLL_CW = 6,  /* scroll wheel clockwise step (slide up short press)   */
+    LIN_KEY_EVT_SCROLL_CCW= 7,  /* scroll wheel counter-clockwise step (slide down short press) */
+    LIN_KEY_EVT_VALUE     = 8,  /* raw analog / multi-level value            */
     LIN_KEY_EVT_MAX
 } lin_key_event_t;
 
@@ -123,6 +148,15 @@ void hcn_lin_key_init(void);
  * @brief  De-init / reset (clears all slots and internal state).
  */
 void hcn_lin_key_deinit(void);
+
+/**
+ * @brief  Read a key's internal state (for debug / `lin state` CLI).
+ * @param  id       logical key id
+ * @param  pressed  out: 1 = currently held, 0 = released
+ * @param  toggle   out: local toggle state (toggle-type keys)
+ * @return 0 on success, -1 on invalid id.
+ */
+int  hcn_lin_key_get_state(lin_key_id_t id, uint8_t *pressed, uint8_t *toggle);
 
 /**
  * @brief  Entry point invoked by the LIN signal layer for every steering

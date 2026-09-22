@@ -125,6 +125,9 @@ static void common_io_thread(void *param) {
 #ifndef HCN_AUDIO_MANAGE_ENABLE
         amp_off_timer_callback();
 #endif
+#ifdef HCN_ALARM_MANAGE_ENABLE
+        alarm_manage_poll();
+#endif
     }
 }
 

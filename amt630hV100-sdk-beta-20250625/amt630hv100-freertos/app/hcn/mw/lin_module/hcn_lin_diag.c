@@ -36,6 +36,11 @@ static const lin_node_map_t g_lin_node_map[] = {
 ///< 节点故障状态(与g_lin_node_map一一对应,按位记录各错误源)
 static uint8_t s_node_fault[LIN_NODE_MAP_LEN];
 
+///< 网络级DTC(U1203)上报悬挂跟踪:BUS置位上报后,若恢复由其它错误源的clear触发
+///< (BUS位已先清),该clear路径不上报UDS,此标志保证节点全恢复时统一清除,
+///< 避免U1203悬挂至下个故障周期
+static bool s_node_uds_reported[LIN_NODE_MAP_LEN];
+
 ///< 错误源到故障位掩码
 #define LIN_FAULT_BIT_RESPONSE   (1 << 0)
 #define LIN_FAULT_BIT_SIGNAL     (1 << 1)
@@ -97,6 +102,19 @@ static void lin_diag_apply(uint32_t idx, lin_err_e err, bool is_set) {
     if (was_fault != in_fault) {
         lin_dtc_report(node, err, in_fault);
     }
+
+#ifdef HCN_UDS_ENABLE
+    ///< BUS错误源首次置位故障时lin_dtc_report已上报U1203,记录在案;
+    ///< 节点全恢复时统一清除U1203:修复BUS先于RESPONSE/SIGNAL位恢复时,
+    ///< 最终恢复clear走非BUS路径不上报UDS,导致U1203悬挂一个故障周期
+    if ((err == LIN_ERR_BUS) && is_set && !was_fault) {
+        s_node_uds_reported[idx] = true;
+    }
+    if (!in_fault && s_node_uds_reported[idx]) {
+        uds_dtc_report(UDS_DTC_LIN_NO_COMM, false);
+        s_node_uds_reported[idx] = false;
+    }
+#endif
 }
 
 void lin_diag_err_notify(lin_err_e err, uint8_t frame_id, bool is_set) {

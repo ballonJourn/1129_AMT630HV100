@@ -46,8 +46,16 @@ static const uint8_t lin_sleep_payload[LIN_FRAME_DATA_MAX] = {
  *        唯一从节点SWB(方向盘),无条件帧SWB_01(ID=49/0x31,8字节,从发);
  *        LDF调度表"Dynamic"为SWB_01 delay 20ms x5,等效20ms连续轮询
  */
+#ifdef HCN_LIN_USB_SIM_DEBUG
+///< USB串口板模拟联调:时隙放宽至200ms,匹配core层150ms响应窗口(出货勿开)
+#define LIN_SCHED_SLOT_MS (200)
+#else
+///< LDF标称时隙20ms
+#define LIN_SCHED_SLOT_MS (20)
+#endif
+
 static const lin_sched_entry_t g_lin_sched_table[] = {
-    {.frame_id = 0x31, .len = 8, .dir = LIN_DIR_SLAVE_RX, .slot_ms = 20},  ///< SWB_01
+    {.frame_id = 0x31, .len = 8, .dir = LIN_DIR_SLAVE_RX, .slot_ms = LIN_SCHED_SLOT_MS},  ///< SWB_01
 };
 
 #define LIN_SCHED_TABLE_LEN  (sizeof(g_lin_sched_table) / sizeof(g_lin_sched_table[0]))
@@ -183,12 +191,15 @@ static void lin_bus_timeout_check(bool has_rx_frame) {
         timeout = 1000;
     }
 
-    if (!s_bus_err_reported &&
-        ((xTaskGetTickCount() - s_last_rx_ok_tick) > pdMS_TO_TICKS(timeout))) {
+    bool bus_timeout = ((xTaskGetTickCount() - s_last_rx_ok_tick) >
+                        pdMS_TO_TICKS(timeout));
+
+    if (!s_bus_err_reported && bus_timeout) {
         s_bus_err_reported = true;
         lin_err_report(LIN_ERR_BUS, 0, true);
-    } else if (s_bus_err_reported) {
-        ///< lin_process_frame成功接收时已刷新s_last_rx_ok_tick
+    } else if (s_bus_err_reported && !bus_timeout) {
+        ///< 仅真实恢复(超时解除,成功接收刷新过s_last_rx_ok_tick)才清除;
+        ///< 原实现缺!bus_timeout条件,持续断链时每两帧振铃一次set/clear
         s_bus_err_reported = false;
         lin_err_report(LIN_ERR_BUS, 0, false);
     }

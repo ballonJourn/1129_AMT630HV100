@@ -4484,6 +4484,9 @@
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\debug_cli\hcn_i2c_cli.c</name>
                     </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\debug_cli\hcn_lin_cli.c</name>
+                    </file>
                 </group>
                 <group>
                     <name>display_mode</name>
@@ -4620,6 +4623,9 @@
                         <name>$PROJ_DIR$\..\app\hcn\mw\uart_communicate\hcn_uart_parse_cmd.c</name>
                     </file>
                     <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\uart_communicate\hcn_uart_radio.c</name>
+                    </file>
+                    <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\uart_communicate\hcn_uart_send_cmd.c</name>
                     </file>
                     <file>
@@ -4663,6 +4669,15 @@
                     </file>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\uds_module\hcn_uds_tp.c</name>
+                    </file>
+                </group>
+                <group>
+                    <name>alarm_manage</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\alarm_manage\hcn_alarm_manage.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\alarm_manage\hcn_alarm_manage.h</name>
                     </file>
                 </group>
                 <group>

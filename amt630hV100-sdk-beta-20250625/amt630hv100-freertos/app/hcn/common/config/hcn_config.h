@@ -211,6 +211,12 @@ extern "C" {
 //#define MCU_UPDATE_SIMULATE_ENABLE      ///< 模拟MCU升级
 #endif
 
+///< 串口收音协议使能(协议V1.1 4.7/5.6节,0x1801-0x180A/0x9401-0x9409)
+#ifdef HCN_UART_COMM_ENABLE
+#define HCN_UART_RADIO_ENABLE           ///< 收音协议总开关
+//#define HCN_UART_RADIO_RDS_ENABLE     ///< RDS子协议(0x1804-0x180A/0x9408-0x9409),暂不使用
+#endif
+
 ///< 里程保养使能
 #define HCN_MILEAGE_MAINTENCE_ENABLE
 
@@ -265,7 +271,7 @@ extern "C" {
 #endif
 ///< LIN总线功能(主节点,见《骐骥_LIN总线通信需求规范_V1.0》)
 ///< 注意:与毫米波雷达共用UART3,两者不可同时开启
-//#define HCN_LIN_ENABLE
+#define HCN_LIN_ENABLE
 
 ///< CAN接收调试:CAN_RX_DEBUG打开时,can_recv_msg_process每条接收帧打印
 ///< "can rx id=0x.. dlc=.. data=.."(含UDS诊断请求帧)。高帧率下刷屏并拖慢RX处理,仅短时调试用。
@@ -273,7 +279,27 @@ extern "C" {
 #ifdef HCN_LIN_ENABLE
 #define HCN_LIN_PORT        (3)       ///< LIN串口号 UART3
 #define HCN_LIN_BAUDRATE    (19200)   ///< 标称波特率(规范2.1,兼容9600/4800/2400)
+
+///< LIN软件注入测试(CLI `lin` 命令):跳过 lin_module_init 不起 master 任务/不碰 UART3,
+///< 构造 SWB_01(0x31) 数据场直接喂 lin_sig_rx_process,验证信号解码→key识别→事件分发全链路。
+///< 纯软件注入闭环时开启;真实总线/串口板从节点测试时注释(让 lin_module_init 起 master)
+//#define HCN_LIN_DEBUG_ENABLE
+
+///< LIN USB串口板模拟联调:PC侧USB CDC+python往返延迟40~100ms,远超20ms响应窗口,
+///< 打开后响应超时放宽至150ms/调度时隙放宽至200ms,消除DTC抖动;接真实LIN收发器勿开
+//#define HCN_LIN_USB_SIM_DEBUG
 #endif
+
+///< LIN方向盘按键事件接入统一按键通路(send_key_event/key_event_e短/长按事件),
+///< 短按=松手未触发长按,长按=按住达到LIN_KEY_LONG_PRESS_TIME(2000ms),
+///< 阈值宏见 key_module/hcn_lin_key.h
+#ifdef HCN_LIN_ENABLE
+#define HCN_LIN_KEY_EVENT_ENABLE
+#endif
+
+///< 消费vehicle_param告警信号,表驱动产出{指示灯,蜂鸣WAV,消息/操作/紧急弹窗}
+///< 经alarm_sinks_t回调下发;蜂鸣WAV随UI资源打包,播放依赖audio_manage
+#define HCN_ALARM_MANAGE_ENABLE
 
 #ifdef __cplusplus
 }

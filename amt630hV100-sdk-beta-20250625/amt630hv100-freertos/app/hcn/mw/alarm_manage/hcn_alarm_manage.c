@@ -1,0 +1,570 @@
+/**
+*
+* @file hcn_alarm_manage.c
+*
+* @brief 报警/消息提示规则引擎实现 —— 依据《S10-HMI报警提示及消息处理规则-改(2)》
+*
+*        设计要点:
+*        - 表驱动: g_alarm_rules[] 描述 32 条 S10 事件(转向灯拆 L/R 共 33 条) →
+*          {灯, 音, 窗, 等级, 模式}, 子结构按值持有, 表项自包含.
+*        - 拉取式: eval_cond 直接 vehicle_get_data(), 每 100ms poll 全表评估, 边沿检测
+*          进/出条件; 无需 vehicle_param 钩子, 与 can_module/vehicle_param 完全解耦.
+*        - 仲裁(单通道: 蜂鸣 & 弹窗): 按优先级桶 + S10 level 取最高优先级者播放/显示,
+*          实现规则1(高打断低, 高结束后低重新计时) / 规则3(操作提示同) / 规则4(完成
+*          周期后移出, 自身状态再变化才重入). 指示灯为多通道, 不仲裁, 各自独立 ON/OFF.
+*        - 解耦: 发声/弹窗/点灯经 sink 回调下发; sink 未注册时静默丢弃.
+*        - 蜂鸣音=预制 WAV(随 UI 资源打包), 播放依赖 audio_manage(待其修复后接通).
+*          固定次数音的"完成"靠 max_ms 计时(按 S10 on/off×周期估算); 待 WAV 资源落定
+*          后 max_ms 应对齐实际 WAV 时长. 见 [[audio-manage-broken-uplink]].
+*
+*        S10 信号 → vehicle_param 映射: 32 条信号全部已有对应 VEH_* 枚举, 且
+*        can_rx.c 已提取落 vehicle_set_data. 唯一例外: Rule 13 制动液位为硬线 PIN,
+*        需 hal GPIO + 新增 VEH_BRAKE_FLUID_LOW(见 TODO).
+*
+*        已知缺口(不阻塞, 见 TODO): 超时无 CAN 信号"灯亮"型规则(R2/R6/R9)需 stale
+*        标志, 当前 vehicle_get_data 不暴露 valid; 暂按超时→0→清除 处理(普通规则正确).
+*
+* @date 2026/09/15
+*
+*/
+
+#include <string.h>
+#include "config/hcn_config.h"
+#ifdef HCN_ALARM_MANAGE_ENABLE
+
+#include "alarm_manage/hcn_alarm_manage.h"
+#include "log/hcn_log.h"
+#include "vehicle_param/vehicle_param.h"
+
+#define ALARM_POLL_MS   100u   /* common_io_thread 周期(ms) */
+
+/*===========================================================================*/
+/*  WAV 资源 ID(占位, 待与 UI 资源目录实际文件对齐)                          */
+/*  频率/ON-OFF/周期数已固化在 WAV 内, 此处仅注释说明                         */
+/*===========================================================================*/
+#define ALARM_WAV_600_1     1u   ///< 600Hz 500on/500off 1周期   (R4 充电/R8 降功率/R20 车门)
+#define ALARM_WAV_744_6     2u   ///< 744Hz 500on/500off 6周期   (R7 系统故障 rank3)
+#define ALARM_WAV_LONG      3u   ///< 长鸣(连续)                 (R7 rank1/2, R11 继电器)
+#define ALARM_WAV_SEATBELT  4u   ///< 2Hz 短段循环(30s上限)      (R15 安全带)
+#define ALARM_WAV_TURN      5u   ///< Click/Clack 轮播           (R16 转向灯)
+#define ALARM_WAV_195_6     6u   ///< 1.95Hz 400on/400off 6循环  (R26 锁车有钥匙)
+#define ALARM_WAV_600_6     7u   ///< 600Hz 500on/500off 6循环   (R28 钥匙不在车内)
+#define ALARM_WAV_600_3     8u   ///< 600Hz 500on/500off 3循环   (R29/R30/R31/R32)
+
+/* 固定次数音的预计总时长(ms); 按 S10 on+off × 周期数估算.
+ * 待 WAV 资源落定后对齐实际时长; 超时即视为播放完成(规则4: 移出警示队列). */
+#define DUR_600_1    1000u    /* 500+500 ×1 */
+#define DUR_600_3    3000u    /* 500+500 ×3 */
+#define DUR_600_6    6000u    /* 500+500 ×6 */
+#define DUR_744_6    6000u    /* 500+500 ×6 */
+#define DUR_195_6    4800u    /* 400+400 ×6 */
+
+/* 文案 ID(占位, 待与 UI 字符串资源对齐) */
+#define MSG_CHARGE_LOW        1001u
+#define MSG_SYS_FAULT_URGENT  1002u
+#define MSG_SYS_FAULT         1003u
+#define MSG_BATT_LOW          1004u
+#define MSG_SUN_SENSOR        1005u
+#define MSG_BRAKE_FLUID       1006u
+#define MSG_EPS_FAULT         1007u
+#define MSG_CLOSE_LEFT_DOOR   1008u
+#define MSG_CLOSE_RIGHT_DOOR  1009u
+#define MSG_CLOSE_TRUNK       1010u
+#define MSG_KEY_LOW_BATT      1011u
+#define MSG_KEY_TO_STORAGE    1012u
+#define MSG_NO_KEY_BRAKE      1013u
+#define MSG_KEY_IN_CAR        1014u
+#define MSG_LOCK_REMINDER     1015u
+#define MSG_KEY_NOT_IN_CAR    1016u
+#define MSG_LONG_PRESS_PARK   1017u
+#define MSG_DRIVING_PARK      1018u
+
+/* 车速门控(>5km/h); TODO: 确认 VEH_SPEED_CURRENT 单位(km/h 还是 0.1km/h) */
+#define SPEED_GATE_SIG    VEH_SPEED_CURRENT
+#define SPEED_GATE_VAL    5
+
+/*===========================================================================*/
+/*  S10 规则表(33 条: R16 转向灯拆 L/R)                                       */
+/*===========================================================================*/
+static const alarm_rule_t g_alarm_rules[] = {
+    /* R1 Ready 状态 */
+    { .id=1, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_LIGHT_READY, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_LIGHT_READY, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R2 蓄电池故障 (TODO: 超时灯亮 需 stale 标志) */
+    { .id=2, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_BATT_12V_LOW, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_BATT_12V_LOW, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_BATT_LOW, .duration_s=3 } },
+
+    /* R3 充电连接 */
+    { .id=3, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_CC_CONNECT_STATUS, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_CC_CONNECT_STATUS, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R4 充电提醒 (SOC<=20%; TODO: 拆 <=20 黄 / <=10 红+闪 两档) */
+    { .id=4, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_TRAM_REMAIN_BATTARY, .cmp=ALARM_CMP_LE, .trigger_val=20 },
+      .lamp={ .lamp_id=VEH_TRAM_REMAIN_BATTARY, .action=ALARM_LAMP_FLASH,
+              .on_ms=500, .off_ms=500, .color=ALARM_COLOR_RED },
+      .tone={ .wav_id=ALARM_WAV_600_1, .loops=1, .max_ms=DUR_600_1 }, .level=5,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_CHARGE_LOW, .duration_s=3 } },
+
+    /* R5 高压系统断开 */
+    { .id=5, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_HV_CIRCUIT_OPEN_WARN, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_HV_CIRCUIT_OPEN_WARN, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R6 电机过热 (TODO: 超时灯亮 需 stale 标志) */
+    { .id=6, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_MCU_HIGH_TEMP, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_MCU_HIGH_TEMP, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R7 系统故障 (rank1/2 长鸣+紧急报警; TODO: 拆 rank3=744Hz 6周期+消息) */
+    { .id=7, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_RANGE,
+              .trigger_val=1, .cancel_val=2 },
+      .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_LONG, .loops=0, .max_ms=0 }, .level=1,
+      .prompt={ .type=ALARM_PROMPT_URGENT, .msg_id=MSG_SYS_FAULT_URGENT, .duration_s=0 } },
+
+    /* R8 降功率运行 (rank2/3/4; S10 level 空, 暂赋 5) */
+    { .id=8, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_RANGE,
+              .trigger_val=2, .cancel_val=4 },
+      .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_600_1, .loops=1, .max_ms=DUR_600_1 }, .level=5,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R9 EPB 系统故障 (WarningLampState 0/1/2; TODO: state2=闪, 超时灯亮 需 stale) */
+    { .id=9, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_EPB_WARNING_LAMP, .cmp=ALARM_CMP_GE, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_EPB_WARNING_LAMP, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R10 EPS 系统故障 (1黄2红; TODO: 按 state 分色) */
+    { .id=10, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_EPS_FAULT, .cmp=ALARM_CMP_GE, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_EPS_FAULT, .action=ALARM_LAMP_ON, .color=ALARM_COLOR_DEF },
+      .tone={ .wav_id=0 }, .level=0,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_EPS_FAULT, .duration_s=3 } },
+
+    /* R11 电源继电器故障 (2.25Hz 长鸣至解除) */
+    { .id=11, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_RELAY_WARNING, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_LONG, .loops=0, .max_ms=0 }, .level=4,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R12 阳光传感器故障 (SunSensorStatus==3) */
+    { .id=12, .mode_mask=ALARM_MODE_4,
+      .cond={ .sig=VEH_SUN_SENSOR, .cmp=ALARM_CMP_EQ, .trigger_val=3 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=0 }, .level=0,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_SUN_SENSOR, .duration_s=3 } },
+
+    /* R13 制动液位低 (硬线 PIN; TODO: 加 hal GPIO + 新增 VEH_BRAKE_FLUID_LOW) */
+    { .id=13, .mode_mask=ALARM_MODE_4,
+      .cond={ .sig=0, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_LIGHT_BRAKE, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_BRAKE_FLUID, .duration_s=3 } },
+
+    /* R14 充电 (CurrentChargeState 1充电中/2完成; TODO: 充电动画/SOC分色) */
+    { .id=14, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_CHARGE_STATE, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_CHARGE_STATE, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R15 安全带未系 (车速>5km/h 才鸣, 30s 上限) */
+    { .id=15, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_SEATBELT, .cmp=ALARM_CMP_EQ, .trigger_val=1,
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+      .lamp={ .lamp_id=VEH_SEATBELT, .action=ALARM_LAMP_FLASH, .on_ms=500, .off_ms=500 },
+      .tone={ .wav_id=ALARM_WAV_SEATBELT, .loops=0, .max_ms=30000 }, .level=6,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R16a 转向灯-左 (Click/Clack 轮播至信号=0) */
+    { .id=16, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_INDICATOR_TURN_LEFT, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_INDICATOR_TURN_LEFT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_TURN, .loops=0, .max_ms=0 }, .level=13,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R16b 转向灯-右 */
+    { .id=16, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_INDICATOR_TURN_RIGHT, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_INDICATOR_TURN_RIGHT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_TURN, .loops=0, .max_ms=0 }, .level=13,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R17 位置灯 */
+    { .id=17, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_LIGHT_LOCATION, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_LIGHT_LOCATION, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R18 远光灯 */
+    { .id=18, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_LIGHT_HIGH_BEAM, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_LIGHT_HIGH_BEAM, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R19 驻车制动 (ParkLampState; TODO: 增加闪烁) */
+    { .id=19, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_EPB_PARK_LAMP, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=VEH_EPB_PARK_LAMP, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R20 车门-左 (车速>5km/h 鸣+提示; 持续至门关/车速<=5) */
+    { .id=20, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_LEFT_DOOR_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+      .lamp={ .lamp_id=VEH_LEFT_DOOR_AJAR, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_600_1, .loops=0, .max_ms=0 }, .level=8,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_CLOSE_LEFT_DOOR, .duration_s=30 } },
+
+    /* R21 车门-右 */
+    { .id=21, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_RIGHT_DOOR_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+      .lamp={ .lamp_id=VEH_RIGHT_DOOR_AJAR, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_600_1, .loops=0, .max_ms=0 }, .level=8,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_CLOSE_RIGHT_DOOR, .duration_s=30 } },
+
+    /* R22 后背门 */
+    { .id=22, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_REAR_TRUNK_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+      .lamp={ .lamp_id=VEH_REAR_TRUNK_AJAR, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_600_1, .loops=0, .max_ms=0 }, .level=8,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_CLOSE_TRUNK, .duration_s=30 } },
+
+    /* R23 钥匙低电量 */
+    { .id=23, .mode_mask=ALARM_MODE_4,
+      .cond={ .sig=VEH_RKE_LOW_BATT_WARN, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=0 }, .level=0,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_KEY_LOW_BATT, .duration_s=3 } },
+
+    /* R24 启用 IMMO 备用通讯 (长显至解除) */
+    { .id=24, .mode_mask=ALARM_MODE_4,
+      .cond={ .sig=VEH_UID_CLOSER_TO_STORAGE, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=0 }, .level=16,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_KEY_TO_STORAGE, .duration_s=0 } },
+
+    /* R25 踦制动未找到钥匙 (长显至解除) */
+    { .id=25, .mode_mask=ALARM_MODE_4,
+      .cond={ .sig=VEH_BRAKE_NO_KEY, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=0 }, .level=17,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_NO_KEY_BRAKE, .duration_s=0 } },
+
+    /* R26 锁车时车内有钥匙 (1.95Hz 6循环) */
+    { .id=26, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_KEY_IN_REMINDER, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_195_6, .loops=6, .max_ms=DUR_195_6 }, .level=14,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_KEY_IN_CAR, .duration_s=0 } },
+
+    /* R27 及时落锁提示 (长显至解除) */
+    { .id=27, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_DOOR_OPEN_LOCK, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=0 }, .level=0,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_LOCK_REMINDER, .duration_s=0 } },
+
+    /* R28 钥匙已不在车内 (600Hz 6循环; TODO: S28 蜂鸣引用 keyInReminder 信号, 待澄清) */
+    { .id=28, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_DOOR_CLOSED_NO_KEY, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_600_6, .loops=6, .max_ms=DUR_600_6 }, .level=15,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_KEY_NOT_IN_CAR, .duration_s=30 } },
+
+    /* R29 档位误操作 (600Hz 3循环) */
+    { .id=29, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_SHIFT_GEAR_WARNING, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_600_3, .loops=3, .max_ms=DUR_600_3 }, .level=11,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R30 P 档误操作 */
+    { .id=30, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_EPB_SHIFT_GEAR_WARN, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_600_3, .loops=3, .max_ms=DUR_600_3 }, .level=12,
+      .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R31 驻车请长按 P 档 (长显至解除) */
+    { .id=31, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_EPB_LONG_PRESS_PARK, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_600_3, .loops=3, .max_ms=DUR_600_3 }, .level=10,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_LONG_PRESS_PARK, .duration_s=0 } },
+
+    /* R32 驻车制动已启动 (30s) */
+    { .id=32, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_EPB_DRIVING_PARK, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .lamp={ .lamp_id=0, .action=ALARM_LAMP_NONE },
+      .tone={ .wav_id=ALARM_WAV_600_3, .loops=3, .max_ms=DUR_600_3 }, .level=9,
+      .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_DRIVING_PARK, .duration_s=30 } },
+};
+#define ALARM_RULE_COUNT  (sizeof(g_alarm_rules) / sizeof(g_alarm_rules[0]))
+#define ALARM_TOP_NONE    0xFFu
+
+/*===========================================================================*/
+/*  运行时状态                                                                */
+/*===========================================================================*/
+
+static alarm_sinks_t s_sinks;
+static uint8_t s_work_mode = 0;        /* 0 = 未设置(按全模式处理, 见 mode_allows) */
+static bool s_inited = false;
+static uint8_t s_top_tone = ALARM_TOP_NONE;    /* 当前播放的蜂鸣规则索引 */
+static uint8_t s_top_prompt = ALARM_TOP_NONE;  /* 当前显示的弹窗规则索引 */
+
+typedef struct {
+    bool     cond_now;       /* 本拍条件评估结果 */
+    bool     prev_cond;      /* 上拍条件评估结果(边沿检测) */
+    bool     played_done;    /* 蜂鸣周期已完成(规则4: 移出, 自身再变化才重入) */
+    bool     prompt_done;    /* 弹窗已显示并到时收起(本进次不再重显, 退出后重置) */
+    uint32_t tone_elapsed;   /* 蜂鸣累计计时(ms) */
+    uint32_t prompt_elapsed; /* 弹窗累计计时(ms) */
+} alarm_rule_state_t;
+
+static alarm_rule_state_t s_state[ALARM_RULE_COUNT];
+
+/*===========================================================================*/
+/*  内部函数                                                                  */
+/*===========================================================================*/
+
+/* S10 level → 优先级桶(等级数值越小越优先) */
+static alarm_prio_e level_to_prio(uint8_t level)
+{
+    if (level == 0)            return ALARM_PRIO_LOW;     /* 无声规则不参与蜂鸣仲裁 */
+    if (level <= 2)            return ALARM_PRIO_URGENT;   /* 紧急故障(FailureRank 1/2) */
+    if (level <= 9)            return ALARM_PRIO_HIGH;
+    if (level <= 15)           return ALARM_PRIO_MID;
+    return ALARM_PRIO_LOW;
+}
+
+/* 比较运算 */
+static bool cmp_eval(int32_t v, alarm_cmp_e cmp, int32_t a, int32_t b)
+{
+    switch (cmp) {
+        case ALARM_CMP_EQ:     return v == a;
+        case ALARM_CMP_NE:     return v != a;
+        case ALARM_CMP_GE:     return v >= a;
+        case ALARM_CMP_LE:     return v <= a;
+        case ALARM_CMP_RANGE:  return (v >= a) && (v <= b);
+        case ALARM_CMP_BIT:    return (v & a) != 0;
+        default:               return false;
+    }
+}
+
+/* 评估单条条件是否满足(含门控).
+ * TODO(超时灯亮型规则): 当前 vehicle_get_data 不暴露 valid/stale 标志,
+ *   can_rx 对 invalid 信号写 0 → 超时→0→条件假→报警清除(普通规则正确).
+ *   R2/R6/R9 等"超时灯亮"规则需补 stale 标志(见模块 TODO). */
+static bool eval_cond(const alarm_cond_t *c)
+{
+    if (c->sig == 0) return false;   /* 占位(硬线 R13 待 hal GPIO 接入) */
+    int32_t v = vehicle_get_data(c->sig);
+    bool hit = cmp_eval(v, c->cmp, c->trigger_val, c->cancel_val);
+    if (hit && c->gate_sig != 0) {
+        int32_t g = vehicle_get_data(c->gate_sig);
+        hit = cmp_eval(g, c->gate_cmp, c->gate_val, 0);
+    }
+    return hit;
+}
+
+/* 工作模式门控: 0=未设置(全模式, 便于联调; 待 set_work_mode 接入后严格门控) */
+static bool mode_allows(uint8_t mode_mask)
+{
+    if (mode_mask == 0)    return true;
+    if (s_work_mode == 0)  return true;
+    return (mode_mask & (1u << s_work_mode)) != 0;
+}
+
+static bool rule_applies(const alarm_rule_t *r)
+{
+    return mode_allows(r->mode_mask) && eval_cond(&r->cond);
+}
+
+/* 在 cond_now && !played_done 的规则中选最高优先级(蜂鸣或弹窗通道) */
+static uint8_t pick_top(bool want_tone)
+{
+    uint8_t best = ALARM_TOP_NONE;
+    alarm_prio_e best_prio = ALARM_PRIO_LOW;
+    uint8_t best_level = 0xFF;
+
+    for (uint8_t i = 0; i < (uint8_t)ALARM_RULE_COUNT; i++) {
+        const alarm_rule_t *r = &g_alarm_rules[i];
+        if (!s_state[i].cond_now || s_state[i].played_done)
+            continue;
+        if (want_tone) {
+            if (r->tone.wav_id == 0) continue;
+        } else {
+            if (r->prompt.type == ALARM_PROMPT_NONE) continue;
+        }
+        alarm_prio_e p = level_to_prio(r->level);
+        if (best == ALARM_TOP_NONE
+            || (int)p < (int)best_prio
+            || (p == best_prio && r->level < best_level)) {
+            best = i; best_prio = p; best_level = r->level;
+        }
+    }
+    return best;
+}
+
+static void sink_tone(uint8_t idx, bool start)
+{
+    if (s_sinks.emit_tone == NULL || idx == ALARM_TOP_NONE) return;
+    const alarm_rule_t *r = &g_alarm_rules[idx];
+    s_sinks.emit_tone(&r->tone, level_to_prio(r->level), r->id, start);
+}
+
+static void sink_prompt(uint8_t idx, bool show)
+{
+    if (s_sinks.emit_prompt == NULL || idx == ALARM_TOP_NONE) return;
+    const alarm_rule_t *r = &g_alarm_rules[idx];
+    s_sinks.emit_prompt(&r->prompt, level_to_prio(r->level), r->id, show);
+}
+
+static void sink_lamp(uint8_t idx, alarm_lamp_action_e act)
+{
+    if (s_sinks.emit_lamp == NULL) return;
+    const alarm_rule_t *r = &g_alarm_rules[idx];
+    if (r->lamp.lamp_id == 0) return;
+    alarm_lamp_t lamp = r->lamp;
+    lamp.action = act;
+    s_sinks.emit_lamp(&lamp, r->id);
+}
+
+/*===========================================================================*/
+/*  公共 API                                                                  */
+/*===========================================================================*/
+
+int alarm_manage_init(void)
+{
+    memset(s_state, 0, sizeof(s_state));
+    memset(&s_sinks, 0, sizeof(s_sinks));
+    s_work_mode = 0;
+    s_top_tone = ALARM_TOP_NONE;
+    s_top_prompt = ALARM_TOP_NONE;
+    s_inited = true;
+    hcn_log_info("alarm_manage init: %u rules", (unsigned)ALARM_RULE_COUNT);
+    return 0;
+}
+
+void alarm_manage_register_sinks(const alarm_sinks_t *sinks)
+{
+    if (sinks) s_sinks = *sinks;
+}
+
+/* 拉取式: 可不调用, poll 自行评估; 保留为可选快速路径 */
+void alarm_manage_on_param_change(veh_data_e id, int32_t val)
+{
+    (void)id; (void)val;
+}
+
+void alarm_manage_poll(void)
+{
+    if (!s_inited) return;
+
+    /* ---- 1. 边沿检测 + 指示灯(多通道, 独立 ON/OFF, 不仲裁) ---- */
+    for (uint8_t i = 0; i < (uint8_t)ALARM_RULE_COUNT; i++) {
+        s_state[i].cond_now = rule_applies(&g_alarm_rules[i]);
+        bool rise = s_state[i].cond_now && !s_state[i].prev_cond;
+        bool fall = !s_state[i].cond_now && s_state[i].prev_cond;
+
+        if (rise) {
+            /* 进入条件: 重置完成标志, 灯 ON */
+            s_state[i].played_done = false;
+            s_state[i].prompt_done = false;
+            s_state[i].tone_elapsed = 0;
+            s_state[i].prompt_elapsed = 0;
+            sink_lamp(i, ALARM_LAMP_ON);   /* FLASH 时 on/off 由 UI 按 lamp.on/off_ms 执行 */
+        } else if (fall) {
+            /* 退出条件: 重置完成标志(规则4: 自身再变化才重入), 灯 OFF, 计时清零 */
+            s_state[i].played_done = false;
+            s_state[i].prompt_done = false;
+            s_state[i].tone_elapsed = 0;
+            s_state[i].prompt_elapsed = 0;
+            sink_lamp(i, ALARM_LAMP_OFF);
+            /* 若该规则正播放/显示, 由下方仲裁段因 cond_now=false 自然换顶并 stop */
+        }
+    }
+
+    /* ---- 2. 蜂鸣仲裁(单通道: 仅最高优先级者发声) ---- */
+    uint8_t top = pick_top(true);
+    if (top != s_top_tone) {
+        /* 顶变更: 停旧(若有), 启新(重新计时, 规则1) */
+        sink_tone(s_top_tone, false);
+        s_top_tone = top;
+        if (top != ALARM_TOP_NONE) {
+            s_state[top].tone_elapsed = 0;   /* 重新计时 */
+            sink_tone(top, true);
+        }
+    }
+    if (s_top_tone != ALARM_TOP_NONE) {
+        const alarm_rule_t *r = &g_alarm_rules[s_top_tone];
+        s_state[s_top_tone].tone_elapsed += ALARM_POLL_MS;
+        if (r->tone.max_ms > 0
+            && s_state[s_top_tone].tone_elapsed >= r->tone.max_ms) {
+            /* 播放完成(规则4): 移出警示队列, 不再播直到自身状态再变化 */
+            s_state[s_top_tone].played_done = true;
+            sink_tone(s_top_tone, false);
+            s_top_tone = ALARM_TOP_NONE;   /* 下拍 pick_top 重选(低优先级接力, 重新计时) */
+        }
+    }
+
+    /* ---- 3. 弹窗仲裁(单通道: 仅最高优先级者显示; 操作提示同蜂鸣等级, 规则3) ---- */
+    uint8_t topp = pick_top(false);
+    if (topp != s_top_prompt) {
+        sink_prompt(s_top_prompt, false);   /* 旧顶被覆盖(规则3: 高覆盖低) */
+        s_top_prompt = topp;
+        if (topp != ALARM_TOP_NONE && !s_state[topp].prompt_done) {
+            s_state[topp].prompt_elapsed = 0;
+            sink_prompt(topp, true);
+        } else {
+            /* 新顶已 prompt_done(本轮到时收起过)或无顶: 不重显 */
+        }
+    }
+    if (s_top_prompt != ALARM_TOP_NONE) {
+        const alarm_rule_t *r = &g_alarm_rules[s_top_prompt];
+        if (r->prompt.duration_s > 0) {
+            s_state[s_top_prompt].prompt_elapsed += ALARM_POLL_MS;
+            if (s_state[s_top_prompt].prompt_elapsed
+                >= (uint32_t)r->prompt.duration_s * 1000u) {
+                /* 到时收起(长显 duration_s==0 不收); 标记本进次不再重显 */
+                s_state[s_top_prompt].prompt_done = true;
+                sink_prompt(s_top_prompt, false);
+                s_top_prompt = ALARM_TOP_NONE;
+            }
+        }
+    }
+
+    /* ---- 4. 更新 prev_cond ---- */
+    for (uint8_t i = 0; i < (uint8_t)ALARM_RULE_COUNT; i++) {
+        s_state[i].prev_cond = s_state[i].cond_now;
+    }
+}
+
+/* 期望 S10 工作模式数值(2/3/4); 调用方负责 VEH_VEHICLE_OPRATING_MODE → S10 模式映射.
+ * 未接入前 s_work_mode=0, mode_allows 按全模式处理(联调默认). */
+void alarm_manage_set_work_mode(uint8_t mode)
+{
+    if (s_work_mode == mode) return;
+    s_work_mode = mode;
+    /* 规则2: 模式切换 → 下拍 poll 由 mode_allows 重新评估, 条件不再满足者 fall(灯灭),
+     *        新满足者 rise(重新报警); played_done 跨模式保持(已完成的不重播). */
+}
+
+#endif /* HCN_ALARM_MANAGE_ENABLE */

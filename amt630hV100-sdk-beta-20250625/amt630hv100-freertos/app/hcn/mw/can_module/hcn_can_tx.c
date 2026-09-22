@@ -36,7 +36,8 @@ typedef struct {
     uint8_t epb_park_button;  ///< 1bit
     uint8_t local_lock;       ///< 2bit (一次性)
     uint8_t interior_light;   ///< 2bit (一次性)
-    uint8_t eco_mode;         ///< 2bit
+    uint8_t mcu_regen_level;  ///< 2bit, 0:level 1  1:level 2
+    uint8_t eco_mode;         ///< 2bit,0:Inactive 1:20km/h 2:25km/h 3:50km/h
     uint8_t lock_horn;        ///< 2bit
     uint8_t autolock;         ///< 1bit
 } hmi_ctrl_cmd_t;
@@ -85,6 +86,7 @@ void can_tx_set_light_key(uint8_t val)   { s_ctrl.light_key = val; }
 void can_tx_set_epb_park_button(uint8_t val){ s_ctrl.epb_park_button = val; }
 void can_tx_set_eco_mode(uint8_t val)    { s_ctrl.eco_mode = val; }
 void can_tx_set_lock_horn(uint8_t val)   { s_ctrl.lock_horn = val; }
+void can_tx_set_mcu_regen_level(uint8_t val) { s_ctrl.mcu_regen_level = val; }
 void can_tx_set_autolock(uint8_t val)    { s_ctrl.autolock = val; }
 
 void can_tx_set_shut_down_req(uint8_t val) {
@@ -134,6 +136,7 @@ static void tx_348_msg_fun(CanPort_t *cap) {
 
     can_sig_set(txmsg.Data, 0, 3, s_ctrl.light_key);       ///< byte0 bit0
     can_sig_set(txmsg.Data, 14, 2, shut);                  ///< byte1 bit14
+    can_sig_set(txmsg.Data, 16, 2, s_ctrl.mcu_regen_level);///< byte2 bit16
     can_sig_set(txmsg.Data, 18, 1, s_ctrl.epb_park_button);///< byte2 bit18
     can_sig_set(txmsg.Data, 24, 2, lock);                  ///< byte3 bit24
     can_sig_set(txmsg.Data, 26, 2, inter);                 ///< byte3 bit26

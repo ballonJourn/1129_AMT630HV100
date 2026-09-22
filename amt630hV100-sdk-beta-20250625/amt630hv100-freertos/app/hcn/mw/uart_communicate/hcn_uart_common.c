@@ -18,6 +18,7 @@
 #include "uart_communicate/hcn_uart_parse_cmd.h"
 #include "uart_communicate/hcn_uart_tx.h"
 #include "uart_communicate/hcn_uart_send_cmd.h"
+#include "uart_communicate/hcn_uart_radio.h"
 #include "uart_mcu_update/hcn_uart_mcu_update.h"
 #include "dashboard_state/hcn_dev_state.h"
 #include "log/hcn_log.h"
@@ -211,6 +212,11 @@ static void mcu_msg_type_divide(uint8_t *data) {
                cmd_type <= UART_MCU_UPDATE_END_CMD) {
 #ifdef HCN_UART_MCU_UPDATE_ENABLE
         mcu_update_process(data);
+#endif
+    } else if (cmd_type >= UART_MCU_RADIO_START_CMD &&
+               cmd_type <= UART_MCU_RADIO_END_CMD) {
+#ifdef HCN_UART_RADIO_ENABLE
+        uart_mcu_radio_msg_process(data);
 #endif
     } else if (cmd_type >= UART_MCU_SOC_REQ_START_CMD &&
                cmd_type <= UART_MCU_SOC_REQ_END_CMD) {

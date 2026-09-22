@@ -21,6 +21,7 @@
 #include "uart_communicate/hcn_uart_parse_cmd.h"
 #include "uart_communicate/hcn_uart_common.h"
 #include "uart_communicate/hcn_uart_send_cmd.h"
+#include "uart_communicate/hcn_uart_radio.h"
 #include "vehicle_param/vehicle_param.h"
 #include "storage_param1/hcn_usr_param.h"
 #include "storage_param2/hcn_mile_param.h"
@@ -177,6 +178,11 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
                 send_checkself_state(0);
                 send_mcu_request_odo();
                 send_mcu_request_trip(0);
+#ifdef HCN_UART_RADIO_ENABLE
+                send_mcu_radio_get_tuner_info();
+                send_mcu_radio_get_preset_info();
+                send_mcu_radio_get_range_info();
+#endif
             }
             break;
 

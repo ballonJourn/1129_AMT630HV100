@@ -4810,6 +4810,9 @@
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\proxy\vehicle_ota.c</name>
                             </file>
                             <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\proxy\vehicle_radio.c</name>
+                            </file>
+                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\proxy\vehicle_time.c</name>
                             </file>
                         </group>

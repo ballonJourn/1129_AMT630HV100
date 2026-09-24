@@ -195,7 +195,7 @@
        左半为 rs_radio_page 复刻（弹层自包含：展开时 lp_slider/dash_view/rp_slider 整体隐藏，
        见 mode_ctrl 联动），右半面板分列表/调频两页；显隐由 mode_ctrl overlay_set_active 管理
        （隐藏时同步 sensitive=false） ===== -->
-  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true" disg:hide="true">
+  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true">
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>

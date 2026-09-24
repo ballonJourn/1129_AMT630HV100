@@ -1,7 +1,3 @@
-// src/view/home_view/radio_view.c — 左面板收音机页 + 展开弹层（列表/调频两页）
-// 弹层结构见 home_page.xml radio_search_view：rs_body(slide_view) 0=列表页/1=调频页；
-// 页签 rs_search_btn/rs_tap_btn 切页（当前页 p 变体高亮），rs_go 触发自动搜台，
-// 调频页四个 text_selector 滚动即调频（FM 三位整数+一位小数，AM 四位整数 kHz）。
 #include "radio_view.h"
 #include "awtk.h"
 #include "text_selector/text_selector.h"
@@ -12,7 +8,10 @@
 #include "MVVM/core/binding.h"
 
 #define RADIO_LIST_MAX 8   // 弹层列表最多显示行数（超出靠 scroll_view 滑动）
-
+// src/view/home_view/radio_view.c — 左面板收音机页 + 展开弹层（列表/调频两页）
+// 弹层结构见 home_page.xml radio_search_view：rs_body(slide_view) 0=列表页/1=调频页；
+// 页签 rs_search_btn/rs_tap_btn 切页（当前页 p 变体高亮），rs_go 触发自动搜台，
+// 调频页四个 text_selector 滚动即调频（FM 三位整数+一位小数，AM 四位整数 kHz）。
 static widget_t* s_freq = NULL;
 static widget_t* s_band = NULL;
 static widget_t* s_unit = NULL;
@@ -72,7 +71,12 @@ static ret_t show_page(int32_t page) {
     return RET_OK;
 }
 
-static ret_t on_search_tab(void* ctx, event_t* e) { (void)ctx; (void)e; return show_page(0); }
+static ret_t on_search_tab(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+
+    radio_vm_scan_start();
+    return show_page(0);
+}
 static ret_t on_tap_tab(void* ctx, event_t* e) { (void)ctx; (void)e; return show_page(1); }
 
 // ---- 调频页：四位滚轮 <-> model 频率 ----------------------------------------

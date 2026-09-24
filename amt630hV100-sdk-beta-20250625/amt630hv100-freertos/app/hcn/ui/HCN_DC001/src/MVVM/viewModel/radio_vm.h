@@ -20,13 +20,13 @@ typedef struct {
 ret_t           radio_vm_init(void);
 mvvm_emitter_t* radio_vm_get_emitter(void);   // 单一 emitter
 
-// 领域动作转发（页面只跟 VM 打交道）
-ret_t radio_vm_set_band(radio_band_e band);
-ret_t radio_vm_tune(uint16_t freq);            // 刻度尺拖动调频
-ret_t radio_vm_scan_toggle(void);              // 搜索 开始/停止
+// 领域动作转发（页面只跟 VM 打交道；真机动作直发协议帧，状态经 poll 快照回流）
+ret_t radio_vm_tune(uint16_t freq);            // 滚轮调频（0x9401 设频，FM 夹 8750-10800）
+ret_t radio_vm_scan_toggle(void);              // 搜索 开始/停止（SCAN/STOP 键）
+ret_t radio_vm_scan_start(void);               // 搜索：直接开始（页签/搜索入口共用）
 ret_t radio_vm_play_toggle(void);              // 播放/停止（预留 MCU 串口指令，与搜台无关）
-ret_t radio_vm_station_select(int8_t index);   // 点选电台
-ret_t radio_vm_station_step(int8_t dir);       // 上一曲(dir<0) / 下一曲(dir>0)
+ret_t radio_vm_station_select(int8_t index);   // 点选电台（0x9404 取预设台）
+ret_t radio_vm_station_step(int8_t dir);       // 上一台(dir<0)/下一台(dir>0)（SEEK_DOWN/UP）
 
 radio_band_e         radio_vm_get_band(void);
 uint16_t             radio_vm_get_freq(void);

@@ -1,109 +1,25 @@
-// src/MVVM/model/radio_model.c
+// src/MVVM/model/radio_model.c — 收音领域模型：真机数据源自串口收音协议快照
+// （mw/uart_communicate/hcn_uart_radio 经 src/proxy/vehicle_radio 适配）。
+// MCU 不会主动告知 UI 何时变化，由 radio_vm 定时器驱动 radio_model_poll 轮询
 #include "MVVM/model/radio_model.h"
+#include "proxy/vehicle_radio.h"
 #include "awtk.h"
-
-// 模拟数据：各频段预设的有效电台频点（真机替换为 tuner 驱动写入）。
-static const uint16_t s_fm_presets[] = {
-    8750, 9005, 9310, 9810, 10230, 10610, 10800,  // 87.50/90.05/93.10/98.10/102.30/106.10/108.00 MHz
-};
-static const uint16_t s_am_presets[] = {
-    531, 603, 810, 999, 1134, 1287, 1476, 1629,   // kHz，9kHz 栅格
-};
-
-// 模拟搜台参数：每 tick 步进与周期（仅扫描模拟用）。
-#define RADIO_SCAN_TICK_MS   100
-#define RADIO_FM_SCAN_STEP   50    /* 0.50 MHz / tick */
-#define RADIO_AM_SCAN_STEP   90    /* 90 kHz / tick   */
 
 static radio_model_t g_state;
 static mvvm_emitter_t g_em;
 static bool_t g_is_init = FALSE;
-static uint32_t g_scan_timer = TK_INVALID_ID;
-static uint16_t g_band_freq[RADIO_BAND_MAX];  // 各频段记忆频率
-
-static const uint16_t* band_presets(radio_band_e band, uint8_t* count) {
-    if (band == RADIO_BAND_AM) {
-        *count = (uint8_t)(sizeof(s_am_presets) / sizeof(s_am_presets[0]));
-        return s_am_presets;
-    }
-    *count = (uint8_t)(sizeof(s_fm_presets) / sizeof(s_fm_presets[0]));
-    return s_fm_presets;
-}
-
-static uint16_t band_min(radio_band_e band) {
-    return (band == RADIO_BAND_AM) ? RADIO_AM_MIN : RADIO_FM_MIN;
-}
-
-static uint16_t band_max(radio_band_e band) {
-    return (band == RADIO_BAND_AM) ? RADIO_AM_MAX : RADIO_FM_MAX;
-}
-
-static uint16_t band_step(radio_band_e band) {
-    return (band == RADIO_BAND_AM) ? RADIO_AM_STEP : RADIO_FM_STEP;
-}
+static uint32_t g_list_checksum = 0;  // 预设表 diff：数量+频点和（0=未获取态与空表区分开）
+static uint8_t g_last_preset = 0;     // MCU 当前台号 diff（1-18，0=无）
 
 static void model_notify(void) {
     mvvm_emitter_emit(&g_em, &g_state);
 }
 
-// 把列表重灌为该频段的模拟预置台（模拟"已存台"数据）。
-static void seed_station_list(void) {
-    const uint16_t* presets = NULL;
-    uint8_t count = 0;
-    uint8_t i = 0;
-
-    g_state.station_count = 0;
-    presets = band_presets(g_state.band, &count);
-    for (i = 0; i < count && g_state.station_count < RADIO_STATION_MAX; i++) {
-        g_state.stations[g_state.station_count++].freq = presets[i];
-    }
-}
-
-static int8_t find_station(uint16_t freq) {
-    uint8_t i = 0;
-    for (i = 0; i < g_state.station_count; i++) {
-        if (g_state.stations[i].freq == freq) return (int8_t)i;
-    }
-    return -1;
-}
-
-static uint16_t clamp_snap(uint16_t freq) {
-    uint16_t min = band_min(g_state.band);
-    uint16_t max = band_max(g_state.band);
-    uint16_t step = band_step(g_state.band);
-
-    if (freq <= min) return min;
-    if (freq >= max) return max;
-    // 就近吸附到调谐栅格上
-    return min + (uint16_t)(((freq - min) + step / 2) / step * step);
-}
-
-ret_t radio_model_init(void) {
-    if (g_is_init) return RET_OK;
-
-    g_state.band = RADIO_BAND_FM;
-    g_band_freq[RADIO_BAND_FM] = 9005;  // 90.05 MHz，与参考图一致
-    g_band_freq[RADIO_BAND_AM] = 999;   // 999 kHz
-    g_state.freq = g_band_freq[RADIO_BAND_FM];
-    seed_station_list();
-    g_state.station_index = find_station(g_state.freq);
-    g_state.scanning = FALSE;
-    g_state.playing = FALSE;
-
-    mvvm_emitter_init(&g_em, "radio.model");
-    g_is_init = TRUE;
-    return RET_OK;
-}
-
-mvvm_emitter_t* radio_model_get_emitter(void) { return &g_em; }
-
-const radio_model_t* radio_model_get_data(void) { return &g_state; }
-
 static bool_t field_changed(radio_field_e f, const void* v) {
     switch (f) {
     case RADIO_FIELD_BAND:     return *(radio_band_e*)v != g_state.band;
     case RADIO_FIELD_FREQ:     return *(uint16_t*)v != g_state.freq;
-    case RADIO_FIELD_LIST:     return TRUE;   // 列表为引用语义，由调用方保证
+    case RADIO_FIELD_LIST:     return TRUE;   // 列表为引用语义，由调用方保证（poll 内已 diff）
     case RADIO_FIELD_SCANNING: return *(bool_t*)v != g_state.scanning;
     case RADIO_FIELD_PLAYING:  return *(bool_t*)v != g_state.playing;
     default:                   return FALSE;
@@ -129,114 +45,128 @@ ret_t radio_model_set(radio_field_e field, const void* value) {
     return RET_OK;
 }
 
-static ret_t scan_stop_internal(void) {
-    if (g_scan_timer != TK_INVALID_ID) {
-        timer_remove(g_scan_timer);
-        g_scan_timer = TK_INVALID_ID;
-    }
-    if (g_state.scanning) {
-        g_state.scanning = FALSE;
-        model_notify();
-    }
+ret_t radio_model_init(void) {
+    if (g_is_init) return RET_OK;
+
+    // 上电默认：0x1801 未到（info_valid=FALSE）前 UI 先显示这份，快照到后 poll 覆盖
+    g_state.band = RADIO_BAND_FM;
+    g_state.freq = 8750;         
+    g_state.station_index = -1;
+    g_state.scanning = FALSE;
+    g_state.playing = FALSE;
+
+    mvvm_emitter_init(&g_em, "radio.model");
+    g_is_init = TRUE;
     return RET_OK;
 }
 
-// 模拟搜台 tick：按步进扫频，命中预设频点即入列表。
-static ret_t on_scan_tick(const timer_info_t* timer) {
-    (void)timer;
-    const uint16_t* presets = NULL;
-    uint8_t preset_count = 0;
+mvvm_emitter_t* radio_model_get_emitter(void) { return &g_em; }
+
+const radio_model_t* radio_model_get_data(void) { return &g_state; }
+
+// 预设表校验和：数量+频点和（数量与内容任一变化都会改变）
+static uint32_t preset_checksum(const uart_radio_info_t* info) {
+    uint32_t sum = 0;
     uint8_t i = 0;
-    uint16_t prev = g_state.freq;
-    uint16_t step = (g_state.band == RADIO_BAND_AM) ? RADIO_AM_SCAN_STEP : RADIO_FM_SCAN_STEP;
-    uint16_t max = band_max(g_state.band);
-    bool_t list_dirty = FALSE;
-
-    g_state.freq = (uint16_t)tk_min(max, prev + step);
-
-    presets = band_presets(g_state.band, &preset_count);
-    for (i = 0; i < preset_count; i++) {
-        uint16_t f = presets[i];
-        // 命中 (prev, cur] 区间内的预设频点（起始频点已在 scan_start 入表）
-        if (f > prev && f <= g_state.freq && g_state.station_count < RADIO_STATION_MAX &&
-            (g_state.station_count == 0 || g_state.stations[g_state.station_count - 1].freq != f)) {
-            g_state.stations[g_state.station_count++].freq = f;
-            g_state.station_index = (int8_t)(g_state.station_count - 1);
-            list_dirty = TRUE;
-        }
+    uint8_t n = UART_RADIO_PRESET_NUM_MAX ;  //info->preset_num;   // 默认18
+    if (n > UART_RADIO_PRESET_FREQ_MAX) n = UART_RADIO_PRESET_FREQ_MAX;
+    for (i = 0; i < n; i++) {
+        sum += info->preset_freq[i];
     }
-
-    if (list_dirty) model_notify();
-    else if (g_state.freq != prev) model_notify();
-
-    if (g_state.freq >= max) {
-        // 扫完整个频段：停表并回选第一个台
-        scan_stop_internal();
-        if (g_state.station_count > 0) {
-            radio_model_station_select(0);
-        }
-    }
-    return RET_REPEAT;
+    return sum + info->preset_num;
 }
 
-ret_t radio_model_set_band(radio_band_e band) {
-    return_value_if_fail(band < RADIO_BAND_MAX, RET_BAD_PARAMS);
-    scan_stop_internal();
-    if (band == g_state.band) return RET_OK;
+ret_t radio_model_poll(void) {
+    const uart_radio_info_t* info = vehicle_radio_get_info();
+    radio_band_e band;
+    uint16_t freq;
+    bool_t scanning;
+    uint32_t csum;
+    uint8_t i = 0;
+    uint8_t n = 0;
 
-    g_band_freq[g_state.band] = g_state.freq;
-    g_state.band = band;
-    g_state.freq = g_band_freq[band];
-    seed_station_list();
-    g_state.station_index = find_station(g_state.freq);
-    model_notify();
+    if (info == NULL) return RET_OK;
+    if (!info->info_valid) {
+        // 尚未收到 0x1801：主动请求一次（0x9405/0x9406，PC 桩恒有效不会走到），
+        // 不覆盖 UI 默认显示
+        (void)vehicle_radio_request_info();
+        return RET_OK;
+    }
+
+    // 波段：V1.1 仅 FM1/AM1 有效，其余协议值按 FM 兜底
+    band = (info->band == UART_RADIO_BAND_AM1) ? RADIO_BAND_AM : RADIO_BAND_FM;
+    // 频率量纲：协议统一 10kHz；模型 FM 直接同量纲（0.01MHz），AM 显示用 kHz 故 ×10
+    freq = (band == RADIO_BAND_AM) ? (uint16_t)(info->freq * 10) : info->freq;
+    radio_model_set(RADIO_FIELD_BAND, &band);
+    radio_model_set(RADIO_FIELD_FREQ, &freq);
+
+    // 预设表（0x1802）：数量或任一频点变化才重灌+通知
+    csum = preset_checksum(info);
+    if (csum != g_list_checksum) {
+        g_list_checksum = csum;
+        n = UART_RADIO_PRESET_NUM_MAX ; //info->preset_num;   // 默认18 
+        if (n > RADIO_STATION_MAX) n = RADIO_STATION_MAX;
+        g_state.station_count = 0;
+        for (i = 0; i < n; i++) {
+            uint16_t f = info->preset_freq[i];
+            g_state.stations[g_state.station_count++].freq =
+                (band == RADIO_BAND_AM) ? (uint16_t)(f * 10) : f;
+        }
+        radio_model_set(RADIO_FIELD_LIST, &g_state.station_count);
+    }
+
+    // 当前台号（1-18，0=无）→ 列表高亮索引；无独立 FIELD，由 vm 对 station_index
+    // diff 后转发 FREQ 事件驱动行样式刷新
+    if (info->preset != g_last_preset) {
+        g_last_preset = info->preset;
+        if (info->preset == 0 || g_state.station_count == 0) {
+            g_state.station_index = -1;
+        } else {
+            int8_t idx = (int8_t)(info->preset - 1);
+            if (idx >= (int8_t)g_state.station_count) {
+                idx = (int8_t)(g_state.station_count - 1);
+            }
+            g_state.station_index = idx;
+        }
+        model_notify();
+    }
+
+    // 扫描态聚合：SCAN 浏览 / SEEK 搜台 / AS 搜存 / PS 轮播 任一进行中即视为扫描
+    scanning = (info->status & (UART_RADIO_ST_SCAN | UART_RADIO_ST_SEEK |
+                                UART_RADIO_ST_AS | UART_RADIO_ST_PS)) ? TRUE : FALSE;
+    radio_model_set(RADIO_FIELD_SCANNING, &scanning);
+
     return RET_OK;
 }
 
 ret_t radio_model_tune(uint16_t freq) {
-    uint16_t snapped = 0;
-    scan_stop_internal();  // 拖动刻度尺视为手动调谐，终止自动搜索
+    uint16_t wire = freq;
+    // 手动设频（滚轮/数字选频）：跳跃式设频直发 0x9401，模型频率等快照回流校正。
+    // FM 夹取 8750-10800（10kHz 量纲，超界收敛到边界）；AM 模型 kHz → 协议 10kHz
+    if (g_state.band == RADIO_BAND_AM) {
+        if (wire <= RADIO_AM_MIN) wire = RADIO_AM_MIN;
+        if (wire >= RADIO_AM_MAX) wire = RADIO_AM_MAX;
+        wire = (uint16_t)(wire / 10);
+    } else {
+        if (wire <= RADIO_FM_MIN) wire = RADIO_FM_MIN;
+        if (wire >= RADIO_FM_MAX) wire = RADIO_FM_MAX;
+    }
+    return (vehicle_radio_set_freq(wire) == 0) ? RET_OK : RET_FAIL;
+}
 
-    snapped = clamp_snap(freq);
-    if (snapped == g_state.freq) return RET_OK;
-    g_state.freq = snapped;
-    g_state.station_index = find_station(snapped);
-    model_notify();
-    return RET_OK;
+ret_t radio_model_scan_start(void) {
+    return (vehicle_radio_ts_event(UART_RADIO_KEY_SCAN) == 0) ? RET_OK : RET_FAIL;
 }
 
 ret_t radio_model_scan_toggle(void) {
-    if (g_state.scanning) {
-        return scan_stop_internal();
-    }
-
-    g_state.station_count = 0;
-    g_state.station_index = -1;
-    g_state.freq = band_min(g_state.band);
-    g_state.scanning = TRUE;
-
-    // 起始频点本身有效则先入表
-    {
-        const uint16_t* presets = NULL;
-        uint8_t preset_count = 0;
-        uint8_t i = 0;
-        presets = band_presets(g_state.band, &preset_count);
-        for (i = 0; i < preset_count; i++) {
-            if (presets[i] == g_state.freq) {
-                g_state.stations[g_state.station_count++].freq = presets[i];
-                g_state.station_index = 0;
-                break;
-            }
-        }
-    }
-
-    model_notify();
-    g_scan_timer = timer_add(on_scan_tick, NULL, RADIO_SCAN_TICK_MS);
-    return RET_OK;
+    // 进行中（含 SEEK/AS/PS）发 STOP，否则发 SCAN；scanning 态由状态位回流，本地不落地
+    uint8_t key = g_state.scanning ? (uint8_t)UART_RADIO_KEY_STOP
+                                   : (uint8_t)UART_RADIO_KEY_SCAN;
+    return (vehicle_radio_ts_event(key) == 0) ? RET_OK : RET_FAIL;
 }
 
-// 预留接口：播放/停止态下发 MCU 的串口指令（协议帧格式确定后替换本实现）。
-// 模拟阶段仅打日志，无其它副作用；调用时机由 radio_model_play_toggle 保证状态已生效。
+// 预留接口：播放/停止态下发 MCU 的串口指令（播放语义对应的协议键待定，
+// 协议有 PS(0x03 轮播存储台)/STOP(0x09)，确认映射前仅打日志）。
 ret_t radio_model_mcu_play_cmd(bool_t play) {
     // TODO(串口接入): 按协议组帧发送播放/停止指令到 MCU
     log_debug("radio: play cmd -> MCU (%s)\n", play ? "PLAY" : "STOP");
@@ -254,26 +184,14 @@ ret_t radio_model_play_toggle(void) {
 }
 
 ret_t radio_model_station_select(int8_t index) {
+    // 取预设台 0x9404：台号协议 1-18，列表索引从 0 起
     if (index < 0 || index >= (int8_t)g_state.station_count) return RET_BAD_PARAMS;
-    scan_stop_internal();
-
-    g_state.station_index = index;
-    g_state.freq = g_state.stations[index].freq;
-    model_notify();
-    return RET_OK;
+    return (vehicle_radio_load_preset((uint8_t)(index + 1)) == 0) ? RET_OK : RET_FAIL;
 }
 
 ret_t radio_model_station_step(int8_t dir) {
-    int8_t count = (int8_t)g_state.station_count;
-    int8_t next = 0;
-
-    if (count <= 0) return RET_OK;
-    scan_stop_internal();
-
-    if (g_state.station_index < 0) {
-        next = (dir > 0) ? 0 : (int8_t)(count - 1);
-    } else {
-        next = (int8_t)((g_state.station_index + dir + count) % count);
-    }
-    return radio_model_station_select(next);
+    // SEEK 语义由 MCU 执行（向高/低频点搜到台停），模型频率经轮询回流
+    uint8_t key = (dir > 0) ? (uint8_t)UART_RADIO_KEY_SEEK_UP
+                            : (uint8_t)UART_RADIO_KEY_SEEK_DOWN;
+    return (vehicle_radio_ts_event(key) == 0) ? RET_OK : RET_FAIL;
 }

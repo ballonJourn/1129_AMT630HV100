@@ -31,6 +31,7 @@ static TaskHandle_t wifi_init_task = NULL;
 
 extern void reset_rescan();
 extern int carlink_wifi_init();
+extern int carlink_bt_wifi_init(void);
 
 static void wifi_init_thread(void *param) {
     int reset_sdio = false;
@@ -76,6 +77,8 @@ reset_wifi:
 
     //enable_btco_log();		///< 开启wifi btco
 
+#if (CARLINK_EC == 1) || (CARLINK_CP == 1) || (CARLINK_AA == 1)
+    /* 互联开启: 等用户参数恢复后按类型启动 EC/CP */
     while (get_recovery_usr_param() == false) {
         vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -89,6 +92,11 @@ reset_wifi:
     } else if (carlink_type == 1) {
         carlink_ec_init(0, NULL);
     } 
+#else
+    /* 互联全关: WiFi 硬件/驱动照常启动, 仅跳过互联业务;
+     * BT 协议栈(fsc_bt_main)仍须经 carlink_bt_wifi_init 启动 */
+    carlink_bt_wifi_init();
+#endif
 
     vTaskDelay(pdMS_TO_TICKS(200)); 
     hcn_log_info("wifi init ok!\n");

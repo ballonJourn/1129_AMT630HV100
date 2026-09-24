@@ -23,15 +23,28 @@
 #include "config/hcn_config.h"
 #include "vehicle_param/vehicle_param.h"
 
+/* ========================================================================
+ * 本文件同时承载 互联(EC/CP/AA)网络业务 与 BT协议栈/WiFi-SDIO 基础启动。
+ * 拆分规则(2026-09-24):
+ *   - BT 栈启动(fsc_bt_main/console 回调/BT open)、WiFi SDIO 驱动初始化
+ *     (carlink_wifi_init)、BT AT 回调等【恒编译】—— 互联全关时 BT/WiFi
+ *     硬件照常启动(hal_wifi 在互联全关时调 carlink_bt_wifi_init)。
+ *   - 仅 lwip 网络栈/AP/DHCP 等【互联联网业务】挂 USE_LWIP 守卫:
+ *     CARLINK_EC/CP/AA 任一开启时 board.h 才置 USE_LWIP=1。
+ * 回开互联只需改 board.h 的 CARLINK_EC/CP/AA,本文件行为与历史版本一致。
+ * ======================================================================== */
 #if (CARLINK_EC == 1) || (CARLINK_CP == 1) || (CARLINK_AA == 1)
 #if !defined(USE_LWIP) || !USE_LWIP
 #error "Carlink need lwip!"
 #endif
+#endif
 
+#if USE_LWIP
 #include "ethernet.h"
 #include "tcpip.h"
 #include "lwip/apps/lwiperf.h"
 #include "dhcp.h"
+#endif
 
 #include "carlink_video.h"
 #include "mycommon.h"
@@ -61,6 +74,8 @@ static const uint8_t        ucGatewayAddress[4] = {0, 0, 0, 0};
 
 static int                  lwip_tcpip_init_done_flag = 0;
 
+static uint32_t             g_gw_addr = 0;    /* OTA sta 网关地址缓存(非 lwip 依赖) */
+
 static int g_bt_wifi_init_flag = 0;
 static pthread_mutex_t btwifiLocker =
 {
@@ -71,16 +86,19 @@ static pthread_mutex_t btwifiLocker =
 };
 
 
-static struct netif  gnetif[4];
-
 extern int wifi_add_custom_ie(void *cus_ie, int ie_num);
 extern int mmcsd_wait_sdio_ready(int32_t timeout);
 
 static void carlink_reset_wifi_ap_info(const char *prefex);
+
+#if USE_LWIP
+static struct netif  gnetif[4];
+
 static void carlink_start_wlan();
 extern err_t dhcp_server_start(struct netif *netif, ip4_addr_t *start, ip4_addr_t *end);
 extern err_t wlan_ethernetif_init(struct netif *netif);
 #define lwip_ipv4_addr(addr) ((addr[0]) | (addr[1] << 8) | (addr[2] << 16) | (addr[3] << 24))
+#endif
 
 const char *carlink_get_bt_mac()
 {
@@ -123,7 +141,7 @@ void carlink_get_ap_ip_addr(char ip[4])
 	memcpy((void*)ip, (void*)ucIPAddress, 4);
 }
 
-bool carlink_ble_mac_addr_is_ready() 
+bool carlink_ble_mac_addr_is_ready()
 {
 	return g_cp_ble_mac_ready;
 }
@@ -144,7 +162,36 @@ static void format_ssid_name(char *ssid_name, char *bt_addr_suffix) {
 #endif
 }
 
+static void carlink_reset_wifi_ap_info(const char *prefex)
+{
+	if (prefex) {
+#ifndef HCN_WIFI_NAME_FORMAT_ENABLE
+		memset(carlink_ap_ssid, 0, sizeof(carlink_ap_ssid));
+    	sprintf((char *)carlink_ap_ssid,   "%s_%s", DEV_NAME_PREFIX, prefex);
+		memset(carlink_p2p_name, 0, sizeof(carlink_p2p_name));
+		sprintf((char *)carlink_p2p_name, "DIRECT-%s_p2p_%s", DEV_NAME_PREFIX, prefex);//do not delete "DIRECT-" !!!
+#else
+		memset(carlink_ap_ssid, 0, sizeof(carlink_ap_ssid));
+		memset(carlink_p2p_name, 0, sizeof(carlink_p2p_name));
 
+	 	snprintf((char *)carlink_ap_ssid, sizeof(carlink_ap_ssid), "%s", prefex);
+		snprintf((char *)carlink_p2p_name, sizeof(carlink_p2p_name), "%s-p2p", prefex);
+#endif
+	}
+}
+
+#ifdef HCN_WIFI_NAME_FORMAT_ENABLE
+static void hcn_wifi_info_init(void)
+{
+	memset(carlink_p2p_name, 0, sizeof(carlink_p2p_name));
+	memset(carlink_ap_ssid, 0, sizeof(carlink_ap_ssid));
+	memset(carlink_ap_passwd, 0, sizeof(carlink_ap_passwd));
+	snprintf((char *)carlink_ap_passwd, sizeof(carlink_ap_passwd), "%s", HCN_CUSTOMER_AP_PASSWD);
+	snprintf((char *)carlink_ap_ssid, sizeof(carlink_ap_ssid), "%s", HCN_DEFAULT_AP_NAME);
+}
+#endif
+
+#if USE_LWIP
 static void tcpip_init_done(void *arg)
 {
 	(void)arg;
@@ -158,6 +205,7 @@ static void carlink_lwiperf_report_cb_impl(void *arg, enum lwiperf_report_type r
 
 	printf("lwiperf_report_cb_impl bytes:%d %d ms \r\n", bytes_transferred, ms_duration);
 }
+#endif
 
 int carlink_wlan_tcp_ip_is_ready()
 {
@@ -166,9 +214,9 @@ int carlink_wlan_tcp_ip_is_ready()
 
 //dd3000a0400000020022020961726B6D6963726F0003064C696E75780004030102030606ffffffffffff070666fadde250c0
 static u8 carplay_vendor_ie[] = {
-	0xdd, 0x30, 0x00, 0xa0, 0x40, 0x00, 0x00, 0x02, 0x00, 0x22, 0x02, 0x09, 0x61, 0x72, 0x6B, 0x6D, 
-	0x69, 0x63, 0x72, 0x6F, 0x00, 0x03, 0x06, 0x4C, 0x69, 0x6E, 0x75, 0x78, 0x00, 0x04, 0x03, 0x01, 
-	0x02, 0x03, 0x06, 0x06, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x07, 0x06, 0x66, 0xfa, 0xdd, 0xe2, 
+	0xdd, 0x30, 0x00, 0xa0, 0x40, 0x00, 0x00, 0x02, 0x00, 0x22, 0x02, 0x09, 0x61, 0x72, 0x6B, 0x6D,
+	0x69, 0x63, 0x72, 0x6F, 0x00, 0x03, 0x06, 0x4C, 0x69, 0x6E, 0x75, 0x78, 0x00, 0x04, 0x03, 0x01,
+	0x02, 0x03, 0x06, 0x06, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x07, 0x06, 0x66, 0xfa, 0xdd, 0xe2,
 	0x50, 0xc0
 };
 static rtw_custom_ie_t carplay_ie[1] = {{carplay_vendor_ie, PROBE_RSP | BEACON}};
@@ -226,6 +274,7 @@ void carlink_restart_bt_wifi()
 	carlink_bt_open();
 }
 
+#if USE_LWIP
 static void carlink_start_wlan()
 {
 	char ap_prefix[5] = {0};
@@ -268,7 +317,7 @@ static void carlink_start_wlan()
 		&ip_addr, &netmask, &gw,
 #endif
 		NULL, wlan_ethernetif_init, tcpip_input);
-	
+
 	netif_set_default(&gnetif[0]);
 
 	uint8_t 	 addr_start[4] = {192, 168, 13, 20};
@@ -290,17 +339,12 @@ static void dump_ip_addr(const char *msg, const ip_addr_t *server_addr)
               ip4_addr1_16(ip_2_ip4(server_addr)), ip4_addr2_16(ip_2_ip4(server_addr)), ip4_addr3_16(ip_2_ip4(server_addr)), ip4_addr4_16(ip_2_ip4(server_addr)));
 }
 
-static uint32_t g_gw_addr = 0;
 static void notify_gw_addr(uint32_t gw_addr) {
 	g_gw_addr = gw_addr;
 	printf("gw addr:%d.%d.%d.%d\r\n", (g_gw_addr >> 0) & 0xFF,
         (g_gw_addr >> 8) & 0xFF,
         (g_gw_addr >> 16) & 0xFF,
         (g_gw_addr >> 24) & 0xFF);
-}
-
-uint32_t get_ota_sta_gw_addr(void) {
-	return g_gw_addr;
 }
 
 static void dhcp_client_status_callback(struct netif *netif, int status, const ip_addr_t *server_addr)
@@ -320,7 +364,7 @@ int start_sta_ext(const char* ssid, const char* passwd, char need_passwd)
 	ip4_addr_t ip_addr;
 	ip4_addr_t netmask;
 	ip4_addr_t gw;
-	
+
 	ret = start_sta(ssid, passwd, need_passwd);
 	if (ret != 0) {
 		printf("start wifi sta failed\r\n");
@@ -424,35 +468,33 @@ int restart_p2p()
 	}
 	return __restart_p2p((const char *)carlink_p2p_name, (const char *)carlink_ap_ssid, (const char *)carlink_ap_passwd);
 }
-
-static void carlink_reset_wifi_ap_info(const char *prefex)
-{
-	if (prefex) {
-#ifndef HCN_WIFI_NAME_FORMAT_ENABLE
-		memset(carlink_ap_ssid, 0, sizeof(carlink_ap_ssid));
-    	sprintf((char *)carlink_ap_ssid,   "%s_%s", DEV_NAME_PREFIX, prefex);
-		memset(carlink_p2p_name, 0, sizeof(carlink_p2p_name));
-		sprintf((char *)carlink_p2p_name, "DIRECT-%s_p2p_%s", DEV_NAME_PREFIX, prefex);//do not delete "DIRECT-" !!!
 #else
-		memset(carlink_ap_ssid, 0, sizeof(carlink_ap_ssid));
-		memset(carlink_p2p_name, 0, sizeof(carlink_p2p_name));
-
-	 	snprintf((char *)carlink_ap_ssid, sizeof(carlink_ap_ssid), "%s", prefex);
-		snprintf((char *)carlink_p2p_name, sizeof(carlink_p2p_name), "%s-p2p", prefex);
-#endif
-	}
-}
-
-#ifdef HCN_WIFI_NAME_FORMAT_ENABLE
-static void hcn_wifi_info_init(void)
+/* 互联全关(USE_LWIP=0): lwip/AP 不启动, WiFi-STA/P2P 类联网业务不可用。
+ * ota_manage 等外部模块仍引用以下符号, 保留空壳保证链接(调用即返回失败)。 */
+int start_sta_ext(const char* ssid, const char* passwd, char need_passwd)
 {
-	memset(carlink_p2p_name, 0, sizeof(carlink_p2p_name));
-	memset(carlink_ap_ssid, 0, sizeof(carlink_ap_ssid));
-	memset(carlink_ap_passwd, 0, sizeof(carlink_ap_passwd));
-	snprintf((char *)carlink_ap_passwd, sizeof(carlink_ap_passwd), "%s", HCN_CUSTOMER_AP_PASSWD);	
-	snprintf((char *)carlink_ap_ssid, sizeof(carlink_ap_ssid), "%s", HCN_DEFAULT_AP_NAME);
+	(void)ssid; (void)passwd; (void)need_passwd;
+	printf("sta not supported (carlink off)\r\n");
+	return -1;
+}
+
+int start_sta_ota_proc(const char* ssid, const char* passwd, char need_passwd)
+{
+	(void)ssid; (void)passwd; (void)need_passwd;
+	printf("ota sta not supported (carlink off)\r\n");
+	return -1;
+}
+
+int restart_p2p()
+{
+	printf("p2p not supported (carlink off)\r\n");
+	return -1;
 }
 #endif
+
+uint32_t get_ota_sta_gw_addr(void) {
+	return g_gw_addr;
+}
 
 static void carlink_bt_callback(char * cAtStr)
 {
@@ -515,7 +557,7 @@ static void carlink_bt_callback(char * cAtStr)
 		printf("set bt name:%s\r\n", cmd_str);
 
 		console_send_atcmd(cmd_str, strlen(cmd_str));//get mac addr
-#if 0	
+#if 0
 		///< leddr处设置ble name
 		memset(cmd_str, 0, sizeof(cmd_str));
 		sprintf(cmd_str, "AT+LENAME=%s_%s\r\n", DEV_NAME_PREFIX, (cAtStr + 6 + 8));
@@ -530,18 +572,18 @@ static void carlink_bt_callback(char * cAtStr)
 		if (bt_msg_task_add(cAtStr, strlen(cAtStr)) != 0) {
 			printf("bt_callback_ec bt mac send fail!\r\n");
 		}
-	} 
+	}
 
-#if !CARLINK_EC
+#if (!CARLINK_EC) && (USE_LWIP)
 	else if (0 == strncmp(cAtStr, "+VER",         4)) {
 		char* cmd = "AT+ADDR\r\n";
 		console_send_atcmd(cmd, strlen(cmd));//get mac addr
-    } 
+    }
 	else if (0 == strncmp(cAtStr, "+NAME=", 6)) {
 		char cmd_str[64] = {0};
 		sprintf(cmd_str, "AT+LEADDR\r\n");
 		console_send_atcmd(cmd_str, strlen(cmd_str));//get LE addr
-	} 
+	}
 #endif
 	else if (0 == strncmp(cAtStr, "+LEADDR=", 6)) {
       char hexMacAddr[6] = {0};
@@ -554,10 +596,8 @@ static void carlink_bt_callback(char * cAtStr)
 	  g_cp_ble_mac_ready = true;
 	  memcpy(g_cp_ble_mac, cAtStr + 8, 12);
 	  char cmd_str[64] = {0};
-	
-#ifdef HCN_WIFI_NAME_FORMAT_ENABLE
-	  memset(cmd_str, 0, sizeof(cmd_str));
 
+#ifdef HCN_WIFI_NAME_FORMAT_ENABLE
 	  char bt_ssid_name_ble[20] = {0};
       format_ssid_name(bt_ssid_name_ble,  (cAtStr + 8));
       sprintf(cmd_str, "AT+LENAME=%s\r\n", bt_ssid_name_ble);
@@ -565,7 +605,7 @@ static void carlink_bt_callback(char * cAtStr)
 	   memset(cmd_str, 0, sizeof(cmd_str));
 	   sprintf(cmd_str, "AT+LENAME=%s_%s\r\n", DEV_NAME_PREFIX, (cAtStr + 6 + 8));
 #endif
-	   	
+
 	   printf("BLE_ADDR:%s\r\n", cAtStr + 8);
 	   printf("set ble name:%s\r\n", cmd_str);
 
@@ -576,17 +616,17 @@ static void carlink_bt_callback(char * cAtStr)
 		ev.type = CARLINK_EVENT_BT_IAP_READY;
 		ev.link_type = CARPLAY_WIRELESS;
 		carlink_notify_event(&ev);
-		
+
     } else if (0 == strncmp(cAtStr, "+IAPSTAT=1", 10)) {
 		ev.type = CARLINK_EVENT_BT_DISCONNECT;
 		ev.link_type = CARPLAY_WIRELESS;
 		carlink_notify_event(&ev);
-		
+
     } else if (0 == strncmp(cAtStr, "+AAPSTAT=3", 10)) {
 		ev.type = CARLINK_EVENT_BT_AA_RFCOMM_READY;
 		ev.link_type = AUTO_WIRELESS;
 		carlink_notify_event(&ev);
-		
+
     } else if (0 == strncmp(cAtStr, "+AAPSTAT=1", 10)) {
 		ev.type = CARLINK_EVENT_BT_DISCONNECT;
 		ev.link_type = AUTO_WIRELESS;
@@ -756,11 +796,11 @@ static  void carlink_wifi_event_handler( WIFIEvent_t * xEvent )
 		memcpy((void*)ev.u.para, (void*)mac_str, strlen(mac_str));
 		carlink_notify_event(&ev);
 #endif
-	
+
 	}
 }
 
-#if ( ipconfigUSE_DHCP_HOOK != 0 )
+#if USE_LWIP && ( ipconfigUSE_DHCP_HOOK != 0 )
 eDHCPCallbackAnswer_t xApplicationDHCPHook( eDHCPCallbackPhase_t eDHCPPhase,
                                             uint32_t ulIPAddress )
 {
@@ -768,7 +808,7 @@ eDHCPCallbackAnswer_t xApplicationDHCPHook( eDHCPCallbackPhase_t eDHCPPhase,
 	char g_ip_str[32] = {0};
 	struct carlink_event ev;
 
-	sprintf(g_ip_str, "%d.%d.%d.%d\r\n", (ulIPAddress >> 0) & 0xFF, 
+	sprintf(g_ip_str, "%d.%d.%d.%d\r\n", (ulIPAddress >> 0) & 0xFF,
 	(ulIPAddress >> 8) & 0xFF, (ulIPAddress >> 16) & 0xFF, (ulIPAddress >> 24) & 0xFF);
 	printf("\r\n  eDHCPPhase:%d  ulIPAddress:%s state:%d \r\n", eDHCPPhase, g_ip_str, getDhcpClientState());
 	if (getDhcpClientState() == 0)
@@ -785,21 +825,7 @@ eDHCPCallbackAnswer_t xApplicationDHCPHook( eDHCPCallbackPhase_t eDHCPPhase,
 
 		eReturn = eDHCPContinue;
 	break;
-	case eDHCPPhasePreDiscover  :
-		eReturn = eDHCPContinue;
-	break;
 
-	case eDHCPPhasePreRequest  :
-		eReturn = eDHCPContinue;
-	break;
-
-	case 0xFF:
-		{
-			printf("[ouchunhua]dhcp test 0xFF\r\n");
-		}
-		eReturn = eDHCPContinue;
-	break;
-	
 	default :
 		eReturn = eDHCPContinue;
 	break;
@@ -860,7 +886,7 @@ static void bt_set_support_carplay() // cp
 {
 	char cmd_str[64] = {0};
 
-	sprintf(cmd_str, "AT+PROFILE=33962\r\n");
+	sprintf(cmd_str, "AT+PROFILE=50346\r\n");
 	console_send_atcmd(cmd_str, strlen(cmd_str));
 }
 #endif
@@ -873,11 +899,13 @@ static void bt_set_support_carplay_android_auto()//auto + cp
 	console_send_atcmd(cmd_str, strlen(cmd_str));
 }
 
+#if USE_LWIP
 static void  taskInitCarlinkWlanThread(void* param)
 {
 	carlink_start_wlan();
 	vTaskDelete(NULL);
 }
+#endif
 
 int carlink_bt_wifi_init()
 {
@@ -887,7 +915,7 @@ int carlink_bt_wifi_init()
 		pthread_mutex_unlock(&btwifiLocker);
 		return 0;
 	}
-	
+
 #ifndef HCN_WIFI_INIT_DELAY_ENABLE
 	carlink_wifi_init();
 #endif
@@ -901,6 +929,7 @@ int carlink_bt_wifi_init()
 	//bt_set_support_carplay();
 	bt_set_support_carplay_android_auto();
 	carlink_bt_open_nolock();
+#if USE_LWIP
 	lwip_tcpip_init_done_flag = 0;
 	xTaskCreate(taskInitCarlinkWlanThread, "initThread", 2048 * 4, NULL, 1, NULL);
 
@@ -917,8 +946,13 @@ int carlink_bt_wifi_init()
 		g_bt_wifi_init_flag = 0;
 		printf("bt wlan init failed\r\n");
 	}
+#else
+	/* 互联全关(USE_LWIP=0): 不启动 lwip/AP, BT 协议栈已就绪 */
+	(void)retry_count;
+	g_bt_wifi_init_flag = 1;
+	printf("bt wlan init ok\r\n");
+#endif
 	pthread_mutex_unlock(&btwifiLocker);
 	printf("bt wlan init is ok\r\n");
 	return 0;
 }
-#endif

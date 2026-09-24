@@ -3133,8 +3133,6 @@
                     <state>$PROJ_DIR$\..\lib\opus\opus.a</state>
                     <state>$PROJ_DIR$\..\lib\wolfssl\wolfssl.a</state>
                     <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocGsp.a</state>
-                    <state>$PROJ_DIR$\..\app\carlink\CP\lib\carplay.a</state>
-                    <state>$PROJ_DIR$\..\app\carlink\EC\lib\ECTiny.a</state>
                     <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocStack__HCN_090401.a</state>
                 </option>
                 <option>
@@ -4565,6 +4563,9 @@
                 </group>
                 <group>
                     <name>mw_init</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\mw_init\hcn_alarm_audio.c</name>
+                    </file>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\mw_init\hcn_mw_common.c</name>
                     </file>

@@ -3033,7 +3033,7 @@ void awtk_thread(void *data)
 #endif
 /* 延时wifi初始化:任何基于wifi的互联(EC/CP/AA)都需要先建立wifi。
  * 原先 hcn_wifi_init() 仅在 CARLINK_EC 下调用,关闭EC后会导致CP无wifi可用。*/
-#if (CARLINK_EC || CARLINK_CP || CARLINK_AA) && defined(HCN_WIFI_INIT_DELAY_ENABLE)
+#if defined(HCN_WIFI_INIT_DELAY_ENABLE)
 	hcn_wifi_init();
 #endif
 

@@ -27,6 +27,9 @@
 #endif
 #include "backlight/hcn_backlight.h"
 #include "debug_cli/hcn_debug_cli.h"
+#if defined(HCN_ALARM_MANAGE_ENABLE) && defined(HCN_AUDIO_MANAGE_ENABLE)
+#include "mw_init/hcn_alarm_audio.h"
+#endif
 #include "version/hcn_version.h"
 #include "log/hcn_log.h"
 #include "amt630hv100.h"
@@ -98,7 +101,13 @@ void hcn_mw_init(void) {
     audio_manage_init();
 #endif
 
-    carlink_cb_init();
+#if defined(HCN_ALARM_MANAGE_ENABLE) && defined(HCN_AUDIO_MANAGE_ENABLE)
+    alarm_tone_adapter_register();  ///< 报警蜂鸣 sink -> audio_manage(须在两模块 init 之后)
+#endif
+
+#if (CARLINK_EC == 1) || (CARLINK_CP == 1) || (CARLINK_AA == 1)
+    carlink_cb_init();  ///< 互联数据供给(hcn_initialize/事件总线, 互联全关时跳过)
+#endif
 
     mw_msg_manage_init();
 

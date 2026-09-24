@@ -1,4 +1,4 @@
-// src/view/home_view/settings_view.h — 设置：菜单 + 内容卡(7页)
+// src/view/home_view/settings_view.h — 设置：菜单 + 内容卡(8页)
 #ifndef SETTINGS_VIEW_H
 #define SETTINGS_VIEW_H
 
@@ -6,12 +6,14 @@
 
 BEGIN_C_DECLS
 
+// 页序与 home_page.xml st_card_slider 子页顺序一一对应（slide_view 按索引换页）
 typedef enum {
     ST_PAGE_LANG = 0,
     ST_PAGE_SOUND,
     ST_PAGE_BT,
     ST_PAGE_DISPLAY,
     ST_PAGE_SYSTEM,
+    ST_PAGE_TIME,
     ST_PAGE_ALARM,
     ST_PAGE_BRIGHT,
     ST_PAGE_MAX,

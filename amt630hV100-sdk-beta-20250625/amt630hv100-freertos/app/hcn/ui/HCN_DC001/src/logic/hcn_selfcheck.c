@@ -67,8 +67,7 @@ static void handle_state_checking() {
     int speed_value = (int)(count * speed_div);
 
     // printf(" handle_state_checking rpm_value = %d speed_value = %d\n", rpm_value, speed_value);
-    /* 自检指针扫动直接写 dashboard_model（不经 proxy 轮询），经 dashboard_vm →
-     * dash_view 订阅链路上屏；旧 home_refresh_rpm/speed 直推旧视图已废弃 */
+
     dashboard_model_set(DASHBOARD_FIELD_RPM, &rpm_value);
     dashboard_model_set(DASHBOARD_FIELD_SPEED, &speed_value);
 

@@ -15,6 +15,7 @@ ret_t settings_model_init(void) {
     g_state.brightness = vehicle_get_param_brightness();
     g_state.display    = (settings_display_e)vehicle_get_param_display();
     g_state.bluetooth  = vehicle_get_param_bluetooth();
+    g_state.time_format = vehicle_get_param_time_format();
     mvvm_emitter_init(&g_em, "settings.model");
 
     g_is_init = TRUE;
@@ -34,6 +35,7 @@ static bool_t field_changed(settings_field_e f, const void* v) {
     case SETTINGS_FIELD_BLUETOOTH:  return *(bool_t*)v             != g_state.bluetooth;
     case SETTINGS_FIELD_VOLUME:     return *(uint8_t*)v            != g_state.volume;
     case SETTINGS_FIELD_ALARM:      return *(settings_alarm_e*)v   != g_state.alarm;
+    case SETTINGS_FIELD_TIME_FORMAT: return *(uint8_t*)v           != g_state.time_format;
     default:                        return FALSE;
     }
 }
@@ -47,6 +49,7 @@ static void apply_field(settings_field_e f, const void* v) {
     case SETTINGS_FIELD_BLUETOOTH:  g_state.bluetooth  = *(bool_t*)v;             break;
     case SETTINGS_FIELD_VOLUME:     g_state.volume     = *(uint8_t*)v;            break;
     case SETTINGS_FIELD_ALARM:      g_state.alarm      = *(settings_alarm_e*)v; break;
+    case SETTINGS_FIELD_TIME_FORMAT: g_state.time_format = *(uint8_t*)v;         break;
     default:                        break;
     }
 }
@@ -68,4 +71,12 @@ ret_t settings_model_set_volume(uint8_t volume) {
 ret_t settings_model_set_alarm(settings_alarm_e alarm) {
     return_value_if_fail(alarm < SETTINGS_ALARM_MAX, RET_BAD_PARAMS);
     return settings_model_set(SETTINGS_FIELD_ALARM, &alarm);
+}
+
+ret_t settings_model_set_time_format(uint8_t fmt) {
+    // 写穿到车辆参数：time_vm 500ms 轮询缓存了 fmt（last_time_fmt），检测到变化会
+    // 强制重发时间事件 → 顶栏 12/24h 显示跟随刷新（与旧 timer_refresh_500_ms 同策略）
+    if (fmt > 1) fmt = 1;
+    vehicle_set_param_time_format(fmt);
+    return settings_model_set(SETTINGS_FIELD_TIME_FORMAT, &fmt);
 }

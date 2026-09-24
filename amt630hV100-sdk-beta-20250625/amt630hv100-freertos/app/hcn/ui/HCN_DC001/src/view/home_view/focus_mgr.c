@@ -44,7 +44,7 @@ static const char* s_right_panel_names[] = {
 
 static const char* s_settings_menu_names[] = {
     "st_menu_lang", "st_menu_sound", "st_menu_bt", "st_menu_display",
-    "st_menu_system", "st_menu_alarm", "st_menu_bright",
+    "st_menu_system", "st_menu_time", "st_menu_alarm", "st_menu_bright",
 };//FOCUS_SCOPE_SETTINGS_MENU
 
 static const char* s_settings_card_names[] = {
@@ -52,6 +52,7 @@ static const char* s_settings_card_names[] = {
     "st_volume_slider",
     "st_bt_switch", "st_bt_dev1", "st_bt_dev2",
     "st_disp_day", "st_disp_night",
+    "st_time_12h", "st_time_24h",
     "st_alarm_off", "st_alarm_low", "st_alarm_high",
     "st_brt_1", "st_brt_2", "st_brt_3",
 };//FOCUS_SCOPE_SETTINGS_CARD

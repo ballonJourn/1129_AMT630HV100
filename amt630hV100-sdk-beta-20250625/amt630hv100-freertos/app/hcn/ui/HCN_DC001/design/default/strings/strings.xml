@@ -394,6 +394,10 @@ to use CarPlay</language>
   <language name="zh_CN">系统</language>
   <language name="en_US">System</language>
 </string>
+<string name="st_time">
+  <language name="zh_CN">时间</language>
+  <language name="en_US">Time</language>
+</string>
 <string name="st_alarm">
   <language name="zh_CN">防盗报警器</language>
   <language name="en_US">Alarm</language>
@@ -429,6 +433,14 @@ to use CarPlay</language>
 <string name="st_bright_title">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>
+</string>
+<string name="st_time_title">
+  <language name="zh_CN">时间设置</language>
+  <language name="en_US">Time</language>
+</string>
+<string name="st_time_mode">
+  <language name="zh_CN">时间模式</language>
+  <language name="en_US">Time Format</language>
 </string>
 <string name="st_day">
   <language name="zh_CN">日间</language>

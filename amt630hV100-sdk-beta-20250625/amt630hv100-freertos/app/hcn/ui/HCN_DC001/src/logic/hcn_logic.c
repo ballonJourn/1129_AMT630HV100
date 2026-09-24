@@ -5,15 +5,12 @@
 #include "view/view_manager.h"
 #include "hcn_selfcheck.h"
 #include "hcn_global.h"
-/* Task 16 清理后仅剩旧链路定时器（home_page.c 接线）：
- * 参数恢复/里程推送/自动主题/升级页自动开关 */
 #include "proxy/vehicle_data.h"
 #include "proxy/vehicle_mile.h"
 #include "proxy/vehicle_argument.h"
 #include "proxy/vehicle_ota.h"
 #include "mileage_calc.h"
 #include "common/navigator.h"
-/* UPDATE_PAGE 窗口名常量（旧 home_view_interface 链不再覆盖 common.h，显式包含） */
 #include "view/home_view/common.h"
 
 #define REFRESH_INTERVAL_50_MS   (50)
@@ -97,7 +94,7 @@ ret_t timer_refresh_50_ms(const timer_info_t *info)
         on_mileage_changed();
 
     /* 蓝牙音乐/通话/信号条刷新（bluetooth_logic）与速度/信号视图刷新
-     * 已随 Task 16 删除旧模块一并移除；新 UI 由 music_view/phone_view/
+     * 新 UI 由 music_view/phone_view/
      * top_bar_view 订阅 MVVM 数据自行驱动 */
 
     return RET_REPEAT ;

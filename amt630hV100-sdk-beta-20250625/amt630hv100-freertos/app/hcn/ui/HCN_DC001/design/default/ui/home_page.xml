@@ -69,13 +69,13 @@
       </view>
     </view>
   </slide_view>
-  <view name="dock_view" x="-3" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
+  <view name="dock_view" x="-3" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
     <button name="dk_music" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_music_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_music_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_music_n" style:normal:bg_image_draw_type="center"/>
     <button name="dk_radio" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_radio_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_radio_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_radio_n" style:normal:bg_image_draw_type="center"/>
     <button name="dk_phone" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_phone_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_phone_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_phone_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 右列按钮 ===== -->
-  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true">
+  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true" disg:hide="true">
     <!-- 车图页 -->
     <view name="rp_car_page" x="0" y="0" w="100%" h="100%">
       <image name="rp_car" x="106" y="17" w="110" h="255" draw_type="scale" image="car_top"/>
@@ -102,14 +102,14 @@
       <label name="rp_lt_tip" x="72" y="258" w="178" h="26" style="panel_tip" tr_text="light_tip"/>
     </view>
   </slide_view>
-  <view name="right_col" x="932" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
+  <view name="right_col" x="932" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
     <button name="rc_ac" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_ac_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_ac_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_ac_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 左面板（dock 驱动） ===== -->
   <!-- ===== 中央仪表 ===== -->
-  <view name="dash_view" x="303" y="91" w="418" h="418">
+  <view name="dash_view" x="303" y="91" w="418" h="418" disg:hide="true">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
     <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="90"/>
     <label name="dash_gear" x="159" y="81" w="100" h="60" style="dash_gear" text="D"/>
@@ -127,8 +127,9 @@
       <button name="st_menu_bt" w="200" h="56" y="120" style="st_menu_item" focusable="true" tr_text="st_bt"/>
       <button name="st_menu_display" w="200" h="56" y="180" style="st_menu_item" focusable="true" tr_text="st_display"/>
       <button name="st_menu_system" w="200" h="56" y="240" style="st_menu_item" focusable="true" tr_text="st_system"/>
-      <button name="st_menu_alarm" w="200" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_alarm"/>
-      <button name="st_menu_bright" w="200" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_bright"/>
+      <button name="st_menu_time" w="200" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_time"/>
+      <button name="st_menu_alarm" w="200" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_alarm"/>
+      <button name="st_menu_bright" w="200" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_bright"/>
     </scroll_view>
     <image name="st_menu_down" x="101" y="402" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
     <view name="st_card" x="229" y="18" w="620" h="400" style:normal:bg_image="setting_bg" style:normal:bg_image_draw_type="default">
@@ -165,6 +166,14 @@
           <label name="st_sys_mcu" x="10" y="136" w="480" h="40" style="panel_text" text="SS522MCU_EES_28"/>
           <label name="st_sys_ver_label" x="10" y="190" w="200" h="36" style="panel_tip" tr_text="st_sw_ver"/>
           <label name="st_sys_ver" x="10" y="226" w="480" h="40" style="panel_text" text="V1.1"/>
+        </view>
+        <view name="st_pg_time" x="0" y="0" w="100%" h="100%">
+          <label name="st_time_mode_label" x="15" y="8" w="200" h="44" style="panel_text" tr_text="st_time_mode"/>
+          <button name="st_time_12h" x="330" y="8" w="80" h="44" style="st_seg" focusable="true" text="12h"/>
+          <button name="st_time_24h" x="414" y="8" w="80" h="44" style="st_seg_on" focusable="true" text="24h"/>
+          <text_selector name="st_time_hour" visible_nr="3" loop_options="true" x="140" y="70" w="100" h="190" style="st_ts" style:normal:font_size="24" style:normal:highlight_font_size="44" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23"/>
+          <label name="st_time_colon" x="240" y="140" w="30" h="50" style="st_title" style:normal:font_size="44" text=":"/>
+          <text_selector name="st_time_min" visible_nr="3" loop_options="true" x="270" y="70" w="100" h="190" style="st_ts" style:normal:font_size="24" style:normal:highlight_font_size="44" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59"/>
         </view>
         <view name="st_pg_alarm" x="0" y="0" w="100%" h="100%">
           <button name="st_alarm_off" x="15" y="4" w="480" h="64" style="opt_pill_on" focusable="true" tr_text="ac_off"/>

@@ -19,6 +19,7 @@
 #include "uart_communicate/hcn_uart_tx.h"
 #include "uart_communicate/hcn_uart_radio.h"
 #include "log/hcn_log.h"
+#include "utils/hcn_utils.h"
 
 #if defined(HCN_UART_COMM_ENABLE) && defined(HCN_UART_RADIO_ENABLE)
 
@@ -31,7 +32,8 @@ const uart_radio_info_t *get_radio_info(void) { return &g_radio_info; }
  * @brief 获取帧数据长度
  */
 static uint16_t radio_msg_data_len(const uint8_t *data) {
-    return (uint16_t)(((data[6] << 8) + data[7]));
+    uint16_t data_len = (uint16_t)(((data[6] << 8) + data[7]));
+    return data_len;
 }
 
 /**
@@ -46,9 +48,9 @@ static bool radio_band_valid(uint8_t band) {
  * @note  MCU 100ms检测一次数据变化,有变化才上报(搜索过程上报较频繁)
  */
 static void radio_parse_tuner_info(uint8_t *data) {
+    hcn_hex_config_data_print(__FUNCTION__, ":Recv(0x)", data, radio_msg_data_len(data) + UART_MCU_MSG_MIN_LEN);
     if (radio_msg_data_len(data) != 0x05) {
-        hcn_log_error("Radio tuner info len error:%d!\n",
-                      radio_msg_data_len(data));
+        hcn_log_error("Radio tuner info len error:%d!\n",radio_msg_data_len(data));
         return;
     }
 
@@ -57,13 +59,12 @@ static void radio_parse_tuner_info(uint8_t *data) {
     uint8_t preset = data[11];
     uint8_t status = data[12];
 
-    if (!radio_band_valid(band) || (preset < 1) ||
-        (preset > UART_RADIO_PRESET_NUM_MAX)) {
-        hcn_log_error("Radio tuner info invalid,band:%d preset:%d!\n", band,
-                      preset);
+    if (!radio_band_valid(band)) {
+        hcn_log_error("Radio tuner info invalid,band:%d!\n", band);
         return;
     }
 
+#if 0
     ///< 频率搜索过程上报频繁,仅状态变化时打印
     if (!g_radio_info.info_valid || (freq != g_radio_info.freq) ||
         (band != g_radio_info.band) || (preset != g_radio_info.preset) ||
@@ -71,6 +72,7 @@ static void radio_parse_tuner_info(uint8_t *data) {
         hcn_log_info("Radio tuner:freq=%d band=%d preset=%d status=0x%02x\n",
                      freq, band, preset, status);
     }
+#endif
 
     g_radio_info.freq = freq;
     g_radio_info.band = band;

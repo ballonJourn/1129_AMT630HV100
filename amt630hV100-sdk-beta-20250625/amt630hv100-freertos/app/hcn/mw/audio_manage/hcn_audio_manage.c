@@ -3,8 +3,8 @@
 * @file hcn_audio_manage.c
 *
 * @brief 音频管理中间件实现:统一管控蓝牙音乐/通话下行、通话上行 MIC 录音、
-*        收音环回。复用 audio_dev_* 高层接口、fscbt_push_mic_data 上行接口、
-*        aw88082/ad82128b 功放接口。
+*        收音环回、报警提示音 WAV 播放。复用 audio_dev_* 高层接口、
+*        fscbt_push_mic_data 上行接口、aw88082/ad82128b 功放接口。
 *        硬件拓扑:I2S1 播放->AD82128B;I2S0 采集<-两颗 ES7243E
 *        (MIC/收音,GPIO 硬件切换器选择,高电平 MIC/低电平收音)。
 *
@@ -13,7 +13,7 @@
 *             对应头文件(hcn_audio_manage.h)的类型/接口也不导出,调用方
 *             hcn_mw_init 亦被同宏保护,故无悬空引用。
 *          2. AUDIO_REPLAY          - 下行播放能力(I2S1->功放;BT 音乐/通话
-*             下行、收音出音;音量/静音/功放均在此)。
+*             下行、收音出音、报警提示音;音量/静音/功放均在此)。
 *          3. AUDIO_RECORD          - 上行采集能力(ES7243E->I2S0;通话上行
 *             MIC、收音采录、mux 切换均在此)。
 *          AUDIO_REPLAY / AUDIO_RECORD 均在 board.h 定义。
@@ -31,6 +31,7 @@
 #include <stdbool.h>
 #include "FreeRTOS.h"
 #include "task.h"
+#include "queue.h"
 #include "semphr.h"
 #include "board.h"
 #include "audio.h"
@@ -40,6 +41,7 @@
 #include "fsc_bt.h"
 #include "fscbt_interface.h"
 #include "audio_manage/hcn_audio_manage.h"
+#include "romfile.h"
 
 /* ========================================================================
  * 模块总开关:仅在 HCN_AUDIO_MANAGE_ENABLE 时编译全部实现。
@@ -152,6 +154,28 @@ static int                 g_mux_is_mic = 1;     ///< 切换器当前通道:1=MI
 static uint8_t            *g_ulink_buf[AM_ULINK_BUF_COUNT] = {NULL};
 static int                 g_ulink_idx = 0;
 #endif /* AM_RECORD_EN */
+
+/* ============== 提示音播放状态(报警蜂鸣 WAV, 仅 AUDIO_REPLAY) ============== */
+#if AM_REPLAY_EN
+#define AM_TONE_QUEUE_LEN    2
+#define AM_TONE_BUF_SIZE     AUDIO_REPLAY_MP_BLOCK_SIZE  /* 4096, 与框架块对齐 */
+#define AM_TONE_PATH_MAX     ROMFILE_NAME_MAX_LEN        /* 64, RomFileOpen 路径上限 */
+#define AM_TONE_STACK_SIZE   (configMINIMAL_STACK_SIZE * 4)
+#define AM_TONE_PRIO         (configMAX_PRIORITIES / 2)  /* 高于 common_io, 低于 BT 栈 */
+
+typedef struct {
+    char     path[AM_TONE_PATH_MAX];
+    uint8_t  loops;     /* 0 = 循环直到 abort/max_ms */
+    uint32_t max_ms;    /* 0 = 不限 */
+} am_tone_msg_t;
+
+static QueueHandle_t g_tone_queue = NULL;
+static volatile bool g_tone_abort   = false; /* stop/新 play 抢占当前播放 */
+static volatile bool g_tone_playing = false;
+static uint8_t       am_tone_vol_bak = 0;    /* 播放前的全局音量(恢复用) */
+
+static void am_tone_thread(void *param);
+#endif /* AM_REPLAY_EN */
 
 /* ============== 功放辅助(下行) ============== */
 #if AM_REPLAY_EN
@@ -405,9 +429,17 @@ static int am_stop_locked(audio_src_e src)
 
 static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
 {
-    /* 优先级:通话 > 音乐 > 收音。通话进行中收音不允许启动 */
-    if (src == AUDIO_SRC_RADIO && g_active_src == AUDIO_SRC_BT_CALL) {
-        hcn_log_warn("radio start rejected: bt call active");
+    /* 优先级: 通话 > 报警 > 音乐/收音。
+     * 通话进行中: 收音/报警不允许启动(通话下行独占 I2S1) */
+    if ((src == AUDIO_SRC_RADIO || src == AUDIO_SRC_ALARM)
+        && g_active_src == AUDIO_SRC_BT_CALL) {
+        hcn_log_warn("src=%d start rejected: bt call active", src);
+        return -1;
+    }
+    /* 报警播放中: 音乐/收音不允许启动(避免起播吃掉报警音) */
+    if ((src == AUDIO_SRC_BT_MUSIC || src == AUDIO_SRC_RADIO)
+        && g_active_src == AUDIO_SRC_ALARM) {
+        hcn_log_warn("src=%d start rejected: alarm tone active", src);
         return -1;
     }
 
@@ -499,7 +531,7 @@ static int am_bt_play_state_cb(BT_PLAY_STATE_E state, unsigned short samplerate,
         audio_manage_stop(AUDIO_SRC_BT_MUSIC);
         break;
     case BT_HFP_PLAY_START:
-        /* 通话起播(优先级最高,打断音乐/收音):
+        /* 通话起播(优先级最高,打断音乐/收音/报警):
          * 停收音时 mux 已恢复 MIC,上行 MIC 无需再等切换消抖 */
         audio_manage_start(AUDIO_SRC_BT_CALL, &fmt);
 #if AM_RECORD_EN
@@ -583,6 +615,16 @@ int audio_manage_init(void)
     g_mux_is_mic = 1;
 #endif /* AM_RECORD_EN */
 
+#if AM_REPLAY_EN
+    /* 提示音播放任务(事件驱动, 常驻等待请求; 见 am_tone_thread) */
+    g_tone_queue = xQueueCreate(AM_TONE_QUEUE_LEN, sizeof(am_tone_msg_t));
+    if (g_tone_queue == NULL ||
+        xTaskCreate(am_tone_thread, "am_tone", AM_TONE_STACK_SIZE,
+                    NULL, AM_TONE_PRIO, NULL) != pdPASS) {
+        hcn_log_error("create tone thread fail");
+    }
+#endif /* AM_REPLAY_EN */
+
     /* 注册蓝牙 PCM 回调(接管 fsc_bt_register_pcm_interface);
      * 各源取值在回调内已按下行/上行能力进一步裁剪。 */
     bt_sw_cfg_t bt_sw_cfg = {0};
@@ -660,6 +702,246 @@ audio_src_e audio_manage_get_active_src(void)
     /* 读枚举为原子操作,免锁 */
     return g_active_src;
 }
+
+/* ============== 提示音播放实现(仅 AUDIO_REPLAY) ==============
+ * 事件驱动常驻任务: 等待播放请求(RomFS 内 WAV 路径), 经
+ * audio_manage_start(AUDIO_SRC_ALARM) 走标准下行时序(设备/PA/BCLK),
+ * 循环 audio_dev_write 送 PCM。loops 在同一设备会话内循环回读文件,
+ * 不重启源(避免 AW88082 的 PA 重试时序落在静音间隙)。
+ * 抢占语义: audio_manage_tone_stop() 与 audio_manage_tone_play() 都置
+ * g_tone_abort, 当前遍至迟一个块(≈50ms)内退出; abort 仅在取到新请求
+ * 开始播放时清除, 保证"同拍先 stop 后 play"时旧音必然先停。 */
+#if AM_REPLAY_EN
+
+/* WAV 头解析所需结构(参考 main_lvgl.c wavplay 范式, 仅 RomFile 路径) */
+struct am_tone_wave_format {
+    uint16_t FormatTag;
+    uint16_t Channels;
+    uint32_t SamplesPerSec;
+    uint32_t AvgBytesPerSec;
+    uint16_t BlockAlign;
+    uint16_t BitsPerSample;
+};
+
+struct am_tone_wav_info {
+    uint16_t samplerate;
+    uint16_t channels;
+    uint32_t data_size;
+};
+
+/* 解析 RIFF/fmt/data 头, 成功后文件定位于 data 块起始; 返回 0 / -1 */
+static int am_tone_parse_header(RomFile *file, struct am_tone_wav_info *info)
+{
+    struct {
+        char     riff_id[4];
+        uint32_t riff_size;
+        char     riff_format[4];
+    } riff;
+    struct {
+        char                       fmt_id[4];
+        uint32_t                   fmt_size;
+        struct am_tone_wave_format wav_format;
+    } fmt;
+    struct {
+        char     data_id[4];
+        uint32_t data_size;
+    } data;
+    int max_sub_chunk = 8;
+
+    if (RomFileRead(file, &riff, sizeof(riff)) <= 0)
+        goto __exit;
+    if (memcmp(riff.riff_id, "RIFF", 4) != 0 ||
+        memcmp(riff.riff_format, "WAVE", 4) != 0)
+        goto __exit;
+
+    while (1) {
+        if (RomFileRead(file, &fmt, sizeof(fmt)) <= 0)
+            goto __exit;
+        if (memcmp(fmt.fmt_id, "fmt ", 4) == 0)
+            break;
+        /* 非 fmt 子块: 跳过内容 */
+        RomFileSeek(file, (int)(fmt.fmt_size - sizeof(struct am_tone_wave_format)), SEEK_CUR);
+        if (max_sub_chunk-- <= 0)
+            goto __exit;
+    }
+    if (fmt.fmt_size > sizeof(struct am_tone_wave_format))
+        RomFileSeek(file, (int)(fmt.fmt_size - sizeof(struct am_tone_wave_format)), SEEK_CUR);
+
+    max_sub_chunk = 8;
+    while (1) {
+        if (RomFileRead(file, &data, sizeof(data)) <= 0)
+            goto __exit;
+        if (memcmp(data.data_id, "data", 4) == 0)
+            break;
+        RomFileSeek(file, (int)data.data_size, SEEK_CUR);
+        if (max_sub_chunk-- <= 0)
+            goto __exit;
+    }
+
+    info->samplerate = fmt.wav_format.SamplesPerSec;
+    info->channels   = fmt.wav_format.Channels;
+    info->data_size  = data.data_size;
+    return 0;
+__exit:
+    return -1;
+}
+
+/* 单遍数据流: 把 data 块写入播放设备; 返回 0=播完 1=外部中止 -1=IO错误 */
+static int am_tone_stream_file(RomFile *file, uint32_t data_size, uint32_t *elapsed_ms)
+{
+    static uint8_t buf[AM_TONE_BUF_SIZE];   /* 本任务独占, static 免栈 */
+    TickType_t last = xTaskGetTickCount();
+
+    while (data_size > 0) {
+        if (g_tone_abort ||
+            audio_manage_get_active_src() != AUDIO_SRC_ALARM ||
+            g_play_audio == NULL)
+            return 1;
+        TickType_t now = xTaskGetTickCount();
+        *elapsed_ms += (uint32_t)(now - last) * portTICK_PERIOD_MS;
+        last = now;
+
+        size_t want = (data_size > sizeof(buf)) ? sizeof(buf) : (size_t)data_size;
+        int len = RomFileRead(file, buf, want);
+        if (len <= 0)
+            return -1;
+        audio_dev_write(g_play_audio, buf, len);
+        data_size -= len;
+    }
+    return 0;
+}
+
+/* 提示音播放任务: 取请求 -> 解析 WAV -> start(ALARM) -> 循环写入 -> stop */
+static void am_tone_thread(void *param)
+{
+    am_tone_msg_t msg;
+
+    (void)param;
+    for (;;) {
+        if (xQueueReceive(g_tone_queue, &msg, portMAX_DELAY) != pdTRUE)
+            continue;
+
+        g_tone_abort   = false;   /* 新请求开始播放时才清除抢占标志 */
+        g_tone_playing = true;
+
+        RomFile *file = RomFileOpen(msg.path);
+        struct am_tone_wav_info info = {0};
+        if (file == NULL) {
+            hcn_log_error("tone open fail: %s", msg.path);
+            g_tone_playing = false;
+            continue;
+        }
+        if (am_tone_parse_header(file, &info) < 0) {
+            hcn_log_error("tone parse header fail: %s", msg.path);
+            RomFileClose(file);
+            g_tone_playing = false;
+            continue;
+        }
+
+        audio_format_t fmt = {0};
+        fmt.samplerate = info.samplerate;
+        fmt.channels   = info.channels ? info.channels : 1;
+        fmt.samplebits = 16;
+
+        uint32_t elapsed = 0;
+        uint32_t done    = 0;
+        if (audio_manage_start(AUDIO_SRC_ALARM, &fmt) == 0) {
+            hcn_log_info("tone start %s sr=%d ch=%d loops=%u max_ms=%u",
+                         msg.path, fmt.samplerate, fmt.channels, msg.loops, msg.max_ms);
+#if defined(HCN_AUDIO_TONE_VOLUME)
+            /* 报警音专用音量: 播放期临时覆盖全局音量, 播完恢复(报警需高于媒体) */
+            am_tone_vol_bak = g_volume;
+            if (g_volume != HCN_AUDIO_TONE_VOLUME)
+                audio_manage_set_volume(HCN_AUDIO_TONE_VOLUME);
+#endif
+            while (!g_tone_abort
+                   && (msg.loops == 0 || done < msg.loops)
+                   && (msg.max_ms == 0 || elapsed < msg.max_ms)
+                   && audio_manage_get_active_src() == AUDIO_SRC_ALARM) {
+                if (am_tone_stream_file(file, info.data_size, &elapsed) != 0)
+                    break;      /* 外部中止/被抢占/IO错误 */
+                done++;
+                if (msg.loops != 0 && done >= msg.loops)
+                    break;      /* 次数播完, 无需重开文件 */
+                /* 下一遍: 重开文件回到 data 起点 */
+                RomFileClose(file);
+                file = RomFileOpen(msg.path);
+                if (file == NULL || am_tone_parse_header(file, &info) < 0) {
+                    hcn_log_error("tone reopen fail: %s", msg.path);
+                    if (file)
+                        RomFileClose(file);
+                    file = NULL;
+                    break;
+                }
+            }
+        } else {
+            hcn_log_error("tone start fail (call active?)");
+        }
+
+        if (file)
+            RomFileClose(file);
+#if defined(HCN_AUDIO_TONE_VOLUME)
+        /* 恢复全局音量: PA 仍开着则立即写回; 已被通话抢占则只还原数值
+         * (下次 am_start_locked 会用 g_volume 重新应用) */
+        if (g_volume != am_tone_vol_bak) {
+            if (audio_manage_get_active_src() == AUDIO_SRC_ALARM)
+                audio_manage_set_volume(am_tone_vol_bak);
+            else
+                g_volume = am_tone_vol_bak;
+        }
+#endif
+        /* 仅当报警仍是活跃源时才 stop(被通话抢占时设备已由 start 重建) */
+        if (audio_manage_get_active_src() == AUDIO_SRC_ALARM)
+            audio_manage_stop(AUDIO_SRC_ALARM);
+        hcn_log_info("tone done %s done=%u elapsed=%ums", msg.path, done, elapsed);
+        g_tone_playing = false;
+    }
+}
+
+int audio_manage_tone_play(const audio_tone_req_t *req)
+{
+    am_tone_msg_t msg = {0};
+
+    if (req == NULL || req->path == NULL) {
+        hcn_log_error("tone req invalid");
+        return -1;
+    }
+    if (g_tone_queue == NULL) {
+        hcn_log_error("tone not initialized");
+        return -1;
+    }
+
+    strncpy(msg.path, req->path, sizeof(msg.path) - 1);
+    msg.path[sizeof(msg.path) - 1] = '\0';
+    msg.loops  = req->loops;
+    msg.max_ms = req->max_ms;
+
+    /* 覆盖式: 抢占当前播放, 新请求随后入队 */
+    g_tone_abort = true;
+
+    if (uxQueueMessagesWaiting(g_tone_queue) >= AM_TONE_QUEUE_LEN) {
+        am_tone_msg_t drop;
+        xQueueReceive(g_tone_queue, &drop, 0);
+        hcn_log_warn("tone req dropped: %s", drop.path);
+    }
+    if (xQueueSend(g_tone_queue, &msg, 0) != pdTRUE) {
+        hcn_log_error("tone req send fail");
+        return -1;
+    }
+    return 0;
+}
+
+int audio_manage_tone_stop(void)
+{
+    g_tone_abort = true;
+    return 0;
+}
+
+bool audio_manage_tone_playing(void)
+{
+    return g_tone_playing;
+}
+#endif /* AM_REPLAY_EN */
 
 #if AM_RECORD_EN
 int audio_manage_uplink_start(audio_uplink_src_e src, const audio_format_t *fmt)

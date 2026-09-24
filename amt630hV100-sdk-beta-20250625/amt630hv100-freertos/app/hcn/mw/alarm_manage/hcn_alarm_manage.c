@@ -13,13 +13,18 @@
 *          实现规则1(高打断低, 高结束后低重新计时) / 规则3(操作提示同) / 规则4(完成
 *          周期后移出, 自身状态再变化才重入). 指示灯为多通道, 不仲裁, 各自独立 ON/OFF.
 *        - 解耦: 发声/弹窗/点灯经 sink 回调下发; sink 未注册时静默丢弃.
-*        - 蜂鸣音=预制 WAV(随 UI 资源打包), 播放依赖 audio_manage(待其修复后接通).
-*          固定次数音的"完成"靠 max_ms 计时(按 S10 on/off×周期估算); 待 WAV 资源落定
-*          后 max_ms 应对齐实际 WAV 时长. 见 [[audio-manage-broken-uplink]].
+*        - 蜂鸣音=预制 WAV(随 UI 资源打包), 播放经 sink 适配层(mw_init/hcn_alarm_audio)
+*          转 audio_manage 提示音接口. 固定次数音的"完成"靠 max_ms 计时(按 S10 on/off×
+*          周期估算); 待 WAV 资源落定后 max_ms 应对齐实际 WAV 时长.
+*        - 交替音(tone.alt_wav_id 有效): 每次条件 rise 翻转 tone_alt 计数, sink 下发时
+*          按计数选用 wav_id / alt_wav_id(转向灯 click/clack 交替).
 *
 *        S10 信号 → vehicle_param 映射: 32 条信号全部已有对应 VEH_* 枚举, 且
 *        can_rx.c 已提取落 vehicle_set_data. 唯一例外: Rule 13 制动液位为硬线 PIN,
 *        需 hal GPIO + 新增 VEH_BRAKE_FLUID_LOW(见 TODO).
+*
+*        自检门控: alarm_manage_poll 在 get_check_self_state() >= CHECK_SELF_STATE_START
+*        后才开始评估/蜂鸣/弹窗(自检期不报警, 完成后首拍不产生虚假 rise).
 *
 *        已知缺口(不阻塞, 见 TODO): 超时无 CAN 信号"灯亮"型规则(R2/R6/R9)需 stale
 *        标志, 当前 vehicle_get_data 不暴露 valid; 暂按超时→0→清除 处理(普通规则正确).
@@ -35,21 +40,14 @@
 #include "alarm_manage/hcn_alarm_manage.h"
 #include "log/hcn_log.h"
 #include "vehicle_param/vehicle_param.h"
+#include "dashboard_state/hcn_dev_state.h"
 
 #define ALARM_POLL_MS   100u   /* common_io_thread 周期(ms) */
 
 /*===========================================================================*/
-/*  WAV 资源 ID(占位, 待与 UI 资源目录实际文件对齐)                          */
+/*  WAV 资源 ID 已上移至 hcn_alarm_manage.h(供 sink 适配层映射表引用) */
 /*  频率/ON-OFF/周期数已固化在 WAV 内, 此处仅注释说明                         */
 /*===========================================================================*/
-#define ALARM_WAV_600_1     1u   ///< 600Hz 500on/500off 1周期   (R4 充电/R8 降功率/R20 车门)
-#define ALARM_WAV_744_6     2u   ///< 744Hz 500on/500off 6周期   (R7 系统故障 rank3)
-#define ALARM_WAV_LONG      3u   ///< 长鸣(连续)                 (R7 rank1/2, R11 继电器)
-#define ALARM_WAV_SEATBELT  4u   ///< 2Hz 短段循环(30s上限)      (R15 安全带)
-#define ALARM_WAV_TURN      5u   ///< Click/Clack 轮播           (R16 转向灯)
-#define ALARM_WAV_195_6     6u   ///< 1.95Hz 400on/400off 6循环  (R26 锁车有钥匙)
-#define ALARM_WAV_600_6     7u   ///< 600Hz 500on/500off 6循环   (R28 钥匙不在车内)
-#define ALARM_WAV_600_3     8u   ///< 600Hz 500on/500off 3循环   (R29/R30/R31/R32)
 
 /* 固定次数音的预计总时长(ms); 按 S10 on+off × 周期数估算.
  * 待 WAV 资源落定后对齐实际时长; 超时即视为播放完成(规则4: 移出警示队列). */
@@ -58,6 +56,8 @@
 #define DUR_600_6    6000u    /* 500+500 ×6 */
 #define DUR_744_6    6000u    /* 500+500 ×6 */
 #define DUR_195_6    4800u    /* 400+400 ×6 */
+#define DUR_TURN      600u    /* 转向 click/clack 单次(500ms 文件 + 100ms 余量,
+                                  * 到时标 played_done 让出蜂鸣通道) */
 
 /* 文案 ID(占位, 待与 UI 字符串资源对齐) */
 #define MSG_CHARGE_LOW        1001u
@@ -106,9 +106,11 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_CC_CONNECT_STATUS, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R4 充电提醒 (SOC<=20%; TODO: 拆 <=20 黄 / <=10 红+闪 两档) */
+    /* R4 充电提醒 (SOC 1..20% 触发; 无效标记 VEH_SOC_INVALID 与合法 0 均
+     * 不触发, 屏蔽开机/0x31C 断链误报; TODO: 拆 <=20 黄 / <=10 红+闪 两档) */
     { .id=4, .mode_mask=ALARM_MODE_2_4,
-      .cond={ .sig=VEH_TRAM_REMAIN_BATTARY, .cmp=ALARM_CMP_LE, .trigger_val=20 },
+      .cond={ .sig=VEH_TRAM_REMAIN_BATTARY, .cmp=ALARM_CMP_RANGE,
+              .trigger_val=1, .cancel_val=20 },
       .lamp={ .lamp_id=VEH_TRAM_REMAIN_BATTARY, .action=ALARM_LAMP_FLASH,
               .on_ms=500, .off_ms=500, .color=ALARM_COLOR_RED },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=1, .max_ms=DUR_600_1 }, .level=5,
@@ -190,18 +192,21 @@ static const alarm_rule_t g_alarm_rules[] = {
       .tone={ .wav_id=ALARM_WAV_SEATBELT, .loops=0, .max_ms=30000 }, .level=6,
       .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R16a 转向灯-左 (Click/Clack 轮播至信号=0) */
+    /* R16a 转向灯-左 (亮 500ms/灭 500ms: 第一次亮播 click, 第二次亮播 clack,
+     *  交替; 灭灯期间自然静音, 信号归 0 停止. 左右各自独立交替) */
     { .id=16, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_INDICATOR_TURN_LEFT, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
       .lamp={ .lamp_id=VEH_INDICATOR_TURN_LEFT, .action=ALARM_LAMP_ON },
-      .tone={ .wav_id=ALARM_WAV_TURN, .loops=0, .max_ms=0 }, .level=13,
+      .tone={ .wav_id=ALARM_WAV_TURN, .alt_wav_id=ALARM_WAV_TURN_CLACK,
+              .loops=1, .max_ms=DUR_TURN }, .level=13,
       .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R16b 转向灯-右 */
+    /* R16b 转向灯-右 (行为同 R16a, 左右各自独立交替) */
     { .id=16, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_INDICATOR_TURN_RIGHT, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
       .lamp={ .lamp_id=VEH_INDICATOR_TURN_RIGHT, .action=ALARM_LAMP_ON },
-      .tone={ .wav_id=ALARM_WAV_TURN, .loops=0, .max_ms=0 }, .level=13,
+      .tone={ .wav_id=ALARM_WAV_TURN, .alt_wav_id=ALARM_WAV_TURN_CLACK,
+              .loops=1, .max_ms=DUR_TURN }, .level=13,
       .prompt={ .type=ALARM_PROMPT_NONE } },
 
     /* R17 位置灯 */
@@ -336,6 +341,8 @@ typedef struct {
     bool     prompt_done;    /* 弹窗已显示并到时收起(本进次不再重显, 退出后重置) */
     uint32_t tone_elapsed;   /* 蜂鸣累计计时(ms) */
     uint32_t prompt_elapsed; /* 弹窗累计计时(ms) */
+    uint8_t  tone_alt;       /* 交替音计数(tone.alt_wav_id 有效时): 每次 rise 翻转,
+                              * 1 = 播 wav_id, 0 = 播 alt_wav_id */
 } alarm_rule_state_t;
 
 static alarm_rule_state_t s_state[ALARM_RULE_COUNT];
@@ -427,7 +434,12 @@ static void sink_tone(uint8_t idx, bool start)
 {
     if (s_sinks.emit_tone == NULL || idx == ALARM_TOP_NONE) return;
     const alarm_rule_t *r = &g_alarm_rules[idx];
-    s_sinks.emit_tone(&r->tone, level_to_prio(r->level), r->id, start);
+    alarm_tone_spec_t spec = r->tone;
+    if (start && spec.alt_wav_id != 0) {
+        /* 交替音: 按 rise 计数选用本次文件(1=wav_id/0=alt_wav_id) */
+        spec.wav_id = s_state[idx].tone_alt ? spec.wav_id : spec.alt_wav_id;
+    }
+    s_sinks.emit_tone(&spec, level_to_prio(r->level), r->id, start);
 }
 
 static void sink_prompt(uint8_t idx, bool show)
@@ -478,6 +490,12 @@ void alarm_manage_poll(void)
 {
     if (!s_inited) return;
 
+    /* 自检完成后才开始报警处理: 自检期不评估/不蜂鸣/不弹窗,
+     * prev_cond 保持 false, 完成后首拍不产生虚假 rise */
+    if (get_check_self_state() < CHECK_SELF_STATE_START) {
+        return;
+    }
+
     /* ---- 1. 边沿检测 + 指示灯(多通道, 独立 ON/OFF, 不仲裁) ---- */
     for (uint8_t i = 0; i < (uint8_t)ALARM_RULE_COUNT; i++) {
         s_state[i].cond_now = rule_applies(&g_alarm_rules[i]);
@@ -485,11 +503,14 @@ void alarm_manage_poll(void)
         bool fall = !s_state[i].cond_now && s_state[i].prev_cond;
 
         if (rise) {
-            /* 进入条件: 重置完成标志, 灯 ON */
+            /* 进入条件: 重置完成标志, 灯 ON; 交替音先翻转计数 */
             s_state[i].played_done = false;
             s_state[i].prompt_done = false;
             s_state[i].tone_elapsed = 0;
             s_state[i].prompt_elapsed = 0;
+            if (g_alarm_rules[i].tone.alt_wav_id != 0) {
+                s_state[i].tone_alt ^= 1;   /* 首次亮=1(播 wav_id), 二次亮=0(播 alt) */
+            }
             sink_lamp(i, ALARM_LAMP_ON);   /* FLASH 时 on/off 由 UI 按 lamp.on/off_ms 执行 */
         } else if (fall) {
             /* 退出条件: 重置完成标志(规则4: 自身再变化才重入), 灯 OFF, 计时清零 */

@@ -4,9 +4,10 @@
 *
 * @brief 音频管理中间件:统一管控蓝牙音乐/通话下行(I2S1->AD82128B 功放)、
 *        蓝牙通话上行 MIC 录音(ES7243E->I2S0->蓝牙)、收音环回采集
-*        (收音 ES7243E->I2S0->环回写 I2S1->功放)。
+*        (收音 ES7243E->I2S0->环回写 I2S1->功放)、报警提示音 WAV 播放
+*        (RomFS->I2S1->功放)。
 *        上行链路 MIC/收音两颗 ES7243E 由 GPIO 硬件切换器选择,
-*        优先级:通话 > 音乐 > 收音(通话可打断收音)。
+*        优先级:通话 > 报警 > 音乐/收音(通话可打断收音)。
 *
 * @ingroup PackageName
 * (note: this needs exactly one @defgroup somewhere)
@@ -19,6 +20,7 @@
 #define __HCN_AUDIO_MANAGE_H__
 
 #include <stdint.h>
+#include <stdbool.h>
 
 /* ========================================================================
  * 整个音频管理模块受 HCN_AUDIO_MANAGE_ENABLE 总开关控制。
@@ -38,6 +40,7 @@ typedef enum {
     AUDIO_SRC_BT_MUSIC,     ///< 蓝牙音乐下行(A2DP, 44100/48000, 2ch, I2S1),需 AUDIO_REPLAY
     AUDIO_SRC_BT_CALL,      ///< 蓝牙通话下行(HFP, 8000/16000, 1ch),含上行MIC(I2S0),需 AUDIO_REPLAY
     AUDIO_SRC_RADIO,        ///< 收音(ES7243E 采集->I2S0->环回写 I2S1->功放),需 AUDIO_REPLAY+AUDIO_RECORD
+    AUDIO_SRC_ALARM,        ///< 报警/提示音 WAV 播放(RomFS->I2S1->功放),需 AUDIO_REPLAY
 } audio_src_e;
 
 ///< 上行录音源(两颗 ES7243E 经 GPIO 硬件切换器共享 I2S0,同一时刻仅一路),仅 AUDIO_RECORD
@@ -56,7 +59,8 @@ typedef struct {
 
 /**
  * @brief  音频管理模块初始化
- *         注册蓝牙 PCM 回调、初始化功放、切换器默认置 MIC 通道。
+ *         注册蓝牙 PCM 回调、初始化功放、切换器默认置 MIC 通道、
+ *         创建提示音播放任务。
  *         由 hcn_mw_init() 调用。
  * @return 0:成功 -1:失败
  */
@@ -65,7 +69,7 @@ int  audio_manage_init(void);
 /**
  * @brief  启动某下行源(配置 I2S1 播放并打开功放;收音源额外开 I2S0 环回采集)
  *         互斥:若已有其它源在播,先停旧源再起新源。
- *         优先级:通话 > 音乐 > 收音(通话进行中收音启动被拒绝)。
+ *         优先级:通话 > 报警 > 音乐/收音(通话进行中收音/报警启动被拒绝)。
  * @param  src  音频源
  * @param  fmt  音频格式(采样率/声道/位深)
  * @return 0:成功 -1:失败
@@ -91,6 +95,38 @@ int  audio_manage_set_volume(uint8_t vol);
  * @return 0:成功 -1:失败
  */
 int  audio_manage_set_mute(int mute);
+
+/* ========================================================================
+ * 提示音播放(报警蜂鸣 WAV, RomFS 内文件): 事件驱动, 经 AUDIO_SRC_ALARM
+ * 下行源走标准 I2S+功放时序. 接口随总开关 HCN_AUDIO_MANAGE_ENABLE 导出,
+ * 实现仅在 AUDIO_REPLAY 使能时编译(同 set_volume 等下行接口约定).
+ * ======================================================================== */
+
+/** 提示音播放请求(RomFS 内 WAV 文件); path 须指向静态存储区(字面量即可) */
+typedef struct {
+    const char *path;       ///< RomFS 内 wav 路径, 如 "audio/600hz_500ms_on_500ms_off.wav"
+    uint8_t     loops;      ///< 0 = 循环直到 stop/max_ms 到; N = 播 N 遍
+    uint32_t    max_ms;     ///< 单次请求播放时长上限(ms); 0 = 不限
+} audio_tone_req_t;
+
+/**
+ * @brief  播放提示音(覆盖式: 新请求抢占当前播放与排队请求).
+ *         非阻塞, 仅投递请求; 实际起播失败(文件缺失/通话占用)仅记日志.
+ * @return 0:请求已受理 -1:参数非法/未初始化
+ */
+int  audio_manage_tone_play(const audio_tone_req_t *req);
+
+/**
+ * @brief  请求停止当前提示音(协作式, 最迟约一个 4096B 块≈50ms 生效);
+ *         无播放进行时为空操作.
+ * @return 0:成功
+ */
+int  audio_manage_tone_stop(void);
+
+/**
+ * @brief  提示音是否正在播放(含排队中), 调试用
+ */
+bool audio_manage_tone_playing(void);
 
 /**
  * @brief  获取当前活跃下行源

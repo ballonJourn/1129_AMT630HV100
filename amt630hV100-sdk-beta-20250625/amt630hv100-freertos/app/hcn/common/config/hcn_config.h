@@ -144,6 +144,8 @@ extern "C" {
 #define HCN_AUDIO_MANAGE_ENABLE 
 #ifdef HCN_AUDIO_MANAGE_ENABLE
 #define HCN_AUDIO_DFL_VOLUME   (50)      ///< 默认音量 0-100
+///< 报警提示音专用音量 0-100(播放期临时覆盖全局音量, 播完自动恢复; 按实车听感调整)
+#define HCN_AUDIO_TONE_VOLUME  (80)
 #define HCN_AUDIO_PA_AW88082   (1)
 #define HCN_AUDIO_PA_AD82128B  (2)
 ///< 功放选型:AD82128B(寄存器表已按官方 Linux 驱动 v1.6.3 移植);回退 AW88082 改 HCN_AUDIO_PA_AW88082

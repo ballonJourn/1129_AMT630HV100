@@ -38,12 +38,26 @@ extern "C" {
  *        在 WAV 内, 本结构只指明资源 ID 与重复策略, 不再描述波形参数.
  */
 typedef struct {
-    uint16_t wav_id;        /*!< 提示音 WAV 资源 ID (UI 资源包内索引) */
+    uint16_t wav_id;        /*!< 提示音 WAV 资源 ID (见 ALARM_WAV_* 宏) */
+    uint16_t alt_wav_id;    /*!< 交替 WAV 资源 ID; 0 = 无交替.
+                                 有效时每次条件 rise 交替选用: 首次亮播 wav_id,
+                                 第二次亮播 alt_wav_id, 依次交替(转向 click/clack 用) */
     uint8_t  loops;         /*!< 重复: 0 = 循环直到条件取消或 max_ms 到;
                                  1 = 播放一次; N = 播放 N 次 */
     uint32_t max_ms;        /*!< 最长播放时长上限(ms); 0 = 不限.
                                  到达上限或 loops 完成 → 视为播放完成, 移出警示队列(规则4) */
 } alarm_tone_spec_t;
+
+/* ---- 提示音 WAV 资源 ID(与 rom.bin 内 audio/ 目录文件对齐; [未打包]资源待落盘) ---- */
+#define ALARM_WAV_600_1     1u   /*!< 600Hz 500on/500off 1周期   (R4 充电/R8 降功率/R20 车门) */
+#define ALARM_WAV_744_6     2u   /*!< 744Hz 500on/500off 6周期   (R7 系统故障 rank3) [未打包] */
+#define ALARM_WAV_LONG      3u   /*!< 长鸣(连续)                 (R7 rank1/2, R11 继电器) [未打包] */
+#define ALARM_WAV_SEATBELT  4u   /*!< 2Hz 短段循环(30s上限)      (R15 安全带) [未打包] */
+#define ALARM_WAV_TURN      5u   /*!< 转向 click  500ms 容器     (R16 第一次亮, 与 9 交替) */
+#define ALARM_WAV_195_6     6u   /*!< 1.95Hz 400on/400off 6循环  (R26 锁车有钥匙) [未打包] */
+#define ALARM_WAV_600_6     7u   /*!< 600Hz 500on/500off 6循环   (R28 钥匙不在车内) [未打包] */
+#define ALARM_WAV_600_3     8u   /*!< 600Hz 500on/500off 3循环   (R29/R30/R31/R32) [未打包] */
+#define ALARM_WAV_TURN_CLACK 9u  /*!< 转向 clack 500ms 容器      (R16 第二次亮, 与 5 交替) */
 
 /* ---- 指示灯动作 ---- */
 typedef enum {

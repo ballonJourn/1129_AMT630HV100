@@ -44,6 +44,7 @@ typedef enum {
     SETTINGS_FIELD_BLUETOOTH,
     SETTINGS_FIELD_VOLUME,      // 音量 0-100
     SETTINGS_FIELD_ALARM,       // 防盗报警器
+    SETTINGS_FIELD_TIME_FORMAT, // 时间制式 0=24h 1=12h
     SETTINGS_FIELD_MAX,
 } settings_field_e;
 
@@ -55,6 +56,7 @@ typedef struct {
     bool_t             bluetooth;
     uint8_t            volume;      // 音量 0-100
     settings_alarm_e   alarm;       // 防盗报警器档位
+    uint8_t            time_format; // 时间制式 0=24h 1=12h（与 vehicle 参数同量纲）
 } settings_model_t;
 
 ret_t                   settings_model_init(void);
@@ -65,6 +67,7 @@ const settings_model_t* settings_model_get_data(void);
 
 ret_t                   settings_model_set_volume(uint8_t volume);
 ret_t                   settings_model_set_alarm(settings_alarm_e alarm);
+ret_t                   settings_model_set_time_format(uint8_t fmt);
 
 END_C_DECLS
 #endif

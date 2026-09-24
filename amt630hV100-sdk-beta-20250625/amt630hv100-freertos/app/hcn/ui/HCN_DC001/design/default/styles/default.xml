@@ -108,6 +108,19 @@
     <normal bg_color="#00000000" border_color="#00000000" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#7B68C8" border_width="2" round_radius="10"/>
   </style>
+  <!-- 时间页 12h/24h 分段开关：on=深紫底白字，off=浅紫底灰字；focused 描边供按键焦点 -->
+  <style name="st_seg" font_size="26">
+    <normal bg_color="#E6E2F7" border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle" text_color="#6A6A80"/>
+    <pressed bg_color="#5D51A8" text_color="#FFFFFF"/>
+    <over bg_color="#D8D2F0" text_color="#6A6A80"/>
+    <focused bg_color="#E6E2F7" border_color="#7B68C8" border_width="3" round_radius="22" text_color="#7B68C8"/>
+  </style>
+  <style name="st_seg_on" font_size="26">
+    <normal bg_color="#5D51A8" border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle" text_color="#FFFFFF"/>
+    <pressed bg_color="#4A3F8F" text_color="#FFFFFF"/>
+    <over bg_color="#4A3F8F" text_color="#FFFFFF"/>
+    <focused bg_color="#5D51A8" border_color="#7B68C8" border_width="3" round_radius="22" text_color="#FFFFFF"/>
+  </style>
   <style name="transparent_btn" bg_color="#00000000" border_color="#00000000">
     <normal/>
     <focused border_color="#7B68C8" border_width="2" round_radius="8"/>
@@ -551,6 +564,10 @@
   <!-- 收音机调频滚轮（浅色主题）：选中行紫色高亮放大，非选中灰字不压暗 -->
   <style name="rs_ts" bg_color="#00000000" fg_color="#C9BFF0" text_align_h="center">
     <normal border_color="#00000000" mask_color="#00000000" text_color="#6A6A80" highlight_text_color="#5D51A8" highlight_font_size="30"/>
+  </style>
+  <!-- 时间设置滚轮（浅色主题）：无选中底色带，选中行深色放大，非选中灰字 -->
+  <style name="st_ts" bg_color="#00000000" fg_color="#00000000" text_align_h="center">
+    <normal border_color="#00000000" mask_color="#00000000" text_color="#6A6A80" highlight_text_color="#1A1A1A" highlight_font_size="44"/>
   </style>
 </text_selector>
 <tooltip>

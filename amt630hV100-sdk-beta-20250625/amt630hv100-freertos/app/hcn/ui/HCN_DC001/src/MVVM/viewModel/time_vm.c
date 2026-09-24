@@ -81,3 +81,10 @@ void time_vm_get_current(int32_t* hour, int32_t* minute) {
     if (hour) *hour = last_time.hour;
     if (minute) *minute = last_time.minute;
 }
+
+void time_vm_get_raw_time(int32_t* hour, int32_t* minute) {
+    // 时间设置滚轮始终按 24h 量纲显示/设置（设计稿滚轮 14/15/16），12h 只影响顶栏渲染，
+    // 故直接读 proxy 原始值，不经 convert_hour
+    if (hour) *hour = vehicle_get_time_hour();
+    if (minute) *minute = vehicle_get_time_min();
+}

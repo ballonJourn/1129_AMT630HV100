@@ -6,6 +6,7 @@
 #include "slide_view/slide_view.h"
 #include "common.h"
 #include "MVVM/viewModel/settings_vm.h"
+#include "MVVM/viewModel/time_vm.h"
 #include "view/home_view/focus_mgr.h"
 #include "MVVM/core/binding.h"
 
@@ -16,13 +17,14 @@
 /* 菜单项控件名，下标即 st_page_e（与 focus_mgr 的 s_settings_menu_names 同序） */
 static const char* const s_menu_names[ST_PAGE_MAX] = {
     "st_menu_lang", "st_menu_sound", "st_menu_bt",
-    "st_menu_display", "st_menu_system", "st_menu_alarm", "st_menu_bright",
+    "st_menu_display", "st_menu_system", "st_menu_time",
+    "st_menu_alarm", "st_menu_bright",
 };
 
 /* 内容卡标题 = 字符串资源名（用 locale_info_tr 查词后 set 文本） */
 static const char* const s_page_titles[ST_PAGE_MAX] = {
     "st_lang_title", "st_sound_title", "st_bt_title", "st_display_title",
-    "st_system_title", "st_alarm_title", "st_bright_title",
+    "st_system_title", "st_time_title", "st_alarm_title", "st_bright_title",
 };
 
 /* 互斥选项组：高亮 = opt_pill/opt_pill_on 样式切换 */
@@ -34,10 +36,13 @@ static const char* const s_brt_opts[] = { "st_brt_1", "st_brt_2", "st_brt_3" };
 /* 卡页首索引 → focus_mgr 卡域链(s_settings_card_names)的下标，链序为：
  * 0 st_lang_zh, 1 st_lang_en, 2 st_volume_slider, 3 st_bt_switch,
  * 4 st_bt_dev1, 5 st_bt_dev2, 6 st_disp_day, 7 st_disp_night,
- * 8 st_alarm_off, 9 st_alarm_low, 10 st_alarm_high,
- * 11 st_brt_1, 12 st_brt_2, 13 st_brt_3。
+ * 8 st_time_12h, 9 st_time_24h,
+ * 10 st_alarm_off, 11 st_alarm_low, 12 st_alarm_high,
+ * 13 st_brt_1, 14 st_brt_2, 15 st_brt_3。
+ * 时间页滚轮不设 focusable（SET 对 text_selector 无动作，避免按键死端，
+ * 同收音机调频页取舍；调时靠触摸滚动，按键可切 12h/24h）。
  * -1 = 系统页只有 label，卡内无可聚焦控件，开卡不进卡域（焦点留在菜单域）。 */
-static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 2, 3, 6, -1, 8, 11 };
+static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 2, 3, 6, -1, 8, 10, 13 };
 
 typedef struct {
     const char* name;
@@ -91,6 +96,14 @@ static ret_t on_brt_3(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     return settings_vm_set_brightness(3);
 }
+static ret_t on_time_12h(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_set_time_format(1);
+}
+static ret_t on_time_24h(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_set_time_format(0);
+}
 
 /* 点击映射：init 时按名 lookup 并绑定，XML 未落地时 lookup NULL → 跳过 */
 static const st_click_map_t s_clicks[] = {
@@ -105,6 +118,8 @@ static const st_click_map_t s_clicks[] = {
     { "st_brt_1",      on_brt_1      },
     { "st_brt_2",      on_brt_2      },
     { "st_brt_3",      on_brt_3      },
+    { "st_time_12h",   on_time_12h   },
+    { "st_time_24h",   on_time_24h   },
 };
 
 // ------------------------------------------------------------------
@@ -116,6 +131,9 @@ static widget_t* s_menu_scroll = NULL;
 static widget_t* s_card_title = NULL;
 static widget_t* s_card_slider = NULL;
 static widget_t* s_menu_items[ST_PAGE_MAX];
+static widget_t* s_time_hour = NULL;    // 时间页滚轮：时（00-23 文本项，value=索引即小时）
+static widget_t* s_time_min = NULL;     // 时间页滚轮：分（00-59 文本项，value=索引即分钟）
+static bool_t s_wheel_syncing = FALSE;  // 程序回填滚轮时抑制 VALUE_CHANGED 回写 model
 static st_page_e s_current_page = ST_PAGE_LANG;
 
 // ------------------------------------------------------------------
@@ -133,6 +151,24 @@ static void pill_group(const char* const* names, uint32_t num, uint32_t on_index
     }
 }
 
+/* 时间滚轮 ← model 原始时间：仅与滚轮当前值不同才回填（时间 emitter 冒泡含 colon
+ * 闪烁 2次/秒，值相等直接跳过）；s_wheel_syncing 抑制回填期间的 VALUE_CHANGED 回写，
+ * 避免"回填→事件→再写 model"回环 */
+static void sync_time_wheels(void) {
+    int32_t h = 0;
+    int32_t m = 0;
+    if (s_time_hour == NULL || s_time_min == NULL) return;
+    time_vm_get_raw_time(&h, &m);
+    s_wheel_syncing = TRUE;
+    if ((int32_t)widget_get_value(s_time_hour) != h) {
+        widget_set_prop_int(s_time_hour, WIDGET_PROP_VALUE, h);
+    }
+    if ((int32_t)widget_get_value(s_time_min) != m) {
+        widget_set_prop_int(s_time_min, WIDGET_PROP_VALUE, m);
+    }
+    s_wheel_syncing = FALSE;
+}
+
 /* 全量刷一遍设置域：由 init 快照和 settings emitter 事件驱动。
  * 主题里本 SDK 无 tr() 宏，用 locale_info_tr(locale_info(), key)（与 update_view 一致） */
 static void refresh_all(void) {
@@ -143,6 +179,13 @@ static void refresh_all(void) {
 
     if (s_root == NULL) return;
     m = settings_vm_get_data();
+
+    /* 卡标题跟随语言：open_page 只在切页时写标题，语言切换（locale 变化）须重查词。
+     * tr_text 控件由 EVT_LOCALE_CHANGED 自动重翻，C 写死的标题不在此列 */
+    if (s_card_title != NULL) {
+        widget_set_text_utf8(s_card_title,
+                             locale_info_tr(locale_info(), s_page_titles[s_current_page]));
+    }
 
     /* 语言高亮：LANG_ZH=0/LANG_EN=1，枚举值即组内下标 */
     pill_group(s_lang_opts, (uint32_t)(sizeof(s_lang_opts) / sizeof(s_lang_opts[0])),
@@ -162,6 +205,18 @@ static void refresh_all(void) {
         brt_on = 1;
     }
     pill_group(s_brt_opts, (uint32_t)(sizeof(s_brt_opts) / sizeof(s_brt_opts[0])), brt_on);
+
+    /* 时间制式分段开关高亮：st_seg_on=当前制式（0=24h 1=12h，与 model 同量纲） */
+    w = widget_lookup(s_root, "st_time_12h", TRUE);
+    if (w != NULL) {
+        widget_set_prop_str(w, WIDGET_PROP_STYLE, m->time_format ? "st_seg_on" : "st_seg");
+    }
+    w = widget_lookup(s_root, "st_time_24h", TRUE);
+    if (w != NULL) {
+        widget_set_prop_str(w, WIDGET_PROP_STYLE, m->time_format ? "st_seg" : "st_seg_on");
+    }
+    /* 时间滚轮跟随 model（开页初刷 + 外部改时经时间 emitter 也会触发，双保险） */
+    sync_time_wheels();
 
     /* 蓝牙开关图标（normal+pressed 一起切：本 SDK pressed 态不继承 normal 的内联 icon，
      * 只切 normal 时按下瞬间会闪主题默认图，教训同 radio_view.c 播放键） */
@@ -204,6 +259,31 @@ static ret_t on_menu_item(void* ctx, event_t* e) {
     (void)e;
     return settings_view_open_page((st_page_e)(intptr_t)ctx);
 }
+
+/* 时间滚轮滚动（触摸）：value 即 0-23/0-59（文本项 options 的 value=索引），
+ * 写回时间 model → vehicle_set_time → time_vm 轮询重发 → 顶栏与本页同步刷新 */
+static ret_t on_time_wheel_changed(void* ctx, event_t* e) {
+    int32_t h = 0;
+    int32_t m = 0;
+    (void)ctx; (void)e;
+    if (s_wheel_syncing) return RET_OK;
+    if (s_time_hour == NULL || s_time_min == NULL) return RET_OK;
+    h = (int32_t)widget_get_value(s_time_hour);
+    m = (int32_t)widget_get_value(s_time_min);
+    return time_vm_set_time(h, m);
+}
+
+/* 时间 emitter（与顶栏同源）：外部时间变化（MCU/车辆设置）时滚轮跟随。
+ * 事件携带的是 12h 转换后的小时，滚轮回填另读原始值，此处只当触发信号 */
+static void on_raw_time_changed(void* ctx, const void* value) {
+    (void)ctx; (void)value;
+    if (s_root == NULL) return;
+    sync_time_wheels();
+}
+
+// ------------------------------------------------------------------
+// 对外接口
+// ------------------------------------------------------------------
 
 /* 音量滑块 EVT_VALUE_CHANGED（不是点击）：拖动松手/键盘/编程设值后触发。
  * 仅当与 model 当前值不同才回写——refresh_all 编程设值同样走 slider_set_value
@@ -263,6 +343,18 @@ ret_t settings_view_init(widget_t* win) {
     /* 先 init 再订阅：首次 init 会重置 emitter，顺序反了订阅被静默清空 */
     settings_vm_init();
     MVVM_BIND(win, settings_vm_get_emitter(), on_settings_change);
+    /* time_vm_init 在 home_page 先于本 init 执行（emitter 已建立），订阅安全 */
+    MVVM_BIND(win, time_vm_get_time_emitter(), on_raw_time_changed);
+
+    /* 时间滚轮：滚动即调时（程序回填由 s_wheel_syncing 抑制） */
+    s_time_hour = widget_lookup(s_root, "st_time_hour", TRUE);
+    s_time_min = widget_lookup(s_root, "st_time_min", TRUE);
+    if (s_time_hour != NULL) {
+        widget_on(s_time_hour, EVT_VALUE_CHANGED, on_time_wheel_changed, NULL);
+    }
+    if (s_time_min != NULL) {
+        widget_on(s_time_min, EVT_VALUE_CHANGED, on_time_wheel_changed, NULL);
+    }
 
     slider = widget_lookup(s_root, "st_volume_slider", TRUE);
     if (slider != NULL) {
@@ -274,8 +366,18 @@ ret_t settings_view_init(widget_t* win) {
     return RET_OK;
 }
 
-ret_t settings_view_show_menu(void) {
+/* 菜单项高亮：当前页项 on 样式，其余普通样式（show_menu 与 open_page 共用，
+ * 点击菜单项后高亮须立即跟随——此前只有 show_menu 刷，点击路径漏刷） */
+static void refresh_menu_styles(void) {
     uint32_t i = 0;
+    for (i = 0; i < (uint32_t)ST_PAGE_MAX; i++) {
+        if (s_menu_items[i] == NULL) continue;
+        widget_set_prop_str(s_menu_items[i], WIDGET_PROP_STYLE,
+                            (i == (uint32_t)s_current_page) ? "st_menu_item_on" : "st_menu_item");
+    }
+}
+
+ret_t settings_view_show_menu(void) {
     if (s_root == NULL) return RET_FAIL;
 
     overlay_set_active(s_root, TRUE);
@@ -283,11 +385,7 @@ ret_t settings_view_show_menu(void) {
         slide_view_set_active_ex(s_card_slider, 0, FALSE);   // 归位菜单页：直接切换不出动画
     }
     /* 菜单项高亮跟随上次停留页 */
-    for (i = 0; i < (uint32_t)ST_PAGE_MAX; i++) {
-        if (s_menu_items[i] == NULL) continue;
-        widget_set_prop_str(s_menu_items[i], WIDGET_PROP_STYLE,
-                            (i == (uint32_t)s_current_page) ? "st_menu_item_on" : "st_menu_item");
-    }
+    refresh_menu_styles();
     return focus_mgr_enter_scope(FOCUS_SCOPE_SETTINGS_MENU);
 }
 
@@ -297,6 +395,7 @@ ret_t settings_view_open_page(st_page_e page) {
         return RET_BAD_PARAMS;
     }
     s_current_page = page;
+    refresh_menu_styles();   // 菜单高亮跟随点击项（触摸/按键同路径）
 
     if (s_card_title != NULL) {
         title = locale_info_tr(locale_info(), s_page_titles[page]);
@@ -350,6 +449,9 @@ ret_t settings_view_deinit(void) {
     s_menu_scroll = NULL;
     s_card_title = NULL;
     s_card_slider = NULL;
+    s_time_hour = NULL;
+    s_time_min = NULL;
+    s_wheel_syncing = FALSE;
     for (i = 0; i < (uint32_t)ST_PAGE_MAX; i++) s_menu_items[i] = NULL;
     s_current_page = ST_PAGE_LANG;
     return RET_OK;

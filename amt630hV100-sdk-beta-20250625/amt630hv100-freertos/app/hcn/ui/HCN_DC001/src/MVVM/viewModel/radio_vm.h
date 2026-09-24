@@ -1,0 +1,39 @@
+// src/MVVM/viewModel/radio_vm.h
+#ifndef RADIO_VM_H
+#define RADIO_VM_H
+
+#include "MVVM/core/emitter.h"
+
+// radio_band_e / radio_field_e / radio_model_t 及频段量纲宏
+// 全部在 model/radio_model.h 定义（model 层）；VM 层只 include 使用。
+// radio_change_t 是 VM 层的事件 payload，定义在本头里。
+#include "MVVM/model/radio_model.h"
+
+BEGIN_C_DECLS
+
+// 单 emitter 携带的事件载荷：field 标识变更字段，value 指向字段实际值。
+typedef struct {
+    radio_field_e field;
+    const void*   value;
+} radio_change_t;
+
+ret_t           radio_vm_init(void);
+mvvm_emitter_t* radio_vm_get_emitter(void);   // 单一 emitter
+
+// 领域动作转发（页面只跟 VM 打交道）
+ret_t radio_vm_set_band(radio_band_e band);
+ret_t radio_vm_tune(uint16_t freq);            // 刻度尺拖动调频
+ret_t radio_vm_scan_toggle(void);              // 搜索 开始/停止
+ret_t radio_vm_play_toggle(void);              // 播放/停止（预留 MCU 串口指令，与搜台无关）
+ret_t radio_vm_station_select(int8_t index);   // 点选电台
+ret_t radio_vm_station_step(int8_t dir);       // 上一曲(dir<0) / 下一曲(dir>0)
+
+radio_band_e         radio_vm_get_band(void);
+uint16_t             radio_vm_get_freq(void);
+const radio_model_t* radio_vm_get_data(void);
+
+const char* radio_vm_format_freq(uint16_t freq, radio_band_e band);  // "90.05" / "999"
+const char* radio_vm_format_unit(radio_band_e band);                 // "MHz" / "kHz"
+
+END_C_DECLS
+#endif

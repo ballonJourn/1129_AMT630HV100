@@ -1,68 +1,22 @@
+// src/view/view_manager.h — 全局按键分发
+// 旧 UI 的 dock 页/窗口页概念(Task 15 切新UI)已删；Task 16 进一步移除
+// menu_list_e/pages_index_e/menu_level_e/key_id_e/short_click_deal 与
+// get/set_current_level（旧 set_view/music_page/dvr_page 等引用者均已删除）。
 #ifndef VIEW_MANAGER
 #define VIEW_MANAGER
 
-#include "home_view/dock_view.h"
-
-typedef void (*short_click_deal)();
-
-typedef enum 
-{
-    KEY_SHORT_UP, 
-    KEY_SHORT_DOWN,
-
-    KEY_SHORT_SET, 
-    KEY_SHORT_BACK,
-
-}key_id_e ;
-
-typedef enum menu_level{
-    MENU_LEVEL_0 ,
-    MENU_LEVEL_1 ,
-    MENU_LEVEL_2 ,
-    MENU_LEVEL_3 , 
-}menu_level_e;
-
-
-typedef enum menu_list_item{
-    MENU_SET_TMPS     , 
-    MENU_SET_RIDE_ELE ,
-    MENU_SET_CONNECT  ,
-    MENU_SET_LANGUAGE , 
-    MENU_SET_UNIT     ,
-    MENU_SET_CLOCK    , 
-    MENU_SET_DEVICE   ,
-    MENU_SET_NUM_MAX  ,
-}menu_list_e;
-
-
-typedef enum window{
-    MAIN_PAGE ,            //有车速页面
-    DOCK_SELECT_VIEW ,     //无车速页面
-    WINDOWS_NUM_MAX ,
-}window_page_e ;
-
-typedef enum pages_index{
-    PAGE_HOME    = 0,
-    PAGE_SETTING = 1,
-    PAGE_DVR     = 2,
-}pages_index_e ;
+#include "awtk.h"
+#include <stdbool.h>
 
 ret_t view_manager_init(widget_t* parent) ;
 
-ret_t set_dock_view(dock_view_e dock_view) ;
+/* 演示模式（原 animation_ctrl.c 的 demonstration API；该旧模块 Task 16 已删，
+ * 实现迁入 view_manager.c——home_page 开屏退出、长按切换仍需使用） */
+ret_t demonstration_start();
 
-ret_t set_window_page(window_page_e type) ;
+ret_t demonstration_stop();
 
-
-int get_current_win();
-
-void set_current_win(int cur_dock) ;
-
-
-int get_current_levle();
-
-void set_current_level(int cur_level);
-
+bool get_demonstration_state();
 
 void deal_key_set_short_press();
 

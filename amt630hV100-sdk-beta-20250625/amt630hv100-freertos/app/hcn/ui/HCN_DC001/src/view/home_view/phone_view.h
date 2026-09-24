@@ -1,39 +1,13 @@
+// src/view/home_view/phone_view.h — 左面板电话页（三态：来电/通话/空闲，拉模型轮询）
 #ifndef HOME_PHONE_VIEW_H
 #define HOME_PHONE_VIEW_H
-#include "common.h"
 
-enum home_phone_com{
-    PHONE_STATE_IMG,
-    PHONE_TIPS     ,
-    PHONE_NUMBER   ,
+#include "awtk.h"
 
-    PHONE_NUM_MAX  ,
-};
+BEGIN_C_DECLS
 
-typedef enum {
-    PHONE_NO_CONNECT  ,
-    PHONE_CONNECT     ,
+ret_t phone_view_init(widget_t* win);
+ret_t phone_view_deinit(void);
 
-    PHONE_VIEW_MAX ,
-}home_phone_view_e ;
-
-typedef enum {
-    CALL_INCOMMING ,  
-    CALL_OUTGOING  ,  
-    CALL_CALLING   ,
-
-    CALL_STATE_MAX ,
-}call_state_e ;
-
-
-ret_t home_phone_view_init(widget_t* parent);
-
-ret_t home_refresh_phone_state(call_state_e state);
-
-ret_t home_refresh_phone_tips(call_state_e state);
-
-ret_t home_refresh_phone_numName(const char *value);
-
-//手机通话页面
-ret_t home_refresh_phone_view(home_phone_view_e view)  ;
+END_C_DECLS
 #endif

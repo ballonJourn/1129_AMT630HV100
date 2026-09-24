@@ -2,6 +2,10 @@
 #include "awtk.h"
 #include "hcn_logic.h"
 #include "proxy/vehicle_data.h"
+#include "MVVM/model/dashboard_model.h"
+/* 自检扫动用 RPM_MAX/SPEED_MAX；原先经 hcn_logic.h→home_view_interface.h 间接获得
+ * common.h，Task 15 重写 home_view_interface.h 后显式补齐 */
+#include "view/home_view/common.h"
 #include "dashboard_state/hcn_dev_state.h"
 #include "mileage_calc.h"
 
@@ -62,9 +66,11 @@ static void handle_state_checking() {
     int rpm_value   = (int)(count * rpm_div);
     int speed_value = (int)(count * speed_div);
 
-    // printf(" handle_state_checking rpm_value = %d speed_value = %d\n" , rpm_value , speed_value);
-    home_refresh_rpm(rpm_value)  ;
-    home_refresh_speed(speed_value);
+    // printf(" handle_state_checking rpm_value = %d speed_value = %d\n", rpm_value, speed_value);
+    /* 自检指针扫动直接写 dashboard_model（不经 proxy 轮询），经 dashboard_vm →
+     * dash_view 订阅链路上屏；旧 home_refresh_rpm/speed 直推旧视图已废弃 */
+    dashboard_model_set(DASHBOARD_FIELD_RPM, &rpm_value);
+    dashboard_model_set(DASHBOARD_FIELD_SPEED, &speed_value);
 
     return ;
 }
@@ -74,15 +80,13 @@ static void handle_state_finished() {
         timer_remove(manager.timer_id);
         manager.timer_id = 0;
     }
-    
-    // home_refresh_signal_visible(FALSE);   //先打开
 
     set_check_self_state(CHECK_SELF_STATE_SUCCESS) ;
 
     manager.state       = CHECK_STATE_FINISHED ;
-
+#if ON_PC_CACLE == 0
     mileage_calc_init();
-
+#endif
     return ;
 }
 
@@ -120,9 +124,9 @@ void selfcheck_init() {
 
     rpm_div             = (double)(RPM_MAX )   / half_check_count;
     speed_div           = (double)(SPEED_MAX) / half_check_count;
-    
 
-    home_refresh_signal_visible(TRUE);
+    /* 旧 home_refresh_signal_visible(TRUE)（signal_view）已随 Task 16 删除：
+     * 新 UI 自检扫动由 dashboard 模型驱动，无需开关信号视图可见性 */
 
     manager.timer_id    = timer_add(on_handle_timer, NULL, SELF_CHECK_INTERVAL);
     if (manager.timer_id == 0) {

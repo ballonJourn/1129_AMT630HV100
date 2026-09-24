@@ -4423,6 +4423,15 @@
             <group>
                 <name>mw</name>
                 <group>
+                    <name>alarm_manage</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\alarm_manage\hcn_alarm_manage.c</name>
+                    </file>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\alarm_manage\hcn_alarm_manage.h</name>
+                    </file>
+                </group>
+                <group>
                     <name>audio_manage</name>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_manage.c</name>
@@ -4672,15 +4681,6 @@
                     </file>
                 </group>
                 <group>
-                    <name>alarm_manage</name>
-                    <file>
-                        <name>$PROJ_DIR$\..\app\hcn\mw\alarm_manage\hcn_alarm_manage.c</name>
-                    </file>
-                    <file>
-                        <name>$PROJ_DIR$\..\app\hcn\mw\alarm_manage\hcn_alarm_manage.h</name>
-                    </file>
-                </group>
-                <group>
                     <name>vehicle_param</name>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\vehicle_param\vehicle_param.c</name>
@@ -4702,9 +4702,6 @@
                         <group>
                             <name>logic</name>
                             <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\logic\bluetooth_logic.c</name>
-                            </file>
-                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\logic\hcn_global.c</name>
                             </file>
                             <file>
@@ -4716,32 +4713,77 @@
                             <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\logic\mileage_calc.c</name>
                             </file>
-                            <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\logic\navigation_view_logic.c</name>
-                            </file>
-                            <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\logic\signal_view_logic.c</name>
-                            </file>
-                            <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\logic\speed_view_logic.c</name>
-                            </file>
+                        </group>
+                        <group>
+                            <name>MVVM</name>
+                            <group>
+                                <name>core</name>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\core\emitter.c</name>
+                                </file>
+                            </group>
+                            <group>
+                                <name>model</name>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\ac_model.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\dashboard_model.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\dock_model.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\light_model.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\radio_model.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\settings_model.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\ui_state_model.c</name>
+                                </file>
+                            </group>
+                            <group>
+                                <name>viewModel</name>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\ac_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\dashboard_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\dock_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\light_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\radio_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\settings_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\time_vm.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\viewModel\ui_state_vm.c</name>
+                                </file>
+                            </group>
                         </group>
                         <group>
                             <name>pages</name>
                             <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\cp_page.c</name>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\component.c</name>
                             </file>
                             <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\device_page.c</name>
                             </file>
                             <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\dvr_page.c</name>
-                            </file>
-                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\home_page.c</name>
-                            </file>
-                            <file>
-                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\link_page.c</name>
                             </file>
                             <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\update_page.c</name>
@@ -4774,15 +4816,6 @@
                         <group>
                             <name>view</name>
                             <group>
-                                <name>cp_view</name>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\cp_view\cp_page_key.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\cp_view\cp_view.c</name>
-                                </file>
-                            </group>
-                            <group>
                                 <name>device_view</name>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\device_view\device_logic.c</name>
@@ -4794,112 +4827,43 @@
                             <group>
                                 <name>home_view</name>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\animation_ctrl.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\ac_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\clock_view.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\bottom_bar_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\common.h</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\dock_music_ex_view.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\dash_view.c</name>
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\dock_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\dvr_view.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\electrical_view.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\focus_mgr.c</name>
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\home_page_key.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\home_view_interface.h</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\light_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\info_view.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\mileage_view.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\music_page_key.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\mode_ctrl.c</name>
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\music_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\navigation_view.c</name>
-                                </file>
-                                <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\phone_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\power_view.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\radio_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\signal_view.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\settings_view.c</name>
                                 </file>
                                 <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\speed_view.c</name>
-                                </file>
-                            </group>
-                            <group>
-                                <name>link_view</name>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\link_view\link_page_key.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\link_view\link_view.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\link_view\link_view_logic.c</name>
-                                </file>
-                            </group>
-                            <group>
-                                <name>set_view</name>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\brightness.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\bt_connect.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\carlink_switch.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\cycling_energy.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\device.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\display.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\language.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\radar_switch.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\set_page_key.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\set_view_interface.h</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\setting_clock.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\setting_menu.c</name>
-                                </file>
-                                <file>
-                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\set_view\unit.c</name>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\top_bar_view.c</name>
                                 </file>
                             </group>
                             <group>

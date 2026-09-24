@@ -152,6 +152,7 @@ void set_mileage_state(bool state)
   refresh_mileage = state ;
 }
 
+#if !ON_PC_CACLE
 void on_mileage_changed()
 {
   mileage_data.odo_mileage  = vehicle_get_mile_odo();
@@ -161,6 +162,14 @@ void on_mileage_changed()
 
   check_and_reset_trip();
   save_unsaved_mileage();
-  
+
   return ;
 }
+#else
+void on_mileage_changed()
+{
+  /* PC模拟器无里程计算任务，仅作占位 */
+  return ;
+}
+
+#endif

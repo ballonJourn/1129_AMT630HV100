@@ -4,11 +4,11 @@
 #include "common/navigator.h"
 
 #ifndef APP_SYSTEM_BAR
-#define APP_SYSTEM_BAR "system_bar"
+#define APP_SYSTEM_BAR ""
 #endif /*APP_SYSTEM_BAR*/
 
 #ifndef APP_BOTTOM_SYSTEM_BAR
-#define APP_BOTTOM_SYSTEM_BAR "system_bar_b"
+#define APP_BOTTOM_SYSTEM_BAR ""
 #endif /*APP_BOTTOM_SYSTEM_BAR*/
 
 #ifndef APP_START_PAGE

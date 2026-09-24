@@ -1,75 +1,68 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include "set_view/set_page_key.h"
-#include "home_view/home_view_interface.h"
-#include "set_view/set_view_interface.h"
+#include "view/home_view/common.h"            /* HOME_PAGE/DEVICE_PAGE 等窗口名常量 */
+#include "view/home_view/home_page_key.h"
+#include "view/home_view/focus_mgr.h"
+#include "MVVM/viewModel/ui_state_vm.h"
 #include "device_view/device_logic.h"
-#include "proxy/vehicle_data.h"
+#include "proxy/vehicle_data.h"               /* ON_PC_CACLE 宏定义（固件侧专用 include 依赖它） */
+#include "proxy/bluetooth_data.h"
 #include "common/navigator.h"
 #include "view_manager.h"
-#include "home_view/dvr_view.h"
-#include "link_view/link_page_key.h"
-#include "cp_view/cp_page_key.h"
-#include "proxy/vehicle_time.h"
-#include "proxy/bluetooth_data.h"
 #include "logic/hcn_selfcheck.h"
 #include "logic/mileage_calc.h"
 #if !ON_PC_CACLE
 #include "key_module/hcn_key_common.h"
 #include "uart_communicate/hcn_uart_send_cmd.h"
 #endif
-#include "vehicle_param/vehicle_param.h"
 
 #define OTA_PAGE_INTERVAL 35
 
-static dock_view_e current_dock = ICON_INFO ;     
-
-//初始状态为0级别 进去music 、setting为一级  setting进入选项为二级 时间调整为三级
-static menu_level_e current_level = MENU_LEVEL_0 ;   
-
+/* 旧UI的current_dock/current_level菜单栈已由 focus_mgr 焦点域取代，
+ * Task 16 删除全部旧引用者后 current_level 及 get/set_current_level 一并移除 */
 static bool ready_press = true ;
 
-const char* window_name_str[WINDOWS_NUM_MAX] = {
-    "pages" , "dock_slider_view" 
-} ;
+/* home 是否处于"根域且无覆盖层"（BACK 长按清里程 / 超长按进 DEVICE_PAGE 的门禁）。
+ * 只看焦点域不够：触摸打开弹层/设置时焦点可能仍留在原域，故同时查 ui_state 覆盖层 */
+static bool_t is_home_root_idle(void)
+{
+    widget_t* top_win_ = window_manager_get_top_window(window_manager());
+    const ui_state_model_t* m = ui_state_vm_get_data();
 
-static widget_t* window_page[WINDOWS_NUM_MAX] = { NULL };
+    if (top_win_ == NULL || !tk_str_eq(top_win_->name, HOME_PAGE))
+        return FALSE;
+
+    if (focus_mgr_current_scope() != FOCUS_SCOPE_ROOT)
+        return FALSE;
+
+    if (m != NULL && (m->settings_mode || m->radio_search))
+        return FALSE;
+
+    return TRUE;
+}
 
 #define HCN_KEY_DISPATCH(keyType)      do {                                                           \
             widget_t* top_win_ = window_manager_get_top_window(window_manager());                     \
+            const char* top_win_name = (top_win_ != NULL) ? top_win_->name : NULL;                    \
             if (top_win_ == NULL) return;                                                             \
-            const char* top_win_name = top_win_->name;                                                \
             if (tk_str_eq(top_win_name, HOME_PAGE)) {                                                 \
-                if ((current_level) == (MENU_LEVEL_0)) {                                              \
-                    home_page_deal_key_##keyType();                                                   \
-                } else if (((current_level) == (MENU_LEVEL_1)) && ((current_dock) == (ICON_MUSIC))) { \
-                    music_page_deal_key_##keyType();                                                  \
-                } else {                                                                              \
-                    set_page_deal_key_##keyType();                                                    \
-                }                                                                                     \
-            } else if (tk_str_eq(top_win_name, LINK_PAGE)) {                                          \
-                link_page_deal_key_##keyType();                                                       \
-            } else if (tk_str_eq(top_win_name, CP_PAGE)) {                                            \
-                cp_page_deal_key_##keyType();                                                          \
-            }else if (tk_str_eq(top_win_name, DVR_PAGE)) {                                            \
-                dvr_page_deal_key_##keyType();                                                        \
-            }else if  (tk_str_eq(top_win_name, DEVICE_PAGE)) {                                        \
+                home_page_deal_key_##keyType();                                                       \
+            } else if (tk_str_eq(top_win_name, DEVICE_PAGE)) {                                        \
                 device_page_deal_key_##keyType();                                                     \
             }                                                                                         \
-        } while(0);        
+        } while(0);
 
 
-static ret_t on_key_event(void* ctx, event_t* e) 
+static ret_t on_key_event(void* ctx, event_t* e)
 {
     key_event_t* evt = (key_event_t*)e;
     uint32_t key     = evt->key;
 
     if (e->type == EVT_KEY_DOWN){
-        switch (key) 
+        switch (key)
         {
             case TK_KEY_w:
                 deal_key_up_short_press() ;
-                // navigator_switch_to(DEVICE_PAGE , false) ;
                 break;
             case TK_KEY_s:
                 deal_key_down_short_press();
@@ -94,13 +87,13 @@ static ret_t on_key_event(void* ctx, event_t* e)
         {
             navigator_switch_to(DEVICE_PAGE , false) ;
         }
-        
+
     }
     return RET_OK;
 }
 
 #if !ON_PC_CACLE
-static void hcn_key_handle(uint8_t id) 
+static void hcn_key_handle(uint8_t id)
 {
 
     printf( "set_key_cb key = %d \n", id) ;
@@ -117,31 +110,13 @@ static void hcn_key_handle(uint8_t id)
         case  BACK_KEY_SHORT_PR :
                 deal_key_back_short_press() ;
                 break;
-            
+
         case  BACK_KEY_LONG_PR:
-                {
-                    widget_t* top_win_ = window_manager_get_top_window(window_manager());
-                    if (top_win_ != NULL && tk_str_eq(top_win_->name, CP_PAGE)) {
-                        cp_page_deal_key_back_long();
-                    } else {
-                        deal_key_back_long_press();
-                    }
-                }
+                deal_key_back_long_press();
                 break;
 
         case  SET_KEY_SHORT_PR  :
                 deal_key_set_short_press()  ;
-                break;
-
-        case  SET_KEY_LONG_PR :
-                {
-                    widget_t* top_win_ = window_manager_get_top_window(window_manager());
-                    if (top_win_ == NULL) return;
-                    const char* top_win_name = top_win_->name;
-                    if (tk_str_eq(top_win_name, CP_PAGE)) {
-                        cp_page_deal_key_set_long();
-                    }
-                }
                 break;
 
         case  UP_KEY_SHORT_PR   :
@@ -153,9 +128,6 @@ static void hcn_key_handle(uint8_t id)
                 break;
 
         case  SET_KEY_SUPER_LONG_PR :
-                if (vehicle_get_data(VEH_CARLINK_CP_STATUS) == 2) {
-                    break;
-                }
                 deal_key_super_long_press() ;
                 break;
         default:
@@ -169,7 +141,7 @@ ret_t on_idle_queue(const idle_info_t* idle)
 {
     if (NULL == idle)
         return RET_REMOVE;
-    
+
     uint8_t key = (uint8_t)(uintptr_t)idle->ctx ;
 
     hcn_key_handle(key) ;
@@ -179,7 +151,7 @@ ret_t on_idle_queue(const idle_info_t* idle)
 
 static uint32_t g_key_queued_count = 0;
 
-static void hcn_key_cb(uint8_t id) 
+static void hcn_key_cb(uint8_t id)
 {
     g_key_queued_count++;
     ret_t ret = idle_queue(on_idle_queue ,(void*)(uintptr_t)id) ;
@@ -195,10 +167,13 @@ static uint64_t start_time = 0 ;
 
 ret_t view_manager_init(widget_t* parent)
 {
+    /* 幂等守卫：EVT_KEY_DOWN/LONG_PRESS 挂在 window_manager（生命周期=整机）上，
+     * home_page 重建（如主题切换重开窗口）会再次 init——重复挂接会导致一次按键
+     * 分发多次。window_manager 级回调只需挂一次，重复调用直接返回 */
+    static bool_t s_key_hooked = FALSE;
+
     if(parent == NULL) return RET_FAIL;
-    for (size_t i = 0; i < WINDOWS_NUM_MAX; i++){
-        window_page[i] = widget_lookup(parent, window_name_str[i], TRUE);
-    }
+    if (s_key_hooked) return RET_OK;
 
     widget_on( window_manager(), EVT_KEY_DOWN,       on_key_event, NULL);
     widget_on( window_manager(), EVT_KEY_LONG_PRESS, on_key_event, NULL);
@@ -208,72 +183,9 @@ ret_t view_manager_init(widget_t* parent)
 #endif
 
     start_time = time_now_s();
+    s_key_hooked = TRUE;
 
     return RET_OK ;
-}
-
-void update_page_info() 
-{
-    int min = vehicle_get_time_hour();
-    int sec = vehicle_get_time_min();
-    refresh_clock(min , sec);
-}
-
-
-ret_t set_dock_view(dock_view_e dock_view)
-{
-    if (window_page[DOCK_SELECT_VIEW])
-    {
-        slide_view_set_active_ex(window_page[DOCK_SELECT_VIEW] , dock_view , FALSE ) ;
-    }
-
-    set_current_win(dock_view) ;
-
-    home_refresh_dock_icon(dock_view) ;
-
-    set_window_page( dock_view == ICON_SETTING );
-
-    return RET_OK;
-}
-
-ret_t set_window_page(window_page_e type)
-{
-    if (window_page[MAIN_PAGE])
-    {
-        pages_t *page = PAGES(window_page[MAIN_PAGE]) ;
-
-        if(page->active != type )
-        {
-            // update_page_info() ;
-            pages_set_active(window_page[MAIN_PAGE] , type);
-
-        }
-    }
-
-    return RET_OK;
-}
-
-
-int get_current_win(){
-
-    return  current_dock ;
-}
-
-void set_current_win(int cur_dock){
-
-    current_dock = cur_dock ;
-}
-
-
-int get_current_levle(){
-
-    return  current_level ;
-}
-
-
-void set_current_level(int cur_level){
-
-    current_level = cur_level ;
 }
 
 
@@ -296,25 +208,23 @@ void deal_key_back_short_press()
         vehicle_calling_hung_up();
     else
         HCN_KEY_DISPATCH(back);
-    
+
     return ;
 }
-    
+
+
 void deal_key_back_long_press()
 {
-    if (ICON_INFO == get_current_win() 
-        && MENU_LEVEL_0 == get_current_levle())
+    /* BACK 长按清小计里程：旧条件"信息页+根层级"在新UI下等价于 home 根域且无覆盖层 */
+    if (is_home_root_idle())
     {
 #if !ON_PC_CACLE
         mileage_clear_trip();
 #endif
         printf("mileage_clear_trip \n");
-
-        // extern void tk_mem_dump ();
-        // tk_mem_dump ();
     }
-    
 }
+
 
 void deal_key_up_short_press()
 {
@@ -331,16 +241,15 @@ void deal_key_down_short_press()
 
 void deal_key_super_long_press()
 {
+    /* 超长按进 DEVICE_PAGE：开机后 OTA_PAGE_INTERVAL 秒内且 home 处于根域才放行 */
     uint64_t currentTime = time_now_s();
-    if ( ((currentTime - start_time ) <= OTA_PAGE_INTERVAL )
-            &&ICON_INFO == get_current_win() 
-            && MENU_LEVEL_0 == get_current_levle()  )
+    if ( ((currentTime - start_time ) <= OTA_PAGE_INTERVAL ) && is_home_root_idle() )
     {
         navigator_switch_to(DEVICE_PAGE , false) ;
     }
-    else  
+    else
         printf("Can not open! Timer Interval = [%llu] or Focused Item Not the First One \n" ,currentTime - start_time);
-    
+
     return  ;
 }
 
@@ -355,3 +264,31 @@ bool get_ready_press_state()
 {
     return ready_press ;
 }
+
+
+/* ── 演示模式（自旧 animation_ctrl.c 迁入，Task 16） ──
+ * 原实现依赖 home XML 的 "animation_demo" 动画器驱动 UI 轮播；
+ * 新 home_page.xml 无该动画器，start 仅置位（animation 调用为安全空操作），
+ * 状态位仍有效：演示期间 timer_refresh_50_ms 暂停数据刷新 */
+static bool is_demo_state = false ;
+
+ret_t demonstration_start()
+{
+    widget_start_animator(NULL , "animation_demo");
+    is_demo_state = true ;
+
+    return RET_OK ;
+}
+
+ret_t demonstration_stop()
+{
+    widget_stop_animator(NULL , "animation_demo");
+    is_demo_state = false ;
+    return RET_OK ;
+}
+
+bool get_demonstration_state()
+{
+    return is_demo_state ;
+}
+

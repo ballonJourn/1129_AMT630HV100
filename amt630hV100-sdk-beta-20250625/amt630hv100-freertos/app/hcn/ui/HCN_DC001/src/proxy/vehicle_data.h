@@ -2,7 +2,7 @@
 #define VEHICLE_SIGNAL_H
 
 #include <stdint.h>
-#define ON_PC_CACLE   0
+#define ON_PC_CACLE   1
 
 typedef enum signal{
     VEH_GMS            ,
@@ -20,6 +20,16 @@ typedef enum signal{
 
     VEH_SIGNAL_MAX     ,
 }veh_signal_e;
+
+/* 显示模式码：旧 view/set_view/display.h 已删（Task 16），该枚举属于数据域，
+ * 迁到本数据层头（producer vehicle_data.c / consumer hcn_global.c、settings_vm.c
+ * 均已包含本头）。取值与旧 display_option_e 一致（0/1/2） */
+typedef enum {
+    DISPLAY_AUTO_OPTION   ,
+    DISPLAY_DAY_OPTION    ,
+    DISPLAY_NIGHT_OPTION  ,
+    DISPLAY_OPTION_MAX    ,
+}display_option_e ;
 
 
 int32_t vehicle_get_data_signal_lamp(veh_signal_e lamp);

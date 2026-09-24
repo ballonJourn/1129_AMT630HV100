@@ -1,121 +1,95 @@
+// src/view/home_view/home_page_key.c — 按键 → focus_mgr 桥
+// UP/DOWN 在当前域内移动；SET 根域确认后按下钻规则进压栈域，压栈域内确认当前项；
+// BACK 覆盖层(搜索弹层/设置)优先，再走 focus_mgr 弹栈。
 #include "home_page_key.h"
-#include "../view_manager.h"
-#include "view/set_view/setting_menu.h"
-#include "view/set_view/set_page_key.h"
-#include "home_view_interface.h"
-#include "common/navigator.h"
-#include "proxy/bluetooth_data.h"
-#include "proxy/vehicle_argument.h"
-#include "vehicle_param/vehicle_param.h"
+#include "awtk.h"
+#include "view/home_view/focus_mgr.h"
+#include "view/home_view/settings_view.h"
+#include "MVVM/viewModel/ui_state_vm.h"
 
-void home_page_deal_key_set()
-{
-    int index = get_current_win();
-    switch (index)
-    {
-        case ICON_INFO:
-            /* code */
-            break;
-        case ICON_NAVI:
-            if (vehicle_get_param_carlink_type() == 1) {
-                navigator_switch_to(LINK_PAGE, false);
-            } else if (vehicle_get_param_carlink_type() == 0) {
-                if (MENU_LEVEL_0 != get_current_levle()) {
-                    break;
-                }
-                {
-                    int32_t cp_status = vehicle_get_data(VEH_CARLINK_CP_STATUS);
-                    if (cp_status == 2) {
-                        /* 用户之前主动退出CP页面，恢复到CarPlay前台 */
-                        vehicle_set_data(VEH_CARLINK_CP_STATUS, 1);
-                        {
-                            extern void carlink_send_key_event(uint8_t key, bool pressed);
-                            carlink_send_key_event(20, true);
-                        }
-                    } else if (cp_status == 1) {
-                        /* CarPlay已连接但不知为何回到了home，直接切到CP页面 */
-                        navigator_switch_to(CP_PAGE, false);
-                    } else {
-                        /* cp_status == 0: 未连接，打开CP引导页等待连接 */
-                        navigator_switch_to(CP_PAGE, false);
-                    }
-                }
-            }
-            break;
-        case ICON_MUSIC:
-            set_current_level(MENU_LEVEL_1);
-            animation_play_out();
-            music_ex_view_init();
-            break;
-        case ICON_PHONE:
-            // if (vehicle_buluetooth_is_calling())
-            //     vehicle_calling_pick_up();
-            break;
-        case ICON_SETTING:
-            set_current_level(MENU_LEVEL_1);
-            setting_menu_set_focused_item(get_current_menu_index());
-            break;
-        case ICON_DVR:
-            /* Open DVR as independent transparent window ON TOP of home_page.
-             * MUST NOT use navigator_replace() — that destroys home_page,
-             * but global timers (50ms/500ms) still reference home_page widgets
-             * through static pointers, causing Data Abort on freed memory.
-             * navigator_to() keeps home_page alive underneath. */
-            navigator_to(DVR_PAGE);
-            break;
-        default:
-            break;
-    }
+// up/down：当前域内移动
+ret_t home_page_deal_key_up(void) {
+    return focus_mgr_move(FOCUS_DIR_UP);
 }
 
-void home_page_deal_key_back()
-{
-    int index = get_current_win();
-    switch (index)
-    {
-    case ICON_INFO:
-        /* code */
-        break;
-    case ICON_NAVI:
-        break;
-    case ICON_MUSIC:
-        
-        break;
-    case ICON_PHONE:
-        // if (vehicle_buluetooth_is_calling())
-        // {
-        //     vehicle_calling_hung_up();
-        //     calling_animation_stop();
-        // }
-        
-        break;
-    case ICON_SETTING:
-        break;
+ret_t home_page_deal_key_down(void) {
+    return focus_mgr_move(FOCUS_DIR_DOWN);
+}
+
+// SET：压栈域→确认当前项；根域→确认后按状态下钻（enter_scope_at 带页首索引，
+// 焦点不落在 slide_view 隐藏页——该 API 含链式有效可见检查）
+ret_t home_page_deal_key_set(void) {
+    focus_scope_e scope = focus_mgr_current_scope();
+    const ui_state_model_t* m = NULL;
+
+    if (scope != FOCUS_SCOPE_ROOT) {
+        return focus_mgr_confirm();
+    }
+
+    /* 覆盖层快照必须先于 confirm：触摸打开设置/搜索弹层时焦点仍留在根域，
+     * 此时 confirm 会再次点击 rc_settings/rs_search_btn 等入口，把 settings_mode/
+     * radio_search 翻回 FALSE（一次 SET 产生"退出覆盖层+下钻"双动作），
+     * 故覆盖层开着时跳过 confirm，直接走覆盖层自己的入口 */
+    m = ui_state_vm_get_data();
+    if (m != NULL && m->settings_mode) {
+        /* 设置菜单域：显隐+焦点统一由 settings_view 管 */
+        return settings_view_show_menu();
+    }
+    if (m != NULL && m->radio_search) {
+        /* 收音机搜索弹层：焦点进搜索域（rs_search_btn 页首=0） */
+        return focus_mgr_enter_scope_at(FOCUS_SCOPE_RADIO_SEARCH, 0);
+    }
+
+    focus_mgr_confirm();  /* 根域：点击 dock/右列按钮驱动 ui_state */
+
+    m = ui_state_vm_get_data();
+    if (m == NULL) {
+        return RET_OK;
+    }
+    if (m->settings_mode) {
+        /* 本次 confirm 点击 rc_settings 把设置打开（快照时还是关的）：
+         * 设置已显示但焦点仍在根域，必须进菜单域，否则焦点会按下方分支
+         * 落进被设置遮挡的左/右面板（面板控件 own-flag 与 slide_view 活动页
+         * 均感知不到容器被隐藏，enter_scope_at 必成功） */
+        return settings_view_show_menu();
+    }
+    if (m->right_panel != UI_RIGHT_CAR) {
+        /* 右面板域：空调页首 rp_ac_off(0) / 灯光页首 rp_lt_auto(9)
+         * （链序见 focus_mgr.c s_right_panel_names，索引 0..8 空调、9..12 灯光） */
+        return focus_mgr_enter_scope_at(FOCUS_SCOPE_RIGHT_PANEL,
+                                        m->right_panel == UI_RIGHT_AC ? 0 : 9);
+    }
+    /* dock 项 → 左面板域（页首索引：音乐 0 / 收音机 3 / 电话 6） */
+    switch (m->dock_tab) {
+    case UI_DOCK_MUSIC:
+        return focus_mgr_enter_scope_at(FOCUS_SCOPE_LEFT_PANEL, 0);
+    case UI_DOCK_RADIO:
+        return focus_mgr_enter_scope_at(FOCUS_SCOPE_LEFT_PANEL, 3);
+    case UI_DOCK_PHONE:
+        return focus_mgr_enter_scope_at(FOCUS_SCOPE_LEFT_PANEL, 6);
     default:
         break;
     }
-    
+    return RET_OK;
 }
 
-void home_page_deal_key_down ()
-{
-    int index =  get_current_win() ;
-    index = index + 1 ;
-    if (index == ICON_MUSIC_EX) index++ ;  /* skip music_ex */
-    if (index > ICON_DVR) index = ICON_INFO ;
+// BACK：覆盖层优先（触摸打开弹层/设置时焦点可能仍留在原域，不能只看焦点域）
+ret_t home_page_deal_key_back(void) {
+    const ui_state_model_t* m = ui_state_vm_get_data();
 
-    //刷新页面
-    set_dock_view(index) ;
-}
-
-void home_page_deal_key_up   ()
-{
-    int index =  get_current_win() ;
-    index = index - 1 ;
-    if (index == ICON_MUSIC_EX) index-- ;  /* skip music_ex */
-    if (index < ICON_INFO) index = ICON_DVR ;
-
-    //刷新页面
-    set_dock_view(index) ;
-    
+    if (m != NULL && m->radio_search) {
+        /* 收音机搜索弹层：mode_ctrl 负责隐藏+焦点回根 */
+        return ui_state_vm_set_radio_search(FALSE);
+    }
+    if (m != NULL && m->settings_mode) {
+        if (focus_mgr_current_scope() == FOCUS_SCOPE_SETTINGS_CARD) {
+            /* 内容卡→菜单域（重显菜单+焦点回菜单） */
+            return settings_view_show_menu();
+        }
+        settings_view_hide();
+        /* mode_ctrl 负责恢复显隐+焦点回根 */
+        ui_state_vm_set_settings_mode(FALSE);
+        return RET_OK;
+    }
+    return focus_mgr_back();   /* 左/右面板域→根域；根域无操作 */
 }

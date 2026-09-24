@@ -1,31 +1,13 @@
+// src/view/home_view/music_view.h — 左面板音乐页（蓝牙音乐：拉模型 500ms 轮询）
 #ifndef HOME_MUSIC_VIEW_H
 #define HOME_MUSIC_VIEW_H
-#include "common.h"
 
+#include "awtk.h"
 
-enum music_com{
-    MUSIC_IMAGE   ,
-    MUSIC_TITLE   ,
-    MUSIC_LYRIC   ,
+BEGIN_C_DECLS
 
-    MUSIC_NUM_MAX ,
-};
+ret_t music_view_init(widget_t* win);
+ret_t music_view_deinit(void);
 
-
-ret_t home_dock_music_view_init(widget_t* parent);
-
-ret_t home_refresh_music_image(char *blueMusicImg ) ;
-
-ret_t home_refresh_music_title(char *title);
-
-ret_t home_refresh_music_lyric(char *lyric);
-
-
-
-
-
-
-
-
-
+END_C_DECLS
 #endif

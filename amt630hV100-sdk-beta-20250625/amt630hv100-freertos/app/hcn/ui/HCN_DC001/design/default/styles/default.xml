@@ -22,6 +22,36 @@
     <over icon="arrow_down_o"/>
     <pressed icon="arrow_down_p"/>
   </style>
+  <style name="dock_item" bg_color="#00000000" border_color="#7B68C8" border_width="2" round_radius="16">
+    <normal border_color="#00000000" border_width="1" round_radius="0"/>
+    <focused/>
+    <pressed/>
+  </style>
+  <style name="icon_btn" bg_color="#EAE6FA">
+    <normal bg_color="#00000000" border_color="#00000000"/>
+    <focused border_color="#7B68C8" border_width="2" round_radius="12"/>
+    <pressed round_radius="12"/>
+  </style>
+  <style name="mode_row" font_size="28" text_color="#4A4A5A">
+    <normal bg_color="#00000000" border_color="#00000000" icon_at="left" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#7B68C8" border_width="2" round_radius="12"/>
+    <pressed bg_color="#00000000" round_radius="12"/>
+  </style>
+  <style name="mode_row_on" font_size="28" round_radius="12" text_color="#5D51A8">
+    <normal bg_color="#00000000" border_color="#00000000" border_width="2" icon_at="left" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#8E70FF" border_width="3"/>
+    <pressed bg_color="#00000000" text_color="#4A4A5A"/>
+  </style>
+  <style name="opt_pill" border_color="#00000000" font_size="32" round_radius="36" text_color="#6A6A80">
+    <normal bg_color="#00000000" border_width="2" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#7B68C8" border_width="2" round_radius="0"/>
+    <pressed bg_color="#00000000" bg_image="setting_selected" bg_image_draw_type="scale" text_color="#FFFFFF"/>
+  </style>
+  <style name="opt_pill_on" bg_image="setting_selected" bg_image_draw_type="scale" border_color="#00000000" font_size="32" round_radius="0" text_color="#FFFFFF">
+    <normal bg_color="#00000000" border_width="1" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#7B68C8" border_width="2"/>
+    <pressed bg_color="#00000000" round_radius="36"/>
+  </style>
   <style name="scroll_down" bg_color="#F2F2F2">
     <normal icon="arrow_down_n"/>
     <disable bg_color="#F2F2F266" border_color="#C2C2C266" icon="arrow_down_d"/>
@@ -69,6 +99,19 @@
     <disable bg_color="#F2F2F266" border_color="#C2C2C266" icon="arrow_up_d"/>
     <over icon="arrow_up_o"/>
     <pressed icon="arrow_up_p"/>
+  </style>
+  <style name="st_menu_item" font_size="38">
+    <normal bg_color="#00000000" border_color="#00000000" text_align_h="center" text_align_v="middle" text_color="#6A6A80"/>
+    <focused border_color="#7B68C8" border_width="3" round_radius="10" text_color="#7B68C8"/>
+  </style>
+  <style name="st_menu_item_on" font_size="38" text_color="#7B68C8">
+    <normal bg_color="#00000000" border_color="#00000000" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#7B68C8" border_width="2" round_radius="10"/>
+  </style>
+  <style name="transparent_btn" bg_color="#00000000" border_color="#00000000">
+    <normal/>
+    <focused border_color="#7B68C8" border_width="2" round_radius="8"/>
+    <pressed/>
   </style>
 </button>
 <calibration_win>
@@ -205,6 +248,9 @@
   <style name="music_lyrics">
     <normal text_color="#9E9E9E"/>
   </style>
+  <style name="panel_text">
+    <normal font_size="30" text_align_h="center" text_align_v="middle" text_color="#4A4A5A"/>
+  </style>
 </hscroll_label>
 <image>
   <style name="default">
@@ -221,13 +267,38 @@
     <normal/>
     <disable/>
   </style>
-  <style name="call_tips" text_color="#FFFFFF" font_size="24">
+  <style name="bb_label">
+    <normal font_size="26" text_color="#8A8A9F"/>
+  </style>
+  <style name="bb_value">
+    <normal font_size="34" text_align_v="bottom" text_color="#1A1A1A"/>
+  </style>
+  <style name="call_tips" font_size="24" text_color="#FFFFFF">
     <normal bg_color="#000000B4"/>
     <disable/>
   </style>
   <style name="clock_option" font_size="101" text_color="#083557">
     <normal/>
     <selected bg_color="#0085A464" selected_text_color="#00000000"/>
+  </style>
+  <style name="dash_gear">
+    <normal font_size="48" text_align_h="center" text_align_v="middle" text_color="#7B68C8"/>
+  </style>
+  <style name="dash_speed">
+    <normal font_name="default_2" font_size="120" text_align_h="center" text_align_v="middle" text_color="#2B2B4A"/>
+  </style>
+  <style name="dash_unit">
+    <normal font_size="36" text_align_h="center" text_align_v="middle" text_color="#9A8FD0"/>
+  </style>
+  <style name="mileage_unit" text_color="#B06412">
+    <normal/>
+    <disable/>
+  </style>
+  <style name="panel_text">
+    <normal font_size="30" text_align_h="center" text_align_v="middle" text_color="#4A4A5A"/>
+  </style>
+  <style name="panel_tip">
+    <normal font_size="22" text_align_h="center" text_align_v="middle" text_color="#9A9AB0"/>
   </style>
   <style name="ride_menu" font_size="25" round_radius="10" text_color="#083557">
     <normal bg_color="#FFFFFFCC"/>
@@ -241,9 +312,11 @@
     <normal bg_image="" text_color="#08355780"/>
     <selected bg_image="setting_selected" selected_text_color="#00000000" text_color="#083557"/>
   </style>
-  <style name="mileage_unit" text_color="#B06412">
-    <normal/>
-    <disable/>
+  <style name="st_title">
+    <normal font_size="34" text_align_h="center" text_align_v="middle" text_color="#1A1A1A"/>
+  </style>
+  <style name="tb_text">
+    <normal font_size="40" text_align_v="middle" text_color="#1A1A1A"/>
   </style>
 </label>
 <line_number>
@@ -319,6 +392,9 @@
   <style name="default" round_radius="6">
     <normal bg_color="#08355719" border_color="#D8D8D8" fg_color="#083557" text_color="#444444"/>
     <disable bg_color="#D8D8D866" border_color="#D8D8D866" fg_color="#338FFF66" text_color="#44444466"/>
+  </style>
+  <style name="batt_bar">
+    <normal bg_color="#E4E4F0" fg_color="#22C55E" round_radius="6" text_color="#00000000"/>
   </style>
 </progress_bar>
 <progress_circle>
@@ -406,6 +482,9 @@
     <over icon="rounded_o"/>
     <pressed icon="rounded_p"/>
   </style>
+  <style name="volume_slider">
+    <normal bg_color="#D9D5F0" fg_color="#5D51A8" text_color="#00000000"/>
+  </style>
 </slider>
 <spin_box>
   <style name="default" bg_color="#F7F7F7" border_color="#C2C2C2" margin_left="5" selected_bg_color="#B5D7FD" selected_text_color="#010101" text_align_h="left" text_color="#444444">
@@ -468,6 +547,10 @@
   <style name="default" bg_color="#083557" fg_color="#C2C2C2" text_align_h="center">
     <normal border_color="#C2C2C2" mask_color="#404040" text_color="#444444"/>
     <disable border_color="#C2C2C266" mask_color="#C0C0C0" text_color="#44444466"/>
+  </style>
+  <!-- 收音机调频滚轮（浅色主题）：选中行紫色高亮放大，非选中灰字不压暗 -->
+  <style name="rs_ts" bg_color="#00000000" fg_color="#C9BFF0" text_align_h="center">
+    <normal border_color="#00000000" mask_color="#00000000" text_color="#6A6A80" highlight_text_color="#5D51A8" highlight_font_size="30"/>
   </style>
 </text_selector>
 <tooltip>

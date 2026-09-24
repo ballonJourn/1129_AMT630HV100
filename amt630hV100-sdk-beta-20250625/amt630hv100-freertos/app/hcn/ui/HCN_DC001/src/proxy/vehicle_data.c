@@ -2,7 +2,6 @@
 #include <stdbool.h>
 #include "vehicle_data.h"
 #include "view/home_view/common.h"
-#include "view/set_view/display.h"
 #include "vehicle_param/vehicle_param.h"
 
 #if !ON_PC_CACLE
@@ -120,14 +119,15 @@ int32_t vehicle_get_data_remain_battary()
 }
 
 //mode  0：day 1:night
-int32_t vehicle_get_data_current_display() 
+int32_t vehicle_get_data_current_display()
 {
 #if !ON_PC_CACLE
     int32_t value = vehicle_get_data(VEH_CUR_DISPALY_MODE);
-    return ( value == 0 ) ? DIAPLAY_DAY_OPTION : DIAPLAY_NIGHT_OPTION ;
+    /* 显示模式码枚举见 vehicle_data.h（display_option_e） */
+    return ( value == 0 ) ? DISPLAY_DAY_OPTION : DISPLAY_NIGHT_OPTION ;
 #endif
 
-    return 0 ; 
+    return 0 ;
 }
 
 const char* veicle_get_data_version()

@@ -1,7 +1,9 @@
 #ifndef _HCH_LOGIC_H__
 #define _HCH_LOGIC_H__
 
-#include "view/home_view/home_view_interface.h"
+#include "awtk.h"
+/* Task 16：set_view_init/home_view_init 已随旧 UI 模块删除；
+ * 本头仅保留 home_page.c 接线的旧链路定时器接口 */
 
 typedef enum
 {
@@ -13,10 +15,6 @@ typedef enum
 
     REFRESH_TIMER_NUM_MAX,
 }timer_type_e;
-
-ret_t set_view_init(widget_t * win);
-
-ret_t home_view_init(widget_t * view) ;
 
 ret_t home_timer_init();
 

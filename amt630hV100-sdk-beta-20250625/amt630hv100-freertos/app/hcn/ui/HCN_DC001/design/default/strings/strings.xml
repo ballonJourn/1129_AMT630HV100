@@ -334,3 +334,155 @@ Cancel to keep current</language>
 %s
 to use CarPlay</language>
 </string>
+<string name="ac_off">
+  <language name="zh_CN">关闭</language>
+  <language name="en_US">Off</language>
+</string>
+<string name="ac_vent">
+  <language name="zh_CN">通风</language>
+  <language name="en_US">Vent</language>
+</string>
+<string name="ac_cool">
+  <language name="zh_CN">制冷</language>
+  <language name="en_US">Cool</language>
+</string>
+<string name="ac_heat">
+  <language name="zh_CN">制热</language>
+  <language name="en_US">Heat</language>
+</string>
+<string name="ac_defrost">
+  <language name="zh_CN">除雾</language>
+  <language name="en_US">Defrost</language>
+</string>
+<string name="ac_tip">
+  <language name="zh_CN">开启空调将降低可行驶里程</language>
+  <language name="en_US">AC reduces driving range</language>
+</string>
+<string name="light_auto">
+  <language name="zh_CN">自动</language>
+  <language name="en_US">Auto</language>
+</string>
+<string name="light_low">
+  <language name="zh_CN">近光灯</language>
+  <language name="en_US">Low beam</language>
+</string>
+<string name="light_position">
+  <language name="zh_CN">示廓灯</language>
+  <language name="en_US">Position</language>
+</string>
+<string name="light_tip">
+  <language name="zh_CN">建议开启自动灯光</language>
+  <language name="en_US">Auto light recommended</language>
+</string>
+<string name="st_lang">
+  <language name="zh_CN">语言</language>
+  <language name="en_US">Language</language>
+</string>
+<string name="st_sound">
+  <language name="zh_CN">声音</language>
+  <language name="en_US">Sound</language>
+</string>
+<string name="st_bt">
+  <language name="zh_CN">蓝牙</language>
+  <language name="en_US">Bluetooth</language>
+</string>
+<string name="st_display">
+  <language name="zh_CN">显示</language>
+  <language name="en_US">Display</language>
+</string>
+<string name="st_system">
+  <language name="zh_CN">系统</language>
+  <language name="en_US">System</language>
+</string>
+<string name="st_alarm">
+  <language name="zh_CN">防盗报警器</language>
+  <language name="en_US">Alarm</language>
+</string>
+<string name="st_bright">
+  <language name="zh_CN">亮度调节</language>
+  <language name="en_US">Brightness</language>
+</string>
+<string name="st_lang_title">
+  <language name="zh_CN">语言设置</language>
+  <language name="en_US">Language</language>
+</string>
+<string name="st_sound_title">
+  <language name="zh_CN">声音调节</language>
+  <language name="en_US">Sound</language>
+</string>
+<string name="st_bt_title">
+  <language name="zh_CN">蓝牙</language>
+  <language name="en_US">Bluetooth</language>
+</string>
+<string name="st_display_title">
+  <language name="zh_CN">显示设置</language>
+  <language name="en_US">Display</language>
+</string>
+<string name="st_system_title">
+  <language name="zh_CN">系统</language>
+  <language name="en_US">System</language>
+</string>
+<string name="st_alarm_title">
+  <language name="zh_CN">防盗报警器</language>
+  <language name="en_US">Alarm</language>
+</string>
+<string name="st_bright_title">
+  <language name="zh_CN">亮度调节</language>
+  <language name="en_US">Brightness</language>
+</string>
+<string name="st_day">
+  <language name="zh_CN">日间</language>
+  <language name="en_US">Day</language>
+</string>
+<string name="st_night">
+  <language name="zh_CN">夜间</language>
+  <language name="en_US">Night</language>
+</string>
+<string name="st_connected">
+  <language name="zh_CN">已连接</language>
+  <language name="en_US">Connected</language>
+</string>
+<string name="st_disconnected">
+  <language name="zh_CN">未连接</language>
+  <language name="en_US">Disconnected</language>
+</string>
+<string name="st_low">
+  <language name="zh_CN">低</language>
+  <language name="en_US">Low</language>
+</string>
+<string name="st_high">
+  <language name="zh_CN">高</language>
+  <language name="en_US">High</language>
+</string>
+<string name="st_sn">
+  <language name="zh_CN">序列号</language>
+  <language name="en_US">SN</language>
+</string>
+<string name="st_mcu_ver">
+  <language name="zh_CN">MCU版本</language>
+  <language name="en_US">MCU</language>
+</string>
+<string name="st_sw_ver">
+  <language name="zh_CN">软件版本</language>
+  <language name="en_US">Version</language>
+</string>
+<string name="rs_search">
+  <language name="zh_CN">搜索</language>
+  <language name="en_US">Search</language>
+</string>
+<string name="phone_idle">
+  <language name="zh_CN">未连接</language>
+  <language name="en_US">No device</language>
+</string>
+<string name="phone_calling_tip">
+  <language name="zh_CN">通话中</language>
+  <language name="en_US">Calling</language>
+</string>
+<string name="music_none">
+  <language name="zh_CN">未连接</language>
+  <language name="en_US">No device</language>
+</string>
+<string name="radio_fm">
+  <language name="zh_CN">FM</language>
+  <language name="en_US">FM</language>
+</string>

@@ -22,6 +22,10 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 
+///< 动力电池 SOC 无效标记: 0x31C 报文超时/帧内 invalid(0xFF) 时落地此值,
+///< 区别于合法的 0%; 消费方(alarm_manage R4)以此屏蔽开机/断链误报
+#define VEH_SOC_INVALID  0xFF
+
 typedef enum {
     ///< Battery and Fuel Data
     VEH_VOLTAGE_BATTERY = 0x00,    ///< Battery voltage, precision 0.1
@@ -50,7 +54,7 @@ typedef enum {
 
     ///< Temperature Data
     VEH_TEMP_WATER,        ///< Water temperature (℃ ), precision 0.1
-    VEH_TEMP_WATER_LEVEL,  ///< Coolant temperature level, 0-5 levels, 0:open circuit 
+    VEH_TEMP_WATER_LEVEL,  ///< Coolant temperature level, 0-5 levels, 0:open circuit
     VEH_TEMP_ENGINE_TEMP,  ///< engine temp(℃),precision 0.1
 
     ///< Light and Indicator Status
@@ -130,7 +134,7 @@ typedef enum {
     ///< ABS
     VEH_ABS_MODE,       ///< 0:3 levels 0x01:2 levles 0x02：1 level 0x03：0FF
     VEH_ABS_ENALE,      ///< abs allow status, 0: not allowed, 1: allowed
-    VEH_DRIVE_MODE,     ///< drive mode:0x0:normal 0x01:eco 0x02:sport 
+    VEH_DRIVE_MODE,     ///< drive mode:0x0:normal 0x01:eco 0x02:sport
 
     ///< Launch Control
     VEH_LAUNCH_CONTROL_STATUS,  ///< Launch control status, 0: OFF, 1: ON
@@ -140,7 +144,7 @@ typedef enum {
     VEH_ALTITUDE_INFO,          ///< Altitude unit:m  precision 0.1
     VEH_COMPASS,                ///< 0:north 1:west 2:south 3：east
     VEH_COMPASS_COURSE,         ///< angle  precision 0.1
-    
+
     ///< clean odo status
     VEH_CLEAR_ODO,             ///< clear odo status:0:no  1:yes
     VEH_TBOX_SET_MILE,         ///< Tbox set odo or trip: 0:No 1:yes
@@ -148,11 +152,11 @@ typedef enum {
     ///< display info
     VEH_CUR_DISPALY_MODE,    ///< auto display mode  0：day 1:night
 
-    ///< Cruise infp 
+    ///< Cruise infp
     VEH_CRUISE_MAIN_SWITCH, ///< Cruise main switch 0: OFF, 1: ON
     VEH_CRUISE_STATUS,      ///< Cruise status 0: OFF, 1: ON
     VEH_CRUISE_CONTROL_SPEED, ///< Cruise control speed Km/h
-    
+
     ///< enter ota page state
     VEH_ENTER_OTA_PAGE_STATE,  ///< 0:not enter  1:enter ota page  2:exit ota page
     VEH_OTA_START_STATUS,      ///< 0:not start  1:starting  2:Startup successful

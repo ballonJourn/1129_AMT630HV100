@@ -25,7 +25,7 @@
 #include "log/hcn_log.h"
 #include "storage_param2/hcn_mile_param.h"
 
-//#define HCN_CAN_TX_ENABLE
+#define HCN_CAN_TX_ENABLE
 
 #ifdef HCN_CAN_TX_ENABLE
 

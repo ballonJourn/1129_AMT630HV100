@@ -112,7 +112,7 @@ static void rx_timeout_clear_317(void) {
 
 static void rx_timeout_clear_31c(void) {
     if (xTaskGetTickCount() - rx_timeout.rx_31c > CAN_RX_TIMEOUT_INTERVAL) {
-        vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, 0);
+        vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, VEH_SOC_INVALID); /* 无效标记,非合法0% */
         vehicle_set_data(VEH_BMS_FAILURE, 0);
         vehicle_set_data(VEH_BMS_FAILURE_RANK, 0);
         vehicle_set_data(VEH_INSULATION_FAULT, 0);
@@ -399,8 +399,13 @@ static int parse_can_msg_31c(const uint8_t *buf, uint8_t size) {
 
     uint32_t raw;
     ///< BCU_StateofCharge_SOC: byte4 bit32, 8bit, res 0.4, %, invalid 0xFF
+    ///< 帧内 invalid 落地 VEH_SOC_INVALID(区别于合法 0%), 供报警层屏蔽误报
     raw = can_sig_get(buf, 32, 8);
-    can_store_phys(VEH_TRAM_REMAIN_BATTARY, raw, 8, 0xFF, 0.4f, 0.0f, 0, 100);
+    if (raw == 0xFF) {
+        vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, VEH_SOC_INVALID);
+    } else {
+        can_store_phys(VEH_TRAM_REMAIN_BATTARY, raw, 8, 0xFF, 0.4f, 0.0f, 0, 100);
+    }
     ///< BCU_BMSFailureIndication: byte5 bit41, 1bit
     can_store_raw(VEH_BMS_FAILURE, can_sig_get(buf, 41, 1));
     ///< BCU_BMSFailureRank: byte5 bit42, 3bit
@@ -766,6 +771,8 @@ int can_module_init(void) {
 
     ///< ABS 不在新矩阵中,沿用初始默认显示(保持既有 UI 行为)
     vehicle_set_data(VEH_LIGHT_ABS, 1);
+    ///< 上电 SOC 未知,初值即无效标记(区别于合法 0%),等首帧 0x31C 更新
+    vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, VEH_SOC_INVALID);
 
     if (xTaskCreate(can_rxdemo_thread, "canrx", configMINIMAL_STACK_SIZE * 4, cap,
                     configMAX_PRIORITIES / 3, NULL) != pdPASS) {

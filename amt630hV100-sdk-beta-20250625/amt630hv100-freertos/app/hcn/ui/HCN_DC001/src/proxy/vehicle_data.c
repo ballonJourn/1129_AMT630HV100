@@ -11,24 +11,35 @@
 
 typedef struct {
   veh_signal_e signal_lamp;
-  veh_data_e veh_data;
+  uint8_t veh_data;   /* veh_data_e 值；0xFF = 底层暂无对应信号（getter 跳过） */
 } Signal_Lamp_Mapping_t;
 
 #define VEH_INVALID_VALUE INT32_MIN
+/* 底层暂无对应信号的 UI 灯占位值：命中后跳过数据表查询，按灯灭处理 */
+#define VEH_SIGNAL_UNMAPPED 0xFF
+
 
 static const Signal_Lamp_Mapping_t signalMaps[] = {
-    { VEH_GMS       , VEH_BT_PHONE_SIGNAL     } ,
-    { VEH_BT        , VEH_BT_CONNECTED_STATUS } ,
-    { VEH_GPS       , VEH_LIGHT_GPS           } ,
-    { VEH_HIGH_BEAM , VEH_LIGHT_HIGH_BEAM     } ,
-    { VEH_LEFT      , VEH_INDICATOR_TURN_LEFT } ,
-    { VEH_READY     , VEH_LIGHT_READY         } ,
-    { VEH_RIGHT     , VEH_INDICATOR_TURN_RIGHT} ,
-    { VEH_AUTO_BEAM , VEH_AUTO_HEADLIGH       } ,
-    { VEH_ECU       , VEH_LIGHT_ENGINE_FAULT  } ,
-    { VEH_TCS       , VEH_TCS_WARNING         } ,               
-    { VEH_ABS       , VEH_LIGHT_ABS           } ,
-    { VEH_BRAKE     , VEH_LIGHT_BRAKE         } ,
+    /* ---- top_bar 灯位（枚举序 = 从左到右，先行1后行2） ---- */
+    { VEH_BATT_LOW      , VEH_BATT_12V_LOW        } ,  /* 黄电池：12V 低压故障 */
+    { VEH_BT            , VEH_BT_CONNECTED_STATUS } ,
+    { VEH_HIGH_BEAM     , VEH_LIGHT_HIGH_BEAM     } ,
+    { VEH_LOW_BEAM      , VEH_LIGHT_LOW_BEAM      } ,
+    { VEH_AUTO_BEAM     , VEH_AUTO_HEADLIGH       } ,
+    { VEH_BRAKE         , VEH_LIGHT_BRAKE         } ,
+    { VEH_LEFT          , VEH_INDICATOR_TURN_LEFT } ,  /* 绿 ←：左转向灯 */
+    { VEH_READY         , VEH_LIGHT_READY         } ,
+    { VEH_RIGHT         , VEH_INDICATOR_TURN_RIGHT} ,  /* 绿 →：右转向灯 */
+    { VEH_CHARGE        , VEH_CC_CONNECT_STATUS   } ,  /* 充电枪连接 */
+    { VEH_HV_FAULT      , VEH_BMS_FAILURE         } ,  /* 电池堆叠!：BMS 系统故障 */
+    { VEH_BRAKE_FAULT   , VEH_SIGNAL_UNMAPPED     } ,  /* (！)：底层暂无制动故障灯信号 */
+    { VEH_EPB_WARNING   , VEH_EPB_WARNING_LAMP    } ,  /* 黄 P：EPB 警告/闪烁 */
+    { VEH_EPB_APPLIED   , VEH_EPB_SYSTEM_STATUS   } ,  /* 红 P：驻车施加/过渡态 */
+    { VEH_VEHICLE_FAULT , VEH_SIGNAL_UNMAPPED     } ,  /* 车!：底层暂无整车故障汇总信号 */
+    { VEH_ABS           , VEH_LIGHT_ABS           } ,
+    { VEH_EPS           , VEH_EPS_FAULT           } ,  /* EPS 文字：0 正常 1 黄 2 红 */
+    { VEH_BELT          , VEH_SEATBELT            } ,  /* 安全带：1=未系亮 */
+    { VEH_BATT_FAULT    , VEH_SIGNAL_UNMAPPED     } ,  /* +/-红电池：底层暂无充电系统故障信号 */
 };
 
 static const int drvModeMaps[] = {
@@ -38,15 +49,17 @@ static const int drvModeMaps[] = {
 };
 
 
-
 int32_t vehicle_get_data_signal_lamp(veh_signal_e lamp)
 {
     int count = sizeof(signalMaps) / sizeof(Signal_Lamp_Mapping_t) ;
     for (size_t i = 0; i < count; i++){
         if (signalMaps[i].signal_lamp == lamp){
-            #if  ON_PC_CACLE == 0 
-            return vehicle_get_data(signalMaps[i].veh_data);
+            #if  ON_PC_CACLE == 0
+            if (signalMaps[i].veh_data == VEH_SIGNAL_UNMAPPED) 
+                return 0 ;
+            return vehicle_get_data((veh_data_e)signalMaps[i].veh_data);
             #endif
+            break ;
         }
     }
     return VEH_INVALID_VALUE;

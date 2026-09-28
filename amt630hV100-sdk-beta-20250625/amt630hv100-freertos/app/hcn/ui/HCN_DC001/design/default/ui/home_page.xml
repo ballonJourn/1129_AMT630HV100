@@ -1,19 +1,28 @@
 <window name="home_page" style:normal:bg_image="wallpaper">
   <!-- ===== 顶栏 ===== -->
-  <view name="top_bar" x="0" y="0" w="100%" h="62">
-    <label name="tb_time_h" x="14" y="6" w="62" h="50" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <label name="tb_colon" x="76" y="2" w="24" h="54" style="tb_text" text=":"/>
-    <label name="tb_time_m" x="100" y="6" w="62" h="50" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <image name="tb_bt" x="180" y="8" w="46" h="46" image="icon_bluetooth"/>
-    <image name="tb_highbeam" x="232" y="8" w="46" h="46" image="icon_highbeam"/>
-    <image name="tb_lowbeam" x="296" y="6" w="46" h="46" image="icon_lowbeam"/>
-    <image name="tb_arrow_l" x="392" y="8" w="44" h="46" image="icon_left"/>
-    <label name="tb_ready" x="440" y="8" w="144" h="46" style="tb_text" style:normal:font_size="32" style:normal:text_color="#22C55E" style:normal:font_name="default_2" text="READY"/>
-    <image name="tb_ready_img" x="447" y="8" w="130" h="52" draw_type="default" image="icon_ready_n"/>
-    <image name="tb_arrow_r" x="588" y="8" w="44" h="46" image="icon_right"/>
-    <image name="tb_epb" x="718" y="2" w="174" h="54" image="icon_p_n"/>
-    <image name="tb_hazard" x="892" y="8" w="56" h="46" image="icon_hazard"/>
-    <image name="tb_abs" x="952" y="8" w="52" h="46" image="icon_abs_fault"/>
+  <view name="top_bar" x="0" y="0" w="100%" h="118">
+    <label name="tb_time_h" x="12" y="4" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
+    <label name="tb_colon" x="56" y="2" w="14" h="54" style="tb_text" text=":"/>
+    <label name="tb_time_m" x="70" y="4" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
+    <image name="tb_pack_low" x="118" y="4" w="52" h="52" image="icon_pack_low" visible="true"/>
+    <image name="tb_bt" x="174" y="4" w="52" h="52" image="icon_bluetooth"/>
+    <image name="tb_highbeam" x="230" y="4" w="52" h="52" image="icon_highbeam"/>
+    <image name="tb_lowbeam" x="230" y="4" w="52" h="52" image="icon_lowbeam" visible="false"/>
+    <image name="tb_auto" x="286" y="4" w="52" h="52" image="icon_auto_light"/>
+    <image name="tb_hazard" x="342" y="4" w="52" h="52" image="icon_hazard"/>
+    <image name="tb_arrow_l" x="400" y="7" w="44" h="46" image="icon_left"/>
+    <image name="tb_ready" x="450" y="4" w="130" h="52" image="icon_ready_n"/>
+    <image name="tb_arrow_r" x="586" y="7" w="44" h="46" image="icon_right"/>
+    <image name="tb_charge" x="636" y="4" w="52" h="52" image="icon_charge_plug" visible="true"/>
+    <image name="tb_hv" x="690" y="4" w="52" h="52" image="icon_hv_fault" visible="true"/>
+    <image name="tb_brake" x="744" y="4" w="52" h="52" image="icon_brake_fault" visible="true"/>
+    <image name="tb_epb_on2" x="798" y="4" w="52" h="52" image="icon_epb_on_2" visible="true"/>
+    <image name="tb_epb" x="852" y="4" w="52" h="52" image="icon_epb_on"/>
+    <image name="tb_vehicle" x="906" y="4" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
+    <image name="tb_abs" x="960" y="4" w="52" h="52" image="icon_abs_fault"/>
+    <image name="tb_eps" x="852" y="62" w="52" h="52" image="icon_eps_fault" visible="true"/>
+    <image name="tb_seatbelt" x="906" y="62" w="52" h="52" image="icon_seatbelt" visible="true"/>
+    <image name="tb_battery" x="960" y="62" w="52" h="52" image="icon_battery_n" visible="true"/>
   </view>
   <!-- ===== 底栏 ===== -->
   <view name="bottom_bar" x="0" y="548" w="100%" h="52">
@@ -69,13 +78,13 @@
       </view>
     </view>
   </slide_view>
-  <view name="dock_view" x="-3" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
+  <view name="dock_view" x="-3" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
     <button name="dk_music" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_music_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_music_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_music_n" style:normal:bg_image_draw_type="center"/>
     <button name="dk_radio" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_radio_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_radio_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_radio_n" style:normal:bg_image_draw_type="center"/>
     <button name="dk_phone" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_phone_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_phone_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_phone_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 右列按钮 ===== -->
-  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true" disg:hide="true">
+  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true">
     <!-- 车图页 -->
     <view name="rp_car_page" x="0" y="0" w="100%" h="100%">
       <image name="rp_car" x="106" y="17" w="110" h="255" draw_type="scale" image="car_top"/>
@@ -96,20 +105,20 @@
     <!-- 灯光页 -->
     <view name="rp_light_page" x="0" y="0" w="100%" h="100%">
       <button name="rp_lt_auto" x="66" y="11" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_headlight_auto_n" style:pressed:bg_image="btn_headlight_auto_p" style:pressed:margin_left="80" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_headlight_auto_p" style:focused:border_color="#00000000" style:normal:font_size="28" tr_text="light_auto"/>
-      <button name="rp_lt_low" x="66" y="72" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_headlight_low_n" style:pressed:bg_image="btn_headlight_low_p" style:pressed:margin_left="60" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_headlight_low_p" style:focused:border_color="#00000000" tr_text="light_low"/>
-      <button name="rp_lt_position" x="66" y="133" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_parking_light_n" style:pressed:bg_image="btn_parking_light_p" style:pressed:margin_left="60" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_parking_light_p" style:focused:border_color="#00000000" tr_text="light_position"/>
-      <button name="rp_lt_close" x="66" y="194" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_light_off_n" style:pressed:bg_image="btn_light_off_p" style:pressed:margin_left="60" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_light_off_p" style:focused:border_color="#00000000" tr_text="ac_off"/>
+      <button name="rp_lt_low" x="66" y="72" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_headlight_low_n" style:pressed:bg_image="btn_headlight_low_p" style:pressed:margin_left="80" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_headlight_low_p" style:focused:border_color="#00000000" tr_text="light_low"/>
+      <button name="rp_lt_position" x="66" y="133" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_parking_light_n" style:pressed:bg_image="btn_parking_light_p" style:pressed:margin_left="80" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_parking_light_p" style:focused:border_color="#00000000" tr_text="light_position"/>
+      <button name="rp_lt_close" x="66" y="194" w="160" h="54" style="mode_row" focusable="true" style:normal:margin_left="80" style:normal:bg_image="btn_light_off_n" style:pressed:bg_image="btn_light_off_p" style:pressed:margin_left="80" style:pressed:border_width="2" style:focused:margin_left="80" style:focused:bg_image="btn_light_off_p" style:focused:border_color="#00000000" tr_text="ac_off"/>
       <label name="rp_lt_tip" x="72" y="258" w="178" h="26" style="panel_tip" tr_text="light_tip"/>
     </view>
   </slide_view>
-  <view name="right_col" x="932" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
+  <view name="right_col" x="932" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
     <button name="rc_ac" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_ac_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_ac_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_ac_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 左面板（dock 驱动） ===== -->
   <!-- ===== 中央仪表 ===== -->
-  <view name="dash_view" x="303" y="91" w="418" h="418" disg:hide="true">
+  <view name="dash_view" x="303" y="91" w="418" h="418">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
     <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="90"/>
     <label name="dash_gear" x="159" y="81" w="100" h="60" style="dash_gear" text="D"/>
@@ -195,7 +204,7 @@
        左半为 rs_radio_page 复刻（弹层自包含：展开时 lp_slider/dash_view/rp_slider 整体隐藏，
        见 mode_ctrl 联动），右半面板分列表/调频两页；显隐由 mode_ctrl overlay_set_active 管理
        （隐藏时同步 sensitive=false） ===== -->
-  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true">
+  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true" disg:hide="true">
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>
@@ -223,7 +232,7 @@
     <view name="rs_radio_page" x="-90" y="154" w="300" h="300">
       <image name="rs_radio_cover" x="146" y="62" w="80" h="80" draw_type="default" image="icon_radio_cover_n"/>
       <label name="rs_radio_band" x="89" y="189" w="52" h="40" style="panel_text" style:normal:font_size="25" text="FM"/>
-      <label name="rs_radio_freq" x="144" y="182" w="84" h="46" style="panel_text" style:normal:font_name="default" style:normal:font_size="45" style:normal:text_align_h="center" text="108.5"/>
+      <label name="rs_radio_freq" x="144" y="182" w="84" h="46" style="panel_text" style:normal:font_name="default" style:normal:font_size="45" style:normal:text_align_h="center" text="87.5"/>
       <label name="rs_radio_unit" x="227" y="188" w="52" h="40" style="panel_text" style:normal:font_name="default" style:normal:font_size="25" text="MHz"/>
       <button name="rs_radio_prev" x="85" y="238" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p"/>
       <button name="rs_radio_play" x="156" y="238" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p"/>

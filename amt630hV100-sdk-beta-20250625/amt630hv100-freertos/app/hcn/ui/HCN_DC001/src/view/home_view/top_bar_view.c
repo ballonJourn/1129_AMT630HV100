@@ -1,4 +1,8 @@
-// src/view/home_view/top_bar_view.c
+// src/view/home_view/top_bar_view.c — 顶栏：时间三件套 + 信号灯群（灯位表循环驱动）
+// 灯位表 s_lamp_maps 的枚举序与 vehicle_data.h veh_signal_e（top_bar 灯位从左到右）
+// 及 home_page.xml tb_* 图标布局一一对应；on_dash_changed 回读 model signals 数组
+// 循环驱动显隐。底层未接的信号在映射表（vehicle_data.c signalMaps[]）以 0xFF 预存，
+// model 侧恒 0（灯灭），无需视图特判。
 #include "top_bar_view.h"
 #include "awtk.h"
 #include <string.h>
@@ -6,50 +10,61 @@
 #include "MVVM/viewModel/dashboard_vm.h"
 #include "MVVM/model/dashboard_model.h"
 #include "MVVM/core/binding.h"
+#include "proxy/vehicle_data.h"
 
 typedef struct {
     widget_t* time_h;
     widget_t* colon;
     widget_t* time_m;
-    widget_t* bt;
-    widget_t* highbeam;
-    widget_t* lowbeam;
-    widget_t* ready;
-    widget_t* arrow_l;
-    widget_t* arrow_r;
-    widget_t* epb;
-    widget_t* hazard;
-    widget_t* abs;
-} top_bar_t;
+} top_bar_time_t;
 
-static top_bar_t s_tb;
+static top_bar_time_t s_tb_time;
 static bool_t s_inited = FALSE;
 
-static const char* s_tb_names[] = {
-    "tb_time_h", "tb_colon", "tb_time_m",
-    "tb_bt", "tb_highbeam", "tb_lowbeam",
-    "tb_ready", "tb_arrow_l", "tb_arrow_r",
-    "tb_epb", "tb_hazard", "tb_abs",
+typedef struct {
+    const char*  name;
+    veh_signal_e sig;
+} tb_lamp_map_t;
+static const tb_lamp_map_t s_lamp_maps[] = {
+    /* 行1：左簇（灯语） */
+    { "tb_pack_low",  VEH_BATT_LOW      },
+    { "tb_bt",        VEH_BT            },
+    { "tb_highbeam",  VEH_HIGH_BEAM     },
+    { "tb_lowbeam",   VEH_LOW_BEAM      },
+    { "tb_auto",      VEH_AUTO_BEAM     },
+    { "tb_hazard",    VEH_BRAKE         },
+    /* 行1：READY 簇（两侧箭头为转向灯） */
+    { "tb_arrow_l",   VEH_LEFT          },
+    { "tb_ready",     VEH_READY         },
+    { "tb_arrow_r",   VEH_RIGHT         },
+    /* 行1：故障簇 */
+    { "tb_charge",    VEH_CHARGE        },
+    { "tb_hv",        VEH_HV_FAULT      },
+    { "tb_brake",     VEH_BRAKE_FAULT   },
+    { "tb_epb_on2",   VEH_EPB_WARNING   },
+    { "tb_epb",       VEH_EPB_APPLIED   },
+    { "tb_vehicle",   VEH_VEHICLE_FAULT },
+    { "tb_abs",       VEH_ABS           },
+    /* 行2 */
+    { "tb_eps",       VEH_EPS           },
+    { "tb_seatbelt",  VEH_BELT          },
+    { "tb_battery",   VEH_BATT_FAULT    },
 };
-static widget_t** s_tb_widgets[] = {
-    &s_tb.time_h, &s_tb.colon, &s_tb.time_m,
-    &s_tb.bt, &s_tb.highbeam, &s_tb.lowbeam,
-    &s_tb.ready, &s_tb.arrow_l, &s_tb.arrow_r,
-    &s_tb.epb, &s_tb.hazard, &s_tb.abs,
-};
+#define TB_LAMP_NUM (sizeof(s_lamp_maps) / sizeof(s_lamp_maps[0]))
+static widget_t* s_lamp_widgets[TB_LAMP_NUM];
 
 static void tb_apply_time(int32_t hour, int32_t minute, bool_t colon_visible) {
     char buf[8];
-    if (s_tb.time_h != NULL) {
+    if (s_tb_time.time_h != NULL) {
         tk_snprintf(buf, sizeof(buf), "%02d", (int)hour);
-        widget_set_text_utf8(s_tb.time_h, buf);
+        widget_set_text_utf8(s_tb_time.time_h, buf);
     }
-    if (s_tb.colon != NULL) {
-        widget_set_visible(s_tb.colon, colon_visible, FALSE);
+    if (s_tb_time.colon != NULL) {
+        widget_set_visible(s_tb_time.colon, colon_visible, FALSE);
     }
-    if (s_tb.time_m != NULL) {
+    if (s_tb_time.time_m != NULL) {
         tk_snprintf(buf, sizeof(buf), "%02d", (int)minute);
-        widget_set_text_utf8(s_tb.time_m, buf);
+        widget_set_text_utf8(s_tb_time.time_m, buf);
     }
 }
 
@@ -60,23 +75,27 @@ static void on_time_changed(void* ctx, const void* value) {
 }
 
 static void on_dash_changed(void* ctx, const void* value) {
-    const dashboard_model_t* m = NULL;
     dashboard_vm_change_t* ch = (dashboard_vm_change_t*)value;
+    const dashboard_model_t* m = NULL;
+    uint32_t i = 0;
     (void)ctx;
     if (ch == NULL || ch->value == NULL) return;
     if (ch->field != DASHBOARD_FIELD_SIGNALS) return;
 
-    // 不直接用 ch->value：signals 是整组快照，回读 model 保证各图标取自同一时刻的一致状态
+    // 不直接用 ch->value：signals 是整组快照，回读 model 保证各图标取自同一时刻的一致状态。
+    // 灯位表循环驱动：表序 = 枚举序 = 从左到右布局序，新增灯位只需扩表+扩枚举+扩映射
     m = dashboard_model_get_data();
-    if (s_tb.bt != NULL)       widget_set_visible(s_tb.bt, m->signals[VEH_BT], FALSE);
-    if (s_tb.highbeam != NULL) widget_set_visible(s_tb.highbeam, m->signals[VEH_HIGH_BEAM], FALSE);
-    if (s_tb.lowbeam != NULL)  widget_set_visible(s_tb.lowbeam, !m->signals[VEH_HIGH_BEAM] && m->signals[VEH_AUTO_BEAM], FALSE);
-    if (s_tb.ready != NULL)    widget_set_visible(s_tb.ready, m->signals[VEH_READY], FALSE);
-    if (s_tb.arrow_l != NULL)  widget_set_visible(s_tb.arrow_l, m->signals[VEH_READY], FALSE);
-    if (s_tb.arrow_r != NULL)  widget_set_visible(s_tb.arrow_r, m->signals[VEH_READY], FALSE);
-    if (s_tb.epb != NULL)      widget_set_visible(s_tb.epb, m->signals[VEH_READY] == FALSE, FALSE);
-    if (s_tb.hazard != NULL)   widget_set_visible(s_tb.hazard, m->signals[VEH_BRAKE], FALSE);
-    if (s_tb.abs != NULL)      widget_set_visible(s_tb.abs, m->signals[VEH_ABS], FALSE);
+    for (i = 0; i < TB_LAMP_NUM; i++) {
+        bool_t on = m->signals[s_lamp_maps[i].sig];
+        // /* 近光/远光同槽互斥：远光亮时近光让位（真机两信号同亮的保护，
+        //  * PC 侧 mapped 信号回读恒真的 quirk 也靠它避开同槽叠图） */
+        // if (s_lamp_maps[i].sig == VEH_LOW_BEAM && m->signals[VEH_HIGH_BEAM]) {
+        //     on = FALSE;
+        // }
+        if (s_lamp_widgets[i] != NULL) {
+            widget_set_visible(s_lamp_widgets[i], on, FALSE);
+        }
+    }
 }
 
 ret_t top_bar_view_init(widget_t* win) {
@@ -85,10 +104,14 @@ ret_t top_bar_view_init(widget_t* win) {
     int32_t minute = 0;
     return_value_if_fail(win != NULL, RET_BAD_PARAMS);
     if (s_inited) return RET_OK;
-    memset(&s_tb, 0x00, sizeof(s_tb));
+    memset(&s_tb_time, 0x00, sizeof(s_tb_time));
+    memset(s_lamp_widgets, 0x00, sizeof(s_lamp_widgets));
 
-    for (i = 0; i < ARRAY_SIZE(s_tb_names); i++) {
-        *s_tb_widgets[i] = widget_lookup(win, s_tb_names[i], TRUE);
+    s_tb_time.time_h = widget_lookup(win, "tb_time_h", TRUE);
+    s_tb_time.colon = widget_lookup(win, "tb_colon", TRUE);
+    s_tb_time.time_m = widget_lookup(win, "tb_time_m", TRUE);
+    for (i = 0; i < TB_LAMP_NUM; i++) {
+        s_lamp_widgets[i] = widget_lookup(win, s_lamp_maps[i].name, TRUE);
     }
 
     // 初始快照
@@ -103,7 +126,8 @@ ret_t top_bar_view_init(widget_t* win) {
 
 ret_t top_bar_view_deinit(void) {
     // 不在此处清订阅：MVVM_BIND 已注册 EVT_DESTROY，随窗口销毁自动注销
-    memset(&s_tb, 0x00, sizeof(s_tb));
+    memset(&s_tb_time, 0x00, sizeof(s_tb_time));
+    memset(s_lamp_widgets, 0x00, sizeof(s_lamp_widgets));
     s_inited = FALSE;
     return RET_OK;
 }

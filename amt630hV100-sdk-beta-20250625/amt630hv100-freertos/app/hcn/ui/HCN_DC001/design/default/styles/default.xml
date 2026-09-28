@@ -27,10 +27,10 @@
     <focused/>
     <pressed/>
   </style>
-  <style name="icon_btn" bg_color="#EAE6FA">
-    <normal bg_color="#00000000" border_color="#00000000"/>
+  <style name="icon_btn" >
+    <normal bg_color="#00000000" border_color="#00000000" />
     <focused border_color="#7B68C8" border_width="2" round_radius="12"/>
-    <pressed round_radius="12"/>
+    <pressed round_radius="12" bg_color="#EAE6FA"/>
   </style>
   <style name="mode_row" font_size="28" text_color="#4A4A5A">
     <normal bg_color="#00000000" border_color="#00000000" icon_at="left" text_align_h="center" text_align_v="middle"/>

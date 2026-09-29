@@ -8,9 +8,9 @@
 #include <stdlib.h>
 
 #define SPEED_MAX (199)        //最大速度
+#define ANGLE_MAX (135)        //最大角度
 #define RPM_MAX (199)          //最大转速
 #define POWER_MAX (100)        //最大功率
-#define ANGLE_MAX (270)        //最大角度
 #define ELECTRI_MAX (100)      //最大续航里程 km
 
 

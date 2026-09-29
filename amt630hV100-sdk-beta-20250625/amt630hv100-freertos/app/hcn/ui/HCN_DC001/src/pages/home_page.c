@@ -1,12 +1,3 @@
-// src/pages/home_page.c — 新UI外壳：VM → 视图模块 → 焦点框架 → 按键/自检/旧链路定时器
-// 初始化顺序（强约束）：
-//   1) demonstration_stop 退出演示模式
-//   2) view_manager_init 注册全局按键分发（原由旧 home_view_init 调用，新外壳接管）
-//   3) 4 个 vm_init（dashboard/time/settings/ui_state）——必须先于各视图的 MVVM_BIND
-//   4) 11 个 view_init（各视图模块自转，内部查不到控件即安全空操作）
-//   5) focus_mgr_init/attach_click_sync 焦点框架
-//   6) selfcheck_init 自检（按键门禁 + 结束后启动里程计算任务）
-//   7) home_timer_init 旧链路定时器（参数恢复/里程推送/时钟与自动主题，Task 15 改线后仍依赖）
 #include "awtk.h"
 #include "common/navigator.h"
 
@@ -86,6 +77,7 @@ ret_t home_page_init(widget_t* win, void* ctx) {
 
   selfcheck_init();
   home_timer_init();
+
 
   widget_on(win, EVT_DESTROY, on_home_page_destroy, NULL);
 

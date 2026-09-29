@@ -26,17 +26,17 @@
   </view>
   <!-- ===== 底栏 ===== -->
   <view name="bottom_bar" x="0" y="548" w="100%" h="52">
-    <label name="bb_trip_label" x="14" y="8" w="70" h="38" style="bb_label" text="TRIP"/>
-    <label name="bb_trip_value" x="88" y="8" w="110" h="38" style="bb_value" style:normal:font_name="default_2" text="0.0"/>
-    <label name="bb_trip_unit" x="200" y="8" w="50" h="38" style="bb_label" text="km"/>
-    <label name="bb_batt_pct" x="312" y="8" w="66" h="38" style="bb_value" style:normal:font_name="default_2" text="0"/>
-    <label name="bb_batt_unit" x="380" y="8" w="50" h="38" style="bb_label" text="%"/>
-    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" value="0"/>
-    <label name="bb_range_value" x="630" y="8" w="90" h="38" style="bb_value" style:normal:font_name="default_2" text="0"/>
-    <label name="bb_range_unit" x="722" y="8" w="50" h="38" style="bb_label" text="km"/>
-    <label name="bb_odo_value" x="830" y="8" w="110" h="38" style="bb_value" style:normal:font_name="default_2" text="0"/>
-    <label name="bb_odo_unit" x="942" y="8" w="40" h="38" style="bb_label" text="km"/>
-    <label name="bb_odo_label" x="968" y="8" w="50" h="38" style="bb_label" text="ODO"/>
+    <label name="bb_trip_label" x="7" y="8" w="55" h="38" style="bb_label" style:normal:text_align_h="left" text="TRIP"/>
+    <label name="bb_trip_value" x="64" y="1" w="80" h="46" style="bb_value" style:normal:text_align_h="right" style:normal:font_size="45" text="0"/>
+    <label name="bb_trip_unit" x="151" y="5" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_batt_pct" x="324" y="5" w="68" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
+    <label name="bb_batt_unit" x="393" y="5" w="38" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
+    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" value="100"/>
+    <label name="bb_range_value" x="616" y="5" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="199"/>
+    <label name="bb_range_unit" x="684" y="5" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_odo_value" x="795" y="2" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
+    <label name="bb_odo_unit" x="909" y="6" w="49" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_odo_label" x="968" y="9" w="50" h="38" style="bb_label" text="ODO"/>
   </view>
   <!-- ===== 左 dock ===== -->
   <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10">
@@ -120,10 +120,9 @@
   <!-- ===== 中央仪表 ===== -->
   <view name="dash_view" x="303" y="91" w="418" h="418">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
-    <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="90"/>
+    <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
     <label name="dash_gear" x="159" y="81" w="100" h="60" style="dash_gear" text="D"/>
-    <image_value name="dash_speed_img" x="89" y="134" w="240" h="140" image="speed_" format="%d" value="30" max="199"/>
-    <label name="dash_speed" x="89" y="134" w="240" h="150" style="dash_speed" style:normal:font_name="default_2" visible="false" text="0"/>
+    <image_value name="dash_speed_img" x="89" y="134" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
     <label name="dash_unit" x="149" y="284" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
   </view>
   <!-- ===== 右面板（右列按钮驱动） ===== -->

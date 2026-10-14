@@ -11,7 +11,9 @@
 #define ANGLE_MAX (135)        //最大角度
 #define RPM_MAX (199)          //最大转速
 #define POWER_MAX (100)        //最大功率
-#define ELECTRI_MAX (100)      //最大续航里程 km
+#define ELECTRI_MAX (255)      //最大续航里程 km
+#define ELECTRI_LOW (10)       //低电量阈值
+#define ELECTRI_MIDDLE (20)    //中电量阈值
 
 
 #define STATE_NORMAL  "normal"

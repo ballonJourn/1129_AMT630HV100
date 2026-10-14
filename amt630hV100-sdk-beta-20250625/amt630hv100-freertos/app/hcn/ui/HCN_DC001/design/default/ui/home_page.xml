@@ -39,7 +39,7 @@
     <label name="bb_odo_label" x="968" y="9" w="50" h="38" style="bb_label" text="ODO"/>
   </view>
   <!-- ===== 左 dock ===== -->
-  <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10">
+  <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10" disg:hide="true">
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
@@ -61,19 +61,19 @@
     </view>
     <!-- 电话页：三态 -->
     <view name="lp_phone_page" x="0" y="0" w="100%" h="100%">
-      <view name="lp_phone_incoming" x="0" y="0" w="100%" h="100%" visible="true" disg:hide="true" disg:lock="true">
+      <view name="lp_phone_incoming" x="0" y="0" w="100%" h="100%" visible="true" disg:lock="true" disg:hide="true">
         <label name="lp_phone_num" x="85" y="46" w="203" h="48" style="panel_text" style:normal:font_name="default_2" text=""/>
         <label name="lp_phone_name" x="95" y="129" w="169" h="36" style="panel_tip" text="unknown"/>
         <button name="lp_phone_accept" x="95" y="200" w="72" h="72" style="icon_btn" style:normal:icon="icon_call_accept_n" style:pressed:icon="icon_call_accept_p" style:focused:icon="icon_call_accept_p" focusable="true"/>
         <button name="lp_phone_end" x="206" y="200" w="72" h="72" style="icon_btn" style:normal:icon="icon_call_end_n" style:pressed:icon="icon_call_end_p" style:focused:icon="icon_call_end_p" focusable="true"/>
       </view>
-      <view name="lp_phone_calling" x="0" y="0" w="100%" h="100%" visible="false" disg:lock="true">
+      <view name="lp_phone_calling" x="0" y="0" w="100%" h="100%" visible="false" disg:lock="true" disg:hide="true">
         <label name="lp_phone_call_tip" x="86" y="66" w="218" h="36" style="panel_tip" tr_text="phone_calling_tip"/>
         <image name="lp_phone_call_icon" x="156" y="116" w="78" h="78" draw_type="scale" image="icon_call_accept_n"/>
         <label name="lp_phone_call_num" x="86" y="212" w="218" h="44" style="panel_text" style:normal:font_name="default_2" text=""/>
       </view>
       <view name="lp_phone_idle" x="0" y="0" w="100%" h="100%" visible="true">
-        <image name="lp_phone_idle_icon" x="146" y="100" w="61" h="64" draw_type="scale" image="icon_bluetooth"/>
+        <image name="lp_phone_idle_icon" x="146" y="100" w="52" h="52" draw_type="scale" image="icon_bluetooth"/>
         <label name="lp_phone_idle_tip" x="86" y="191" w="181" h="40" style="panel_tip" tr_text="phone_idle"/>
       </view>
     </view>
@@ -84,23 +84,24 @@
     <button name="dk_phone" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_phone_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_phone_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_phone_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 右列按钮 ===== -->
-  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true">
+  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true" disg:hide="true">
     <!-- 车图页 -->
     <view name="rp_car_page" x="0" y="0" w="100%" h="100%">
       <image name="rp_car" x="106" y="17" w="110" h="255" draw_type="scale" image="car_top"/>
     </view>
     <!-- 空调页 -->
     <view name="rp_ac_page" x="0" y="0" w="100%" h="100%">
-      <button name="rp_ac_off" x="52" y="10" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_fan_off_n" style:pressed:bg_image="btn_fan_off_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_fan_off_p" style:focused:border_color="#00000000" tr_text="ac_off"/>
-      <button name="rp_ac_vent" x="52" y="56" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_fan_n" style:pressed:bg_image="btn_fan_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_fan_p" style:focused:border_color="#00000000" tr_text="ac_vent"/>
-      <button name="rp_ac_cool" x="52" y="102" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_ac_n" style:pressed:bg_image="btn_ac_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_ac_p" style:focused:border_color="#00000000" tr_text="ac_cool"/>
-      <button name="rp_ac_heat" x="52" y="148" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_warm_n" style:pressed:bg_image="btn_warm_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_warm_p" style:focused:border_color="#00000000" tr_text="ac_heat"/>
-      <button name="rp_ac_defrost" x="52" y="194" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_defrost_front_n" style:pressed:bg_image="btn_defrost_front_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:bg_image="btn_defrost_front_p" style:focused:border_color="#00000000" style:focused:margin_left="55" tr_text="ac_defrost"/>
-      <button name="rp_air_cycle" x="52" y="240" w="116" h="34" style="icon_btn" focusable="true"/>
-      <button name="rp_fan_1" x="185" y="56" w="40" h="42" style="icon_btn" style:normal:icon="icon_wind_1_n" style:pressed:icon="icon_wind_1_p" style:focused:icon="icon_wind_1_p" focusable="true"/>
-      <button name="rp_fan_2" x="185" y="102" w="40" h="42" style="icon_btn" style:normal:icon="icon_wind_2_n" style:pressed:icon="icon_wind_2_p" style:focused:icon="icon_wind_2_p" focusable="true"/>
-      <button name="rp_fan_3" x="185" y="148" w="40" h="42" style="icon_btn" style:normal:icon="icon_wind_3_n" style:pressed:icon="icon_wind_3_p" style:focused:icon="icon_wind_3_p" focusable="true"/>
-      <label name="rp_ac_tip" x="44" y="274" w="226" h="26" style="tb_text" style:normal:font_size="20" tr_text="ac_tip"/>
+      <button name="rp_ac_off" x="69" y="19" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_fan_off_n" style:pressed:bg_image="btn_fan_off_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_fan_off_p" style:focused:border_color="#00000000" tr_text="ac_off"/>
+      <button name="rp_ac_vent" x="69" y="65" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_fan_n" style:pressed:bg_image="btn_fan_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_fan_p" style:focused:border_color="#00000000" tr_text="ac_vent"/>
+      <button name="rp_ac_cool" x="69" y="111" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_ac_n" style:pressed:bg_image="btn_ac_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_ac_p" style:focused:border_color="#00000000" tr_text="ac_cool"/>
+      <button name="rp_ac_heat" x="69" y="157" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_warm_n" style:pressed:bg_image="btn_warm_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:margin_left="55" style:focused:bg_image="btn_warm_p" style:focused:border_color="#00000000" tr_text="ac_heat"/>
+      <button name="rp_ac_defrost" x="69" y="203" w="116" h="44" style="mode_row" focusable="true" style:normal:margin_left="55" style:normal:bg_image="btn_defrost_front_n" style:pressed:bg_image="btn_defrost_front_p" style:pressed:margin_left="55" style:pressed:border_width="2" style:focused:bg_image="btn_defrost_front_p" style:focused:border_color="#00000000" style:focused:margin_left="55" tr_text="ac_defrost"/>
+      <button name="rp_fan_1" x="193" y="19" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_wind_1_n" style:pressed:icon="icon_wind_1_p" style:focused:icon="icon_wind_1_p"/>
+      <button name="rp_fan_2" x="193" y="65" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_wind_2_n" style:pressed:icon="icon_wind_2_p" style:focused:icon="icon_wind_2_p"/>
+      <button name="rp_fan_3" x="193" y="111" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_wind_3_n" style:pressed:icon="icon_wind_3_p" style:focused:icon="icon_wind_3_p"/>
+      <button name="rp_air_external" x="193" y="157" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_air_external_n" style:pressed:icon="icon_air_external_p" style:focused:icon="icon_air_external_p"/>
+      <button name="rp_air_internal" x="193" y="203" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_air_internal_n" style:pressed:icon="icon_air_internal_p" style:focused:icon="icon_air_internal_p"/>
+      <label name="rp_ac_tip" x="62" y="250" w="202" h="36" style="tb_text" style:normal:font_size="20" tr_text="ac_tip"/>
     </view>
     <!-- 灯光页 -->
     <view name="rp_light_page" x="0" y="0" w="100%" h="100%">
@@ -111,14 +112,14 @@
       <label name="rp_lt_tip" x="72" y="258" w="178" h="26" style="panel_tip" tr_text="light_tip"/>
     </view>
   </slide_view>
-  <view name="right_col" x="935" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
+  <view name="right_col" x="935" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
     <button name="rc_ac" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_ac_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_ac_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_ac_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 左面板（dock 驱动） ===== -->
   <!-- ===== 中央仪表 ===== -->
-  <view name="dash_view" x="303" y="91" w="418" h="418">
+  <view name="dash_view" x="303" y="91" w="418" h="418" disg:hide="true">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
     <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
     <label name="dash_gear" x="159" y="81" w="100" h="60" style="dash_gear" text="D"/>
@@ -127,7 +128,7 @@
   </view>
   <!-- ===== 右面板（右列按钮驱动） ===== -->
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
     <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false">
       <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>
@@ -153,7 +154,7 @@
         </view>
         <view name="st_pg_bt" x="0" y="0" w="100%" h="100%">
           <label name="st_bt_label" x="10" y="8" w="200" h="44" style="panel_text" tr_text="st_bt"/>
-          <button name="st_bt_switch" x="410" y="4" w="90" h="52" style="icon_btn" style:normal:icon="icon_switch_on" focusable="true" style:pressed:bg_color="#00000000"/>
+          <button name="st_bt_switch" x="410" y="4" w="90" h="52" style="icon_btn" style:normal:icon="icon_switch_on" style:pressed:icon="icon_switch_on" style:focused:icon="icon_switch_on" focusable="true" style:pressed:bg_color="#00000000"/>
           <button name="st_bt_dev1" x="15" y="70" w="480" h="64" style="opt_pill_on" focusable="true">
             <label name="st_bt_dev1_name" x="30" y="12" w="240" h="40" style="panel_text" text="iphone15"/>
             <label name="st_bt_dev1_state" x="290" y="12" w="170" h="40" style="panel_text" tr_text="st_connected"/>
@@ -168,20 +169,20 @@
           <button name="st_disp_night" x="15" y="120" w="480" h="72" style="opt_pill" focusable="true" tr_text="st_night"/>
         </view>
         <view name="st_pg_system" x="0" y="0" w="100%" h="100%">
-          <label name="st_sys_sn_label" x="10" y="10" w="200" h="36" style="panel_tip" tr_text="st_sn"/>
-          <label name="st_sys_sn" x="10" y="46" w="480" h="40" style="panel_text" text="WDW454A56WD4A56"/>
-          <label name="st_sys_mcu_label" x="10" y="100" w="200" h="36" style="panel_tip" tr_text="st_mcu_ver"/>
-          <label name="st_sys_mcu" x="10" y="136" w="480" h="40" style="panel_text" text="SS522MCU_EES_28"/>
-          <label name="st_sys_ver_label" x="10" y="190" w="200" h="36" style="panel_tip" tr_text="st_sw_ver"/>
-          <label name="st_sys_ver" x="10" y="226" w="480" h="40" style="panel_text" text="V1.1"/>
+          <label name="st_sys_sn_label" x="10" y="10" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_sn"/>
+          <label name="st_sys_sn" x="10" y="46" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="WDW454A56WD4A56"/>
+          <label name="st_sys_mcu_label" x="10" y="100" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_mcu_ver"/>
+          <label name="st_sys_mcu" x="10" y="136" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="SS522MCU_EES_28"/>
+          <label name="st_sys_ver_label" x="10" y="190" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_sw_ver"/>
+          <label name="st_sys_ver" x="10" y="226" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="V1.1"/>
         </view>
         <view name="st_pg_time" x="0" y="0" w="100%" h="100%">
           <label name="st_time_mode_label" x="15" y="8" w="200" h="44" style="panel_text" tr_text="st_time_mode"/>
           <button name="st_time_12h" x="330" y="8" w="80" h="44" style="st_seg" focusable="true" text="12h"/>
-          <button name="st_time_24h" x="414" y="8" w="80" h="44" style="st_seg_on" focusable="true" text="24h"/>
-          <text_selector name="st_time_hour" visible_nr="3" loop_options="true" x="140" y="70" w="100" h="190" style="st_ts" style:normal:font_size="24" style:normal:highlight_font_size="44" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23"/>
+          <button name="st_time_24h" x="414" y="8" w="80" h="44" style="st_seg" focusable="true" text="24h"/>
+          <text_selector name="st_time_hour" visible_nr="3" loop_options="true" x="140" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23"/>
           <label name="st_time_colon" x="240" y="140" w="30" h="50" style="st_title" style:normal:font_size="44" text=":"/>
-          <text_selector name="st_time_min" visible_nr="3" loop_options="true" x="270" y="70" w="100" h="190" style="st_ts" style:normal:font_size="24" style:normal:highlight_font_size="44" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59"/>
+          <text_selector name="st_time_min" visible_nr="3" loop_options="true" x="270" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59"/>
         </view>
         <view name="st_pg_alarm" x="0" y="0" w="100%" h="100%">
           <button name="st_alarm_off" x="15" y="4" w="480" h="64" style="opt_pill_on" focusable="true" tr_text="ac_off"/>

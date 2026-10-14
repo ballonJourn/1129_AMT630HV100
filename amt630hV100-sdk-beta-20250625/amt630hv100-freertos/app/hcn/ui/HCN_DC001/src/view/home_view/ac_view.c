@@ -21,7 +21,8 @@ static const ac_row_t s_rows[] = {
 
 static widget_t* s_row_widgets[5];
 static widget_t* s_fan[3];
-static widget_t* s_cycle = NULL;
+static widget_t* s_air_ext = NULL;    /* 外循环 */
+static widget_t* s_air_int = NULL;    /* 内循环 */
 
 static void refresh_rows(void) {
     const ac_model_t* m = ac_vm_get_data();
@@ -38,16 +39,22 @@ static void refresh_rows(void) {
         widget_set_prop_str(w, WIDGET_PROP_STYLE, on ? "mode_row_on" : "mode_row");
         widget_set_style_str(w, "normal:bg_image", on ? s_rows[i].icon_p : s_rows[i].icon_n);
     }
-    // 风量高亮：选中档亮 p 图；OFF 模式整组隐藏
+    // 风量
     for (j = 0; j < 3; j++) {
         bool_t on = FALSE;
         if (s_fan[j] == NULL) continue;
         on = (m->fan_level == (j + 1)) && m->mode != AC_MODE_OFF;
-        widget_set_style_str(s_fan[j], "normal:bg_image", on ? fan_p[j] : fan_n[j]);
-        widget_set_visible(s_fan[j], m->mode != AC_MODE_OFF, FALSE);
+        widget_set_style_str(s_fan[j], "normal:icon", on ? fan_p[j] : fan_n[j]);
+        // widget_set_visible(s_fan[j], m->mode != AC_MODE_OFF, FALSE);
     }
-    if (s_cycle != NULL) {
-        widget_set_style_str(s_cycle, "normal:bg_image", m->air_internal ? "btn_air_internal_p" : "btn_air_external_n");
+    // 内外循环
+    if (s_air_ext != NULL) {
+        widget_set_style_str(s_air_ext, "normal:icon",
+                             m->air_internal ? "icon_air_external_n" : "icon_air_external_p");
+    }
+    if (s_air_int != NULL) {
+        widget_set_style_str(s_air_int, "normal:icon",
+                             m->air_internal ? "icon_air_internal_p" : "icon_air_internal_n");
     }
 }
 
@@ -63,17 +70,22 @@ static ret_t on_fan_clicked(void* ctx, event_t* e) {
     (void)e;
     m = ac_vm_get_data();
     dir = level > (int)m->fan_level ? 1 : -1;
-    // 直接点选目标档位：步进到目标；step_fan 会把档位规范回 1-3，最多 2 步，无死循环
+    // 直接点选目标档位：步进到目标；
     while ((int)ac_vm_get_data()->fan_level != level) {
         ac_vm_step_fan(dir);
     }
     return RET_OK;
 }
 
-static ret_t on_cycle_clicked(void* ctx, event_t* e) {
-    (void)ctx;
+
+static ret_t on_air_clicked(void* ctx, event_t* e) {
+    bool_t want_internal = (ctx != NULL);
+    const ac_model_t* m = ac_vm_get_data();
     (void)e;
-    return ac_vm_toggle_air_cycle();
+    if ((m->air_internal ? TRUE : FALSE) != want_internal) {
+        return ac_vm_toggle_air_cycle();
+    }
+    return RET_OK;
 }
 
 static void on_ac_change(void* ctx, const void* value) {
@@ -98,8 +110,10 @@ ret_t ac_view_init(widget_t* win) {
     for (j = 0; j < 3; j++) {
         if (s_fan[j] != NULL) MVVM_BIND_CLICK(s_fan[j], on_fan_clicked, (void*)(intptr_t)(j + 1));
     }
-    s_cycle = widget_lookup(win, "rp_air_cycle", TRUE);
-    if (s_cycle != NULL) MVVM_BIND_CLICK(s_cycle, on_cycle_clicked, NULL);
+    s_air_ext = widget_lookup(win, "rp_air_external", TRUE);
+    if (s_air_ext != NULL) MVVM_BIND_CLICK(s_air_ext, on_air_clicked, NULL);          /* ctx=NULL → 目标态=外循环 */
+    s_air_int = widget_lookup(win, "rp_air_internal", TRUE);
+    if (s_air_int != NULL) MVVM_BIND_CLICK(s_air_int, on_air_clicked, (void*)1);      /* ctx 非 NULL → 目标态=内循环 */
 
     ac_vm_init();   // 先 init 再订阅：首次 init 会重置 emitter
     MVVM_BIND(win, ac_vm_get_emitter(), on_ac_change);
@@ -112,6 +126,7 @@ ret_t ac_view_deinit(void) {
     int j = 0;
     for (i = 0; i < 5; i++) s_row_widgets[i] = NULL;
     for (j = 0; j < 3; j++) s_fan[j] = NULL;
-    s_cycle = NULL;
+    s_air_ext = NULL;
+    s_air_int = NULL;
     return RET_OK;
 }

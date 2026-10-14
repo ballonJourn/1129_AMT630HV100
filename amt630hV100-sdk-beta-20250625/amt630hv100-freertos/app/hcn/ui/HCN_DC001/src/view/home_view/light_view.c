@@ -34,6 +34,7 @@ static void refresh_rows(void) {
     if (s_big != NULL) {
         // 大按钮：关闭态高亮（btn_light_off 图标本身带开关语义）
         bool_t off = (m->mode == LIGHT_MODE_OFF);
+        widget_set_prop_str(s_big, WIDGET_PROP_STYLE, off ? "mode_row_on" : "mode_row");
         widget_set_style_str(s_big, "normal:bg_image", off ? "btn_light_off_p" : "btn_light_off_n");
     }
 }

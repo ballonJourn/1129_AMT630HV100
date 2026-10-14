@@ -27,10 +27,10 @@
     <focused/>
     <pressed/>
   </style>
-  <style name="icon_btn" >
+  <style name="icon_btn">
     <normal bg_color="#00000000" border_color="#00000000"/>
     <focused border_color="#7B68C8" border_width="2" round_radius="12"/>
-    <pressed round_radius="12" bg_color="#EAE6FA"/>
+    <pressed bg_color="#EAE6FA" round_radius="12"/>
   </style>
   <style name="mode_row" font_size="28" text_color="#C8C8DE">
     <normal bg_color="#00000000" border_color="#00000000" icon_at="left" text_align_h="center" text_align_v="middle"/>
@@ -108,18 +108,17 @@
     <normal bg_color="#00000000" border_color="#00000000" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#7B68C8" border_width="2" round_radius="10"/>
   </style>
-  <!-- 时间页 12h/24h 分段开关（黑夜）：off=深紫底浅字，on=紫底白字；结构与白天一致仅调色 -->
-  <style name="st_seg" font_size="26">
-    <normal bg_color="#3A3654" border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle" text_color="#C8C8DE"/>
-    <pressed bg_color="#5D51A8" text_color="#FFFFFF"/>
-    <over bg_color="#4A4668" text_color="#C8C8DE"/>
-    <focused bg_color="#3A3654" border_color="#7B68C8" border_width="3" round_radius="22" text_color="#B0A3F0"/>
+  <style name="st_seg" bg_color="#3A3654" font_size="26" text_color="#C8C8DE">
+    <normal border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#7B68C8" border_width="3" round_radius="22" text_color="#B0A3F0"/>
+    <over bg_color="#4A4668"/>
+    <pressed bg_color="#5D51A8" border_width="3" round_radius="22" text_color="#FFFFFF"/>
   </style>
-  <style name="st_seg_on" font_size="26">
-    <normal bg_color="#5D51A8" border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle" text_color="#FFFFFF"/>
-    <pressed bg_color="#4A3F8F" text_color="#FFFFFF"/>
-    <over bg_color="#4A3F8F" text_color="#FFFFFF"/>
-    <focused bg_color="#5D51A8" border_color="#7B68C8" border_width="3" round_radius="22" text_color="#FFFFFF"/>
+  <style name="st_seg_on" bg_color="#5D51A8" font_size="26" text_color="#FFFFFF">
+    <normal border_color="#00000000" border_width="3" round_radius="22" text_align_h="center" text_align_v="middle"/>
+    <focused border_color="#7B68C8" border_width="3" round_radius="22"/>
+    <over bg_color="#4A3F8F"/>
+    <pressed bg_color="#4A3F8F" border_width="3" round_radius="22"/>
   </style>
   <style name="transparent_btn" bg_color="#00000000" border_color="#00000000">
     <normal/>
@@ -561,13 +560,11 @@
     <normal border_color="#5A5A74" mask_color="#404040" text_color="#C8C8DE"/>
     <disable border_color="#C2C2C266" mask_color="#C0C0C0" text_color="#C8C8DE66"/>
   </style>
-  <!-- 收音机调频滚轮（黑夜）：选中行浅紫高亮放大，非选中浅灰字 -->
-  <style name="rs_ts" bg_color="#00000000" fg_color="#C9BFF0" text_align_h="center">
-    <normal border_color="#00000000" mask_color="#00000000" text_color="#9A9AC0" highlight_text_color="#B0A3F0" highlight_font_size="30"/>
+  <style name="rs_ts">
+    <normal bg_color="#00000000" border_color="#00000000" fg_color="#C9BFF0" highlight_font_size="30" highlight_text_color="#B0A3F0" mask_color="#00000000" text_align_h="center" text_color="#9A9AC0"/>
   </style>
-  <!-- 时间设置滚轮（黑夜）：选中行白色放大，非选中浅灰字 -->
-  <style name="st_ts" bg_color="#00000000" fg_color="#00000000" text_align_h="center">
-    <normal border_color="#00000000" mask_color="#00000000" text_color="#9A9AC0" highlight_text_color="#FFFFFF" highlight_font_size="44"/>
+  <style name="st_ts">
+    <normal bg_color="#00000000" border_color="#00000000" fg_color="#00000000" highlight_font_size="44" highlight_text_color="#FFFFFF" mask_color="#00000000" text_align_h="center" text_color="#9A9AC0"/>
   </style>
 </text_selector>
 <tooltip>

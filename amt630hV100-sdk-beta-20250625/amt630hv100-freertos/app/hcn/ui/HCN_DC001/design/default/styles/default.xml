@@ -109,16 +109,16 @@
     <focused border_color="#7B68C8" border_width="2" round_radius="10"/>
   </style>
   <style name="st_seg" bg_color="#E6E2F7" font_size="26" text_color="#6A6A80">
-    <normal border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle"/>
+    <normal border_color="#00000000" border_width="3" round_radius="22" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#7B68C8" border_width="3" round_radius="22" text_color="#7B68C8"/>
     <over bg_color="#D8D2F0"/>
-    <pressed bg_color="#5D51A8" text_color="#FFFFFF"/>
+    <pressed bg_color="#5D51A8" border_width="3" round_radius="22" text_color="#FFFFFF"/>
   </style>
   <style name="st_seg_on" bg_color="#5D51A8" font_size="26" text_color="#FFFFFF">
-    <normal border_color="#00000000" round_radius="22" text_align_h="center" text_align_v="middle"/>
+    <normal border_color="#00000000" border_width="3" round_radius="22" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#7B68C8" border_width="3" round_radius="22"/>
     <over bg_color="#4A3F8F"/>
-    <pressed bg_color="#4A3F8F"/>
+    <pressed bg_color="#4A3F8F" border_width="3" round_radius="22"/>
   </style>
   <style name="transparent_btn" bg_color="#00000000" border_color="#00000000">
     <normal/>

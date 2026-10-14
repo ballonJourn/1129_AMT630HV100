@@ -352,7 +352,7 @@ to use CarPlay</language>
 </string>
 <string name="ac_defrost">
   <language name="zh_CN">除雾</language>
-  <language name="en_US">Defrost</language>
+  <language name="en_US">Demsit</language>
 </string>
 <string name="ac_tip">
   <language name="zh_CN">开启空调将降低可行驶里程</language>
@@ -364,7 +364,7 @@ to use CarPlay</language>
 </string>
 <string name="light_low">
   <language name="zh_CN">近光灯</language>
-  <language name="en_US">Low beam</language>
+  <language name="en_US">LowBeam</language>
 </string>
 <string name="light_position">
   <language name="zh_CN">示廓灯</language>

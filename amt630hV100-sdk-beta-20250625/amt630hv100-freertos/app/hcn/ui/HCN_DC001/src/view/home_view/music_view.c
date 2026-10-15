@@ -97,7 +97,7 @@ ret_t music_view_init(widget_t* win) {
     MVVM_BIND_CLICK(s_play, on_play, NULL);
     MVVM_BIND_CLICK(next, on_next, NULL);
 
-    widget_add_timer(win, on_timer, 500);
+    widget_add_timer(win, on_timer, 200);
     return RET_OK;
 }
 

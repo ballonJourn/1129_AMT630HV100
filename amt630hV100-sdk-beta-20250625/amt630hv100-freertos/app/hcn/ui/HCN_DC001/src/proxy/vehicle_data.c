@@ -21,7 +21,6 @@ typedef struct {
 
 static const Signal_Lamp_Mapping_t signalMaps[] = {
     /* ---- top_bar 灯位（枚举序 = 从左到右，先行1后行2） ---- */
-    { VEH_BATT_LOW      , VEH_BATT_12V_LOW        } ,  /* 黄电池：12V 低压故障 */
     { VEH_BT            , VEH_BT_CONNECTED_STATUS } ,
     { VEH_HIGH_BEAM     , VEH_LIGHT_HIGH_BEAM     } ,
     { VEH_LOW_BEAM      , VEH_LIGHT_LOW_BEAM      } ,

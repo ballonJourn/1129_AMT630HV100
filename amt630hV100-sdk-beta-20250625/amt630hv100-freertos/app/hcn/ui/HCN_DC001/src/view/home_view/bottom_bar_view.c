@@ -21,17 +21,11 @@ static void bb_set_num(widget_t* w, double v, const char* fmt) {
     widget_set_text_utf8(w, buf);
 }
 
+/* 电量条分档颜色：≤ELECTRI_LOW 红 / ≤ELECTRI_MIDDLE 黄 / 其余绿
+ * （色值与阈值统一在 common.h electri_bar_color，与顶栏 tb_pack_low 同口径） */
 static void bb_batt_color(int32_t pct) {
-    const char* color = NULL;
     if (s_batt_bar == NULL) return;
-    if (pct <= ELECTRI_LOW) {
-        color = "#E53935";                     /* 红：低电量 */
-    } else if (pct <= ELECTRI_MIDDLE) {
-        color = "#FBC02D";                     /* 黄：中电量 */
-    } else {
-        color = "#22C55E";                     /* 绿：高电量 */
-    }
-    widget_set_style_str(s_batt_bar, "normal:fg_color", color);
+    widget_set_style_str(s_batt_bar, "normal:fg_color", electri_bar_color(pct));
 }
 
 /* 电量/续航渲染：m->battery 为 0-ELECTRI_MAX(255) 原始值（剩余续航 km 量纲，
@@ -41,8 +35,7 @@ static void bb_render_battery(const dashboard_model_t* m) {
     int32_t pct = 0;
     if (m == NULL) return;
 
-    pct = ((int32_t)m->battery * 100 + ELECTRI_MAX / 2) / ELECTRI_MAX;
-    if (pct > 100) pct = 100;
+    pct = electri_pct((int32_t)m->battery);
 
     bb_set_num(s_batt_pct, pct, "%.0f");
     if (s_batt_bar != NULL) {

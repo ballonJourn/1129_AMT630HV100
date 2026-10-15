@@ -11,6 +11,7 @@
 #include "MVVM/model/dashboard_model.h"
 #include "MVVM/core/binding.h"
 #include "proxy/vehicle_data.h"
+#include "common.h"
 
 typedef struct {
     widget_t* time_h;
@@ -27,7 +28,6 @@ typedef struct {
 } tb_lamp_map_t;
 static const tb_lamp_map_t s_lamp_maps[] = {
     /* 行1：左簇（灯语） */
-    { "tb_pack_low",  VEH_BATT_LOW      },
     { "tb_bt",        VEH_BT            },
     { "tb_highbeam",  VEH_HIGH_BEAM     },
     { "tb_lowbeam",   VEH_LOW_BEAM      },
@@ -52,6 +52,16 @@ static const tb_lamp_map_t s_lamp_maps[] = {
 };
 #define TB_LAMP_NUM (sizeof(s_lamp_maps) / sizeof(s_lamp_maps[0]))
 static widget_t* s_lamp_widgets[TB_LAMP_NUM];
+static widget_t* s_pack_bar = NULL;   /* tb_pack_low：顶栏电量进度条（BATTERY 驱动） */
+
+/* 顶栏电量条：与底栏 bb_batt_bar 同数据同分档——battery 原始值(0-ELECTRI_MAX
+ * 剩余续航 km) → 百分比 0-100 → 进度条值 + 分档色（换算/色值在 common.h） */
+static void tb_render_pack(int32_t battery) {
+    int32_t pct = electri_pct(battery);
+    if (s_pack_bar == NULL) return;
+    widget_set_prop_int(s_pack_bar, WIDGET_PROP_VALUE, pct);
+    widget_set_style_str(s_pack_bar, "normal:fg_color", electri_bar_color(pct));
+}
 
 static void tb_apply_time(int32_t hour, int32_t minute, bool_t colon_visible) {
     char buf[8];
@@ -80,11 +90,18 @@ static void on_dash_changed(void* ctx, const void* value) {
     uint32_t i = 0;
     (void)ctx;
     if (ch == NULL || ch->value == NULL) return;
-    if (ch->field != DASHBOARD_FIELD_SIGNALS) return;
+    if (ch->field != DASHBOARD_FIELD_SIGNALS && ch->field != DASHBOARD_FIELD_BATTERY) return;
 
     // 不直接用 ch->value：signals 是整组快照，回读 model 保证各图标取自同一时刻的一致状态。
     // 灯位表循环驱动：表序 = 枚举序 = 从左到右布局序，新增灯位只需扩表+扩枚举+扩映射
     m = dashboard_model_get_data();
+
+    // 顶栏电量条：与底栏 bb_batt_bar 同源（battery 原始值 → 百分比 → 分档色）
+    if (ch->field == DASHBOARD_FIELD_BATTERY) {
+        tb_render_pack((int32_t)m->battery);
+        return;
+    }
+
     for (i = 0; i < TB_LAMP_NUM; i++) {
         bool_t on = m->signals[s_lamp_maps[i].sig];
         // /* 近光/远光同槽互斥：远光亮时近光让位（真机两信号同亮的保护，
@@ -113,10 +130,12 @@ ret_t top_bar_view_init(widget_t* win) {
     for (i = 0; i < TB_LAMP_NUM; i++) {
         s_lamp_widgets[i] = widget_lookup(win, s_lamp_maps[i].name, TRUE);
     }
+    s_pack_bar = widget_lookup(win, "tb_pack_low", TRUE);
 
     // 初始快照
     time_vm_get_current(&hour, &minute);
     tb_apply_time(hour, minute, TRUE);
+    tb_render_pack((int32_t)dashboard_model_get_data()->battery);   // 电量条初值+分档色
 
     MVVM_BIND(win, time_vm_get_time_emitter(), on_time_changed);
     MVVM_BIND(win, dashboard_vm_emitter(), on_dash_changed);
@@ -128,6 +147,7 @@ ret_t top_bar_view_deinit(void) {
     // 不在此处清订阅：MVVM_BIND 已注册 EVT_DESTROY，随窗口销毁自动注销
     memset(&s_tb_time, 0x00, sizeof(s_tb_time));
     memset(s_lamp_widgets, 0x00, sizeof(s_lamp_widgets));
+    s_pack_bar = NULL;
     s_inited = FALSE;
     return RET_OK;
 }

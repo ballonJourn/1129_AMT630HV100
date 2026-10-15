@@ -406,7 +406,7 @@
     <disable bg_color="#D8D8D866" border_color="#D8D8D866" fg_color="#338FFF66" text_color="#44444466"/>
   </style>
   <style name="batt_bar">
-    <normal bg_color="#34344A" fg_color="#22C55E" round_radius="6" text_color="#00000000"/>
+    <normal bg_color="#34344A" border_color="#FFFFFF" border_width="2" fg_color="#22C55E" round_radius="6" text_color="#00000000"/>
   </style>
 </progress_bar>
 <progress_circle>

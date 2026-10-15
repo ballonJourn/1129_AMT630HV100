@@ -4,7 +4,7 @@
     <label name="tb_time_h" x="12" y="4" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
     <label name="tb_colon" x="56" y="2" w="14" h="54" style="tb_text" text=":"/>
     <label name="tb_time_m" x="70" y="4" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <image name="tb_pack_low" x="118" y="4" w="52" h="52" image="icon_pack_low" visible="true"/>
+    <progress_bar max="100" name="tb_pack_low" x="118" y="18" w="52" h="26" style="batt_bar" show_text="false" style:normal:margin="0" style:normal:margin_top="0" style:normal:border_width="2" value="50"/>
     <image name="tb_bt" x="174" y="4" w="52" h="52" image="icon_bluetooth"/>
     <image name="tb_highbeam" x="230" y="4" w="52" h="52" image="icon_highbeam"/>
     <image name="tb_lowbeam" x="230" y="4" w="52" h="52" image="icon_lowbeam" visible="false"/>
@@ -26,12 +26,13 @@
   </view>
   <!-- ===== 底栏 ===== -->
   <view name="bottom_bar" x="0" y="548" w="100%" h="52">
+    <image name="image" x="236" y="0" w="568" h="52" draw_type="default" image="bb_bg"/>
     <label name="bb_trip_label" x="7" y="8" w="55" h="38" style="bb_label" style:normal:text_align_h="left" text="TRIP"/>
     <label name="bb_trip_value" x="64" y="1" w="80" h="46" style="bb_value" style:normal:text_align_h="right" style:normal:font_size="45" text="0"/>
     <label name="bb_trip_unit" x="151" y="5" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
     <label name="bb_batt_pct" x="324" y="5" w="68" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
     <label name="bb_batt_unit" x="393" y="5" w="38" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
-    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" value="100"/>
+    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" style:normal:border_color="#00000000" value="100"/>
     <label name="bb_range_value" x="616" y="5" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="199"/>
     <label name="bb_range_unit" x="684" y="5" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="km"/>
     <label name="bb_odo_value" x="795" y="2" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
@@ -39,7 +40,7 @@
     <label name="bb_odo_label" x="968" y="9" w="50" h="38" style="bb_label" text="ODO"/>
   </view>
   <!-- ===== 左 dock ===== -->
-  <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10" disg:hide="true">
+  <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10">
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
@@ -84,10 +85,13 @@
     <button name="dk_phone" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_phone_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_phone_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_phone_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 右列按钮 ===== -->
-  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true" disg:hide="true">
+  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true">
     <!-- 车图页 -->
     <view name="rp_car_page" x="0" y="0" w="100%" h="100%">
-      <image name="rp_car" x="106" y="17" w="110" h="255" draw_type="scale" image="car_top"/>
+      <image name="image1" x="41" y="32" w="230" h="230" draw_type="default" image="car_closed_doors_preview"/>
+      <image name="image2" x="41" y="32" w="230" h="230" draw_type="default" image="left_door_open"/>
+      <image name="image3" x="41" y="32" w="230" h="230" draw_type="default" image="right_door_open"/>
+      <image name="image4" x="41" y="32" w="230" h="230" draw_type="default" image="trunk_open"/>
     </view>
     <!-- 空调页 -->
     <view name="rp_ac_page" x="0" y="0" w="100%" h="100%">
@@ -112,14 +116,14 @@
       <label name="rp_lt_tip" x="72" y="258" w="178" h="26" style="panel_tip" tr_text="light_tip"/>
     </view>
   </slide_view>
-  <view name="right_col" x="935" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
+  <view name="right_col" x="935" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
     <button name="rc_ac" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_ac_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_ac_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_ac_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 左面板（dock 驱动） ===== -->
   <!-- ===== 中央仪表 ===== -->
-  <view name="dash_view" x="303" y="91" w="418" h="418" disg:hide="true">
+  <view name="dash_view" x="303" y="91" w="418" h="418">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
     <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
     <label name="dash_gear" x="159" y="81" w="100" h="60" style="dash_gear" text="D"/>
@@ -128,7 +132,7 @@
   </view>
   <!-- ===== 右面板（右列按钮驱动） ===== -->
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
     <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false">
       <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>

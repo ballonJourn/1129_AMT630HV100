@@ -1,9 +1,10 @@
 // src/view/home_view/settings_view.c — 设置：左菜单 + 7 内容卡
-// 逻辑层与新 XML（根节点 settings_view，Task 15 已落地设计稿）配套；
+// 逻辑层与新 XML（根节点 settings_view，）配套；
 // 控件名 lookup 不到时 init 为安全空操作（s_root == NULL），仅作防御性兜底。
 #include "settings_view.h"
 #include "awtk.h"
 #include "slide_view/slide_view.h"
+#include "text_selector/text_selector.h"
 #include "common.h"
 #include "MVVM/viewModel/settings_vm.h"
 #include "MVVM/viewModel/time_vm.h"
@@ -131,9 +132,11 @@ static widget_t* s_menu_scroll = NULL;
 static widget_t* s_card_title = NULL;
 static widget_t* s_card_slider = NULL;
 static widget_t* s_menu_items[ST_PAGE_MAX];
-static widget_t* s_time_hour = NULL;    // 时间页滚轮：时（00-23 文本项，value=索引即小时）
+static widget_t* s_time_hour = NULL;    // 时间页滚轮：时（options 按制式 00-23/00-11 重建）
 static widget_t* s_time_min = NULL;     // 时间页滚轮：分（00-59 文本项，value=索引即分钟）
 static bool_t s_wheel_syncing = FALSE;  // 程序回填滚轮时抑制 VALUE_CHANGED 回写 model
+static bool_t s_time_page_active = FALSE;  // 停留在时间设置页：屏蔽外部事件对滚轮的回填抢占
+static uint8_t s_time_fmt_cache = 0xFF;    // 时滚轮 options 对应的制式（0xFF 强制下次重建）
 static st_page_e s_current_page = ST_PAGE_LANG;
 
 // ------------------------------------------------------------------
@@ -151,14 +154,47 @@ static void pill_group(const char* const* names, uint32_t num, uint32_t on_index
     }
 }
 
-/* 时间滚轮 ← model 原始时间：仅与滚轮当前值不同才回填（时间 emitter 冒泡含 colon
- * 闪烁 2次/秒，值相等直接跳过）；s_wheel_syncing 抑制回填期间的 VALUE_CHANGED 回写，
+/* 按制式重建时滚轮 options。
+ *
+ * 【24h ↔ 12h 转换总则】model/vehicle 内部恒为 24h（0-23），换算只发生在显示/编辑层：
+ *   24h → 12h 显示：0→12；1..12 原值；13..23 → 值-12（与顶栏 time_vm convert_hour 同式）
+ *   12h → 24h 内部：钟面 D∈{12,01..11} 对应滚轮 value V∈0..11（D==12 即 V==0）；
+ *                   实际小时 = V + (raw>=12 ? 12 : 0)——无 AM/PM 选择器，滚轮只调
+ *                   半天内的小时，上/下午归属沿用当前时间（见 on_time_wheel_changed）
+ *
+ * 【为什么 value 还是 0-11】12h 钟面没有"0"但有"12"，两者的都是"那一天的第 0 个
+ * 半天小时"——用 V=0 统一编号，显示文本由 options 的 value:text 对翻译（0→"12"）。
+ * 这样回填(h=raw%12)/写回(V→实际小时)始终以 value 为准，与显示文本解耦，顶栏
+ * convert_hour 渲染同一规则，三处口径一致。
+ *
+ * 24h：start=0 共 24 项，value 即小时（00..23）。
+ * 重建后由 sync_time_wheels 回填当前值；s_wheel_syncing 抑制重建过程的 VALUE_CHANGED */
+static void rebuild_time_hour_options(uint8_t fmt) {
+    if (s_time_hour == NULL) return;
+    s_wheel_syncing = TRUE;
+    text_selector_reset_options(s_time_hour);
+    if (fmt == 1) {
+        text_selector_parse_options(s_time_hour,
+            "0:12;1:01;2:02;3:03;4:04;5:05;6:06;7:07;8:08;9:09;10:10;11:11");
+    } else {
+        text_selector_set_range_options_ex(s_time_hour, 0, 24, 1, "%02d");   /* 00..23 */
+    }
+    s_time_fmt_cache = fmt;
+    s_wheel_syncing = FALSE;
+}
+
+/* 时间滚轮 ← model 原始时间（24h 量纲）：12h 制下 V = raw%12（0-11 编号，0 即钟面
+ * "12"），分不变。仅与滚轮当前值不同才回填（时间 emitter 冒泡含 colon 闪烁 2次/秒，
+ * 值相等直接跳过）；s_wheel_syncing 抑制回填期间的 VALUE_CHANGED 回写，
  * 避免"回填→事件→再写 model"回环 */
 static void sync_time_wheels(void) {
     int32_t h = 0;
     int32_t m = 0;
     if (s_time_hour == NULL || s_time_min == NULL) return;
     time_vm_get_raw_time(&h, &m);
+    if (s_time_fmt_cache == 1) {
+        h %= 12;   /* 12h 制滚轮 0-11 */
+    }
     s_wheel_syncing = TRUE;
     if ((int32_t)widget_get_value(s_time_hour) != h) {
         widget_set_prop_int(s_time_hour, WIDGET_PROP_VALUE, h);
@@ -215,15 +251,23 @@ static void refresh_all(void) {
     if (w != NULL) {
         widget_set_prop_str(w, WIDGET_PROP_STYLE, m->time_format ? "st_seg" : "st_seg_on");
     }
-    /* 时间滚轮跟随 model（开页初刷 + 外部改时经时间 emitter 也会触发，双保险） */
-    sync_time_wheels();
+    /* 时间滚轮：制式变化 → 重建时滚轮范围（12h:00-11 / 24h:00-23）并回填一次；
+     * 其余 settings 事件不回填——停留在时间页时不受外部刷新抢占（用户正在调整） */
+    if (m->time_format != s_time_fmt_cache) {
+        rebuild_time_hour_options(m->time_format);
+        sync_time_wheels();
+    } else if (!s_time_page_active) {
+        sync_time_wheels();
+    }
 
-    /* 蓝牙开关图标（normal+pressed 一起切：本 SDK pressed 态不继承 normal 的内联 icon，
-     * 只切 normal 时按下瞬间会闪主题默认图，教训同 radio_view.c 播放键） */
+    /* 蓝牙开关图标*/
     w = widget_lookup(s_root, "st_bt_switch", TRUE);
     if (w != NULL) {
-        widget_set_style_str(w, "normal:icon", m->bluetooth ? "icon_switch_on" : "icon_switch_off");
-        widget_set_style_str(w, "pressed:icon", m->bluetooth ? "icon_switch_on" : "icon_switch_off");
+
+        const char* sw_icon = m->bluetooth ? "icon_switch_on" : "icon_switch_off";
+        widget_set_style_str(w, "normal:icon", sw_icon);
+        widget_set_style_str(w, "pressed:icon", sw_icon);
+        widget_set_style_str(w, "focused:icon", sw_icon);
     }
 
     /* 音量滑块：widget_set_prop_int(WIDGET_PROP_VALUE) 走 slider_set_value，
@@ -260,25 +304,34 @@ static ret_t on_menu_item(void* ctx, event_t* e) {
     return settings_view_open_page((st_page_e)(intptr_t)ctx);
 }
 
-/* 时间滚轮滚动（触摸）：value 即 0-23/0-59（文本项 options 的 value=索引），
+/* 时间滚轮滚动（触摸）→ 实际小时：
+ *   24h：V 即小时（0-23）；
+ *   12h：实际小时 = V + (raw>=12 ? 12 : 0)——滚轮只编辑半天内的小时（0-11），
+ *        上/下午归属沿用当前时间。例：下午 15:30（raw=15）滚到"05"（V=5）→ 写 17:30，
+ *        顶栏 convert_hour(17)=05；滚到"12"（V=0）→ 写 12:30，顶栏显示 12。
  * 写回时间 model → vehicle_set_time → time_vm 轮询重发 → 顶栏与本页同步刷新 */
 static ret_t on_time_wheel_changed(void* ctx, event_t* e) {
     int32_t h = 0;
     int32_t m = 0;
+    int32_t raw_h = 0;
     (void)ctx; (void)e;
     if (s_wheel_syncing) return RET_OK;
     if (s_time_hour == NULL || s_time_min == NULL) return RET_OK;
     h = (int32_t)widget_get_value(s_time_hour);
     m = (int32_t)widget_get_value(s_time_min);
+    if (s_time_fmt_cache == 1) {
+        time_vm_get_raw_time(&raw_h, NULL);
+        h += (raw_h >= 12) ? 12 : 0;
+    }
     return time_vm_set_time(h, m);
 }
 
-/* 时间 emitter（与顶栏同源）：外部时间变化（MCU/车辆设置）时滚轮跟随。
- * 事件携带的是 12h 转换后的小时，滚轮回填另读原始值，此处只当触发信号 */
+/* 时间 emitter（与顶栏同源，colon 闪烁 2次/秒也会冒泡）：停留在时间设置页时
+ * 不回填——用户正在滚动调整，外部时间事件会抢占滚轮；非激活态静默跟随 */
 static void on_raw_time_changed(void* ctx, const void* value) {
     (void)ctx; (void)value;
     if (s_root == NULL) return;
-    sync_time_wheels();
+    if (!s_time_page_active) sync_time_wheels();
 }
 
 // ------------------------------------------------------------------
@@ -380,6 +433,7 @@ static void refresh_menu_styles(void) {
 ret_t settings_view_show_menu(void) {
     if (s_root == NULL) return RET_FAIL;
 
+    s_time_page_active = FALSE;   // 归位菜单页即离开时间卡：恢复外部回填
     overlay_set_active(s_root, TRUE);
     if (s_card_slider != NULL) {
         slide_view_set_active_ex(s_card_slider, 0, FALSE);   // 归位菜单页：直接切换不出动画
@@ -396,6 +450,18 @@ ret_t settings_view_open_page(st_page_e page) {
     }
     s_current_page = page;
     refresh_menu_styles();   // 菜单高亮跟随点击项（触摸/按键同路径）
+
+    /* 时间页激活标志：仅在切入时同步一次滚轮（含按当前制式重建 options），
+     * 停留期间屏蔽外部时间事件/settings 刷新的回填抢占，离开（切其它页/收起）复位 */
+    if (page == ST_PAGE_TIME) {
+        s_time_page_active = TRUE;
+        if (settings_vm_get_data()->time_format != s_time_fmt_cache) {
+            rebuild_time_hour_options(settings_vm_get_data()->time_format);
+        }
+        sync_time_wheels();
+    } else {
+        s_time_page_active = FALSE;
+    }
 
     if (s_card_title != NULL) {
         title = locale_info_tr(locale_info(), s_page_titles[page]);
@@ -415,6 +481,7 @@ ret_t settings_view_open_page(st_page_e page) {
 
 ret_t settings_view_hide(void) {
     if (s_root == NULL) return RET_FAIL;
+    s_time_page_active = FALSE;          // 收起设置域即离开时间卡：恢复外部回填
     overlay_set_active(s_root, FALSE);   // 隐藏+解除拦截
     /* 不动焦点：退出设置模式的弹出由 mode_ctrl/按键桥统一负责 */
     return RET_OK;
@@ -452,6 +519,8 @@ ret_t settings_view_deinit(void) {
     s_time_hour = NULL;
     s_time_min = NULL;
     s_wheel_syncing = FALSE;
+    s_time_page_active = FALSE;
+    s_time_fmt_cache = 0xFF;   // 下次 init 按 model 制式强制重建时滚轮
     for (i = 0; i < (uint32_t)ST_PAGE_MAX; i++) s_menu_items[i] = NULL;
     s_current_page = ST_PAGE_LANG;
     return RET_OK;

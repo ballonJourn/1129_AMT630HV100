@@ -2,11 +2,14 @@
 #define VEHICLE_SIGNAL_H
 
 #include <stdint.h>
-#define ON_PC_CACLE   0
+
+#ifndef ON_PC_CACLE
+#define ON_PC_CACLE   1
+#endif
 
 typedef enum signal{
     /* ---- 行1 从左到右 ---- */
-    VEH_BATT_LOW       ,  /* 12V 电瓶低压（黄电池） */
+    /* */
     VEH_BT             ,  /* 蓝牙 */
     VEH_HIGH_BEAM      ,  /* 远光 */
     VEH_LOW_BEAM       ,  /* 近光（与远光同槽互斥显示） */

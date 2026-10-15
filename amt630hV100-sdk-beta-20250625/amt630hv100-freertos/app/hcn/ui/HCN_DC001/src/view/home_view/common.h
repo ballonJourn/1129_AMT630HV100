@@ -15,6 +15,21 @@
 #define ELECTRI_LOW (10)       //低电量阈值
 #define ELECTRI_MIDDLE (20)    //中电量阈值
 
+/* 电量原始值(0-ELECTRI_MAX 剩余续航 km) → 百分比 0-100（四舍五入，越界钳制）。
+ * 消费方：bottom_bar bb_batt_pct/bb_batt_bar 与 top_bar tb_pack_low 电量条 */
+static inline int32_t electri_pct(int32_t raw) {
+    int32_t pct = (raw * 100 + ELECTRI_MAX / 2) / ELECTRI_MAX;
+    return pct > 100 ? 100 : pct;
+}
+
+/* 电量百分比 → 进度条填充色：≤ELECTRI_LOW 红 / ≤ELECTRI_MIDDLE 黄 / 其余绿
+ * （运行时热改） */
+static inline const char* electri_bar_color(int32_t pct) {
+    if (pct <= ELECTRI_LOW) return "#E53935";
+    if (pct <= ELECTRI_MIDDLE) return "#FBC02D";
+    return "#22C55E";
+}
+
 
 #define STATE_NORMAL  "normal"
 #define STATE_SELECTE "selected"
@@ -25,8 +40,6 @@
 #define DEVICE_PAGE  "device_page"
 #define UPDATE_PAGE  "update_page"
 
-/* BLUETOOTH_MUSIC_IMAGE/BLUETOOTH_DEFAULT_IMAGE 已随 Task 16 删除：
- * 唯一使用者蓝牙封面图链路（bluetooth_logic/gloabl_load_image）一并移除 */
 
 typedef enum {
     KM_H     ,

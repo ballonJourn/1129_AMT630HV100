@@ -591,6 +591,14 @@ void updateFromUart(int id)
 						uart_send_ack(rx_frame.type, UUP_ACK_FAIL);
 						break;
 					}
+#if defined(HCN_PRODUCT_ID) && (HCN_PRODUCT_ID != 0)
+					/* reserved1==0:通用包;非0必须与本机机型一致 */
+					if (header->reserved1 != 0 && header->reserved1 != HCN_PRODUCT_ID) {
+						SendUartString("Product id mismatch.\n");
+						uart_send_ack(rx_frame.type, UUP_ACK_FAIL);
+						break;
+					}
+#endif
 					checksum = header->checksum;
 					sysinfo->app_size = header->files[0].size;
 					PrintVariableValueHex("sysinfo->appsize ", sysinfo->app_size);

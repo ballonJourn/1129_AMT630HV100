@@ -93,6 +93,13 @@ unsigned int get_upfile_offset(int filetype, int toburn)
 			printf("update file isn't found, can't support module update.\n");
 			return 0xffffffff;
 		}
+#if defined(HCN_PRODUCT_ID) && (HCN_PRODUCT_ID != 0)
+		/* reserved1==0:通用包;非0必须与本机机型一致 */
+		if (header->reserved1 != 0 && header->reserved1 != HCN_PRODUCT_ID) {
+			printf("product id mismatch, can't support module update.\n");
+			return 0xffffffff;
+		}
+#endif
 		for (i = 0; i < header->filenum; i++) {
 			appfile = &header->files[i];
 			if ((appfile->magic == UPFILE_APP_MAGIC && filetype == UPFILE_TYPE_APP) ||

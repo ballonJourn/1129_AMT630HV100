@@ -27,7 +27,23 @@ History : From the ark2116 SoC boot rom code file.
 #define PROJECT_FOR_EMMC_LOADER		4
 #define PROJECT_FOR_LAUNCH_EMMC		5
 
+/* 用途宏由 IAR 工程配置提供(AMTLDR.ewp 各 configuration 的 Defined symbols):
+ *   配置 AMT630Hv100 -> AMTLDR_PURPOSE_SD_UPDATE       -> AMTLDR.bin(SD 升级)
+ *   配置 SPILDR      -> AMTLDR_PURPOSE_SPIFLASH_LOADER -> spildr.bin(SPI loader)
+ * 手动 IAR 编译选配置即生效;ci\build_all.bat 按配置名编译同样生效。
+ * 两个宏都不定义时回退 SPIFLASH_LOADER(历史默认,裸编译也能出可用固件)。
+ * 注意:本文件不要 #define AMTLDR_PURPOSE_* 本体(与工程配置重定义会报 Pa181) */
+#if defined(AMTLDR_PURPOSE_SD_UPDATE) && defined(AMTLDR_PURPOSE_SPIFLASH_LOADER)
+#error "select only one AMTLDR purpose macro"
+#elif defined(AMTLDR_PURPOSE_SD_UPDATE)
 #define PROJECT_PURPOSE		PROJECT_FOR_SD_UPDATE
+#define AD_PURPOSE_MSG		"AMTLDR purpose: SD_UPDATE (AMTLDR.bin)"
+#else
+#define PROJECT_PURPOSE		PROJECT_FOR_SPIFLASH_LOADER
+#define AD_PURPOSE_MSG		"AMTLDR purpose: SPIFLASH_LOADER (spildr.bin)"
+#endif
+
+#pragma message(AD_PURPOSE_MSG)
 
 #if PROJECT_PURPOSE == PROJECT_FOR_EMMC_LOADER || PROJECT_PURPOSE == PROJECT_FOR_LAUNCH_EMMC
 #if DEVICE_TYPE_SELECT != EMMC_FLASH

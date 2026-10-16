@@ -652,11 +652,11 @@ void lvds_avdd_init(void) {
   unsigned int val;
   gpio_direction_output(HCN_AVDD_EN_GPIO, 1);
 
-  //select pad gpio60-->select pwm2
-  val = rSYS_PAD_CTRL03;
-  val &= ~(0x3<<24);
-  val |= (0x1<<24);
-  rSYS_PAD_CTRL03 = val;
+  //select pad gpio88-->select pwm2
+  val = rSYS_PAD_CTRL05;
+  val &= ~(0x3<<16);
+  val |= (0x02<<16);
+  rSYS_PAD_CTRL05 = val;
   
   //set pwm
   pwm_config(2, 35000, 100000);

@@ -287,6 +287,14 @@ readapp:
 					checksum = header->checksum;
 					header->checksum = 0;
 					app_size = header->files[0].size;
+#if defined(HCN_PRODUCT_ID) && (HCN_PRODUCT_ID != 0)
+					/* reserved1==0:通用包;非0必须与本机机型一致 */
+					if (header->reserved1 != 0 && header->reserved1 != HCN_PRODUCT_ID) {
+						SendUartString("Product id mismatch, don't update.\n");
+						f_close(&fp);
+						goto end;
+					}
+#endif
 				}
 				calc_checksum = xcrc32((unsigned char*)IMAGE_ENTRY, size, calc_checksum);
                 if (leftsize == fileinfo.fsize)
@@ -341,7 +349,7 @@ void main(void)
 	timer_init();
 	AIC_Initialize();
 	InitUart(115200);
-	SendUartString("ARK AMT630HV100 STEPLDR V 1.0\r\n");
+	SendUartString("ARK AMT630HV100 STEPLDR V 1.0-20261010\r\n");
 #ifdef MMU_ENABLE
 	MMU_Init();
 #endif

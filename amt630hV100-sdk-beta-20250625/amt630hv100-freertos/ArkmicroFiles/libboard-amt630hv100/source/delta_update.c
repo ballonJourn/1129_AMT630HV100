@@ -396,6 +396,15 @@ int delta_update(int filetype, size_t patchFileSize)
 				result = HPATCH_HPATCH_ERROR;
 				goto clear;
 			}
+#if defined(HCN_PRODUCT_ID) && (HCN_PRODUCT_ID != 0)
+			/* reserved1==0:通用包;非0必须与本机机型一致 */
+			if (header->reserved1 != 0 && header->reserved1 != HCN_PRODUCT_ID) {
+				printf("Error! Product id mismatch.\n");
+				vPortFree(header);
+				result = HPATCH_HPATCH_ERROR;
+				goto clear;
+			}
+#endif
 			bak_sysinfo.app_checksum = header->checksum;
 			bak_sysinfo.app_size = header->files[0].size;
 			vPortFree(header);

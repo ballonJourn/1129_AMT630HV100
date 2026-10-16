@@ -2,19 +2,21 @@
 *
 * AD82128B 数字功放驱动(立体声)
 *
-* 移植自 ESMT 官方参考驱动:
-*   AD82128B_Stereo_Linux_driver_v1.6.3/ad82128b.c (Linux ALSA SoC)
-* 寄存器初始化表 / RAM 系数表 / 初始化时序均来自该参考驱动,
-* 仅将 Linux regmap/I2C 框架替换为本平台的 i2c_transfer。
+* 移植自 ESMT 参考驱动;寄存器初始化表/RAM EQ/DRC 系数表取自
+*   ESMT GUI 调参输出 debug_ad82128_param/debug_ad82128b_param.c
+*   (AD82128B_allinone_NEWGUI_V1.0, 2026/10/15);三表已与该文件逐字节核对;
+*   0x4F 清锁存时序按 fae_ref 实测参考;
+*   框架时序仍基于 AD82128B_Stereo_Linux_driver_v1.6.3 (Linux ALSA SoC),
+*   仅将 regmap/I2C 框架替换为本平台的 i2c_transfer。
 *
 * External API are as follows:
 * 1.ad82128b_init();            打开 I2C 适配器(芯片初始化延迟到 pa_start)
-* 2.ad82128b_pa_start();        芯片初始化(要求 I2S BCLK/LRCK 已稳定)+解除静音
-* 3.ad82128b_pa_stop();         静音 + 35ms 延时,可选掉电(AD82128B_POWER_DOWN_EN)
+* 2.ad82128b_pa_start();        芯片初始化(要求 I2S BCLK/LRCK 已稳定)+播放解静音(0x02=0x00)
+* 3.ad82128b_pa_stop();         静音(0x02=0x40)+ 35ms 延时,可选掉电(AD82128B_POWER_DOWN_EN)
 * 4.ad82128b_set_volume(v);     音量寄存器 0x03,0~0xFF(-103.5~+24dB,0.5dB/step)
-* 5.ad82128b_set_mute(m);       静音寄存器 0x02 bit6
+* 5.ad82128b_set_mute(m);       静音寄存器 0x02 直写(0x40=静音/0x00=正常)
 * 6.ad82128b_set_samplerate(r); 44.1/48k 单速 / 88.2/96k 双速(reg 0x01 bit5)
-* 7.ad82128b_get_fault(f);      读故障寄存器 0x4D(bit 定义见下)
+* 7.ad82128b_get_fault(f);      读故障寄存器 0x4E(fae_ref D 版;bit 定义见下)
 *
 * NOTE: AD82128B 要求 BCLK/LRCK 稳定供给后才能做 I2C 初始化
 *       (参考驱动把芯片初始化放在 dai_prepare 里延迟执行),
@@ -40,8 +42,11 @@
 
 static struct i2c_adapter *ad82128b_adap = NULL;
 
-/* #1.Device I2C address, TODO: 按实际硬件原理图确认(参考驱动由 dts 下发,未写死) */
-#define    I2C_ADDR    (0x34)
+/* #1.Device I2C address(7-bit):datasheet "I2C chip select" —— 地址由 ERROR 脚
+ * 上电采样决定:DEV_NUM=0(reg 0x1C B5=0)时 ERROR 低=0x68/高=0x69;
+ * DEV_NUM=1 时按 4.7k/15k/47k/120k 上拉到 DVDD 对应 0x68/0x69/0x6C/0x6D。
+ * 原占位 0x34 是把含 R/W 位的 8bit 形态误折半所致,实测总线 NACK。 */
+#define    I2C_ADDR    (0x68)
 
 
 /* #2.Print Function*/
@@ -59,6 +64,7 @@ static struct i2c_adapter *ad82128b_adap = NULL;
 
 /* PD(掉电)引脚:定义后启用 PD 控制,否则跳过 */
 #ifdef AD82128B_PD_GPIO
+extern void hal_gpio_set_output(uint32_t gpio_pin, int value);
 #define AD_PD_SET(level)	hal_gpio_set_output(AD82128B_PD_GPIO, (level))
 #else
 #define AD_PD_SET(level)	do { } while (0)
@@ -78,7 +84,7 @@ static struct i2c_adapter *ad82128b_adap = NULL;
 
 #define AD82128B_DEVICE_ID_REG	0x37	/* 高 4 位器件 ID */
 
-#define AD82128B_FAULT_REG	0x4D	/* 故障寄存器 */
+#define AD82128B_FAULT_REG	0x4E	/* 故障寄存器(fae_ref:D 版故障状态在 0x4E,旧版为 0x4D) */
 #define AD82128B_MAX_REG	0x6F
 
 /* STATE_CTRL2_REG */
@@ -106,13 +112,13 @@ static struct i2c_adapter *ad82128b_adap = NULL;
 #define AD82128B_OVPE			(0x1 << 1)	/* 过压 */
 #define AD82128B_D_CLKE			(0x1 << 0)	/* 数字时钟错误 */
 
-/* ====== 初始化表(取自参考驱动,勿随意改动) ====== */
+/* ====== 初始化表(取自 ESMT GUI 调参输出 debug_ad82128b_param.c 2026/10/15,勿随意改动) ====== */
 
 static unsigned char m_reg_tab[][2] = {
 {0x00,0x00}, //##State_Control_1
 {0x01,0x82}, //##State_Control_2
 {0x02,0x00}, //##State_Control_3
-{0x03,0x20}, //##Master_volume_control
+{0x03,0x10}, //##Master_volume_control
 {0x04,0x18}, //##Channel_1_volume_control
 {0x05,0x18}, //##Channel_2_volume_control
 {0x06,0x18}, //##Channel_3_volume_control
@@ -130,10 +136,10 @@ static unsigned char m_reg_tab[][2] = {
 {0x12,0x80}, //##Channel_6_configuration_registers
 {0x13,0x80}, //##Channel_7_configuration_registers
 {0x14,0x80}, //##Channel_8_configuration_registers
-{0x15,0x00}, //##Reserve 
+{0x15,0x80}, //##Reserve 
 {0x16,0x00}, //##Reserve
-{0x17,0x00}, //##Reserve
-{0x18,0x00}, //##Reserve
+{0x17,0x10}, //##Reserve
+{0x18,0x40}, //##Reserve
 {0x19,0x80}, //##Reserve
 {0x1A,0x28}, //##State_Control_5
 {0x1B,0x80}, //##State_Control_6
@@ -156,13 +162,13 @@ static unsigned char m_reg_tab[][2] = {
 {0x2C,0x00}, //##Third_8-bits_of_coefficients_B2
 {0x2D,0x00}, //##Fourth-bits_of_coefficients_B2
 {0x2E,0x00}, //##First_4-bits_of_coefficients_A0
-{0x2F,0x80}, //##Second_8-bits_of_coefficients_A0
+{0x2F,0x00}, //##Second_8-bits_of_coefficients_A0
 {0x30,0x00}, //##Third_8-bits_of_coefficients_A0
 {0x31,0x00}, //##Fourth_8-bits_of_coefficients_A0
 {0x32,0x00}, //##Coefficient_RAM_R/W_control
-{0x33,0x02}, //##State_Control_8
+{0x33,0x04}, //##State_Control_8
 {0x34,0x00}, //##Reserve
-{0x35,0x00}, //##Volume_Fine_tune
+{0x35,0x40}, //##Volume_Fine_tune
 {0x36,0x00}, //##Volume_Fine_tune
 {0x37,0xA0}, //##Device_ID_register
 {0x38,0x00}, //##Level_Meter_Clear
@@ -184,17 +190,17 @@ static unsigned char m_reg_tab[][2] = {
 {0x48,0x00}, //##Second_4_bits_of_BEQ_CHK_result
 {0x49,0x00}, //##Third_4_bits_of_BEQ_CHK_result
 {0x4A,0x00}, //##Bottom_4_bits_of_BEQ_CHK_result
-{0x4B,0x10}, //##digital_DC_control
+{0x4B,0x1C}, //##digital_DC_control
 {0x4C,0x20}, //##digital_DC_judge_threshold
-{0x4D,0xFF}, //##ERROR_register
-{0x4E,0xFF}, //##ERROR_latch_register
+{0x4D,0x00}, //##ERROR_register
+{0x4E,0x00}, //##ERROR_latch_register
 {0x4F,0x00}, //##ERROR_clear_register
-{0x50,0x01}, //##ERROR_register_2
-{0x51,0x01}, //##ERROR_latch_register_2
+{0x50,0x00}, //##ERROR_register_2
+{0x51,0x00}, //##ERROR_latch_register_2
 {0x52,0x00}, //##ERROR_clear_register_2
 {0x53,0x00}, //##Reserve
 {0x54,0x00}, //##Reserve
-{0x55,0x20}, //##clock_FS_detection
+{0x55,0x00}, //##clock_FS_detection
 {0x56,0x10}, //##CLK_DET
 {0x57,0x00}, //##TDM_word_width_selection
 {0x58,0x00}, //##TDM_offset
@@ -202,8 +208,8 @@ static unsigned char m_reg_tab[][2] = {
 {0x5A,0x08}, //##PWM_frequency_selection
 {0x5B,0x00}, //##Mono_Key_High_Byte
 {0x5C,0x00}, //##Mono_Key_Low_Byte
-{0x5D,0x07}, //##Hi-res_Item
-{0x5E,0x00}, //##analog_gain
+{0x5D,0x02}, //##Hi-res_Item
+{0x5E,0x03}, //##analog_gain
 {0x5F,0x00}, //##AGC_Control
 {0x60,0x00}, //##Channel1_EQ_bypass_1
 {0x61,0x00}, //##Channel1_EQ_bypass_2
@@ -211,6 +217,7 @@ static unsigned char m_reg_tab[][2] = {
 {0x63,0x00}, //##Channel2_EQ_bypass_1
 {0x64,0x00}, //##Channel2_EQ_bypass_2
 {0x65,0x00}, //##Channel2_EQ_bypass_3
+{0x6f,0x32}, //##state_control_9 
 };
 
 static unsigned char m_ram1_tab[][5] = {
@@ -336,9 +343,9 @@ static unsigned char m_ram1_tab[][5] = {
 {0x77,0x02,0x00,0x00,0x00},//##CH1.2_Power_Clipping 
 {0x78,0x00,0x00,0x01,0xA0},//####Noise_Gate_Attack_Level 
 {0x79,0x00,0x00,0x05,0x30},//##Noise_Gate_Release_Level
-{0x7A,0x00,0x01,0x00,0x00},//##DRC1_Energy_Coefficient
+{0x7A,0x00,0x01,0x40,0x00},//##DRC1_Energy_Coefficient
 {0x7B,0x00,0x01,0x00,0x00},//##DRC2_Energy_Coefficient
-{0x7C,0x00,0x01,0x00,0x00},//##DRC3_Energy_Coefficient
+{0x7C,0x00,0x01,0x40,0x00},//##DRC3_Energy_Coefficient
 {0x7D,0x00,0x01,0x00,0x00},//##DRC4_Energy_Coefficient
 {0x7E,0x00,0x00,0x00,0x00},//##DRC1_Power_Meter
 {0x7F,0x00,0x00,0x00,0x00},//##DRC3_Power_Meter
@@ -347,18 +354,18 @@ static unsigned char m_ram1_tab[][5] = {
 {0x82,0x02,0x00,0x00,0x00},//##Channel_1_DRC_GAIN1 
 {0x83,0x02,0x00,0x00,0x00},//##Channel_1_DRC_GAIN2 
 {0x84,0x02,0x00,0x00,0x00},//##Channel_1_DRC_GAIN3 
-{0x85,0x0E,0x01,0xC0,0x70},//##DRC1_FF_threshold 
+{0x85,0x0D,0x6F,0x96,0x47},//##DRC1_FF_threshold 
 {0x86,0x02,0x00,0x00,0x00},//##DRC1_FF_slope 
-{0x87,0x00,0x00,0x40,0x00},//##DRC1_FF_aa 
-{0x88,0x00,0x00,0x40,0x00},//##DRC1_FF_da 
+{0x87,0x00,0x01,0xC6,0x52},//##DRC1_FF_aa 
+{0x88,0x00,0x00,0x05,0x76},//##DRC1_FF_da 
 {0x89,0x0E,0x01,0xC0,0x70},//##DRC2_FF_threshold 
 {0x8A,0x02,0x00,0x00,0x00},//##DRC2_FF_slope 
 {0x8B,0x00,0x00,0x40,0x00},//##DRC2_FF_aa 
 {0x8C,0x00,0x00,0x40,0x00},//##DRC2_FF_da 
-{0x8D,0x0E,0x01,0xC0,0x70},//##DRC3_FF_threshold 
+{0x8D,0x0D,0x6F,0x96,0x47},//##DRC3_FF_threshold 
 {0x8E,0x02,0x00,0x00,0x00},//##DRC3_FF_slope 
-{0x8F,0x00,0x00,0x40,0x00},//##DRC3_FF_aa 
-{0x90,0x00,0x00,0x40,0x00},//##DRC3_FF_da 
+{0x8F,0x00,0x01,0xC6,0x52},//##DRC3_FF_aa 
+{0x90,0x00,0x00,0x05,0x76},//##DRC3_FF_da 
 {0x91,0x0E,0x01,0xC0,0x70},//##DRC4_FF_threshold 
 {0x92,0x02,0x00,0x00,0x00},//##DRC4_FF_slope 
 {0x93,0x00,0x00,0x40,0x00},//##DRC4_FF_aa 
@@ -378,7 +385,7 @@ static unsigned char m_ram1_tab[][5] = {
 {0xA1,0x00,0x00,0x00,0x00},//##QT_Region_B 
 };
 
-static unsigned char m_ram2_tab[][5]= {
+static unsigned char m_ram2_tab[][5] = {
 {0x00,0x00,0x00,0x00,0x00},//##Channel_2_A1_EQ1
 {0x01,0x00,0x00,0x00,0x00},//##Channel_2_A2_EQ1
 {0x02,0x00,0x00,0x00,0x00},//##Channel_2_B1_EQ1
@@ -513,9 +520,9 @@ static unsigned char m_ram2_tab[][5]= {
 {0x83,0x02,0x00,0x00,0x00},//##Channel_2_DRC_GAIN2 
 {0x84,0x02,0x00,0x00,0x00},//##Channel_2_DRC_GAIN3 
 {0x85,0x00,0x02,0x00,0x00},//##DPEQ_Energy_Coefficient
-{0x86,0x0D,0x2D,0x26,0x00},//##DPEQ_UP_TH
-{0x87,0x0B,0x83,0xF1,0x10},//##DPEQ_Low_TH
-{0x88,0x00,0x26,0x87,0xF0},//##DBE_1_div_(Upper-Lower)
+{0x86,0x0D,0xC1,0xF8,0x89},//##DPEQ_UP_TH
+{0x87,0x0C,0x58,0x8B,0x89},//##DPEQ_Low_TH
+{0x88,0x00,0x2D,0x54,0xE2},//##DBE_1_div_(Upper-Lower)
 {0x89,0x00,0x00,0x00,0x00},//##Reserve
 {0x8A,0x00,0x00,0x00,0x00},//##Reserve
 {0x8B,0x00,0x00,0x00,0x00},//##Reserve
@@ -628,7 +635,10 @@ static int ad_i2c_read(unsigned char reg_addr, unsigned char *reg_data)
 	return (ret == 2) ? AD_OK : AD_FAIL;
 }
 
-/* 位域更新:reg = (reg & mask) | (val & mask) */
+/* 位域更新(标准 regmap update_bits 语义):reg = (reg & ~mask) | (val & mask)
+ * 只改 mask 覆盖的位,其余位保持原值。
+ * 注意:早期移植时误写成 (reg & mask) | (val & mask),会把 mask 之外的位
+ * 全部清零——表现为 set_samplerate 调 0x01 后 0x82 被写成 0x00。已修正。 */
 static int ad_i2c_update_bits(unsigned char reg_addr,
 				unsigned char mask, unsigned char val)
 {
@@ -637,8 +647,51 @@ static int ad_i2c_update_bits(unsigned char reg_addr,
 	if (ad_i2c_read(reg_addr, &reg_val) != AD_OK)
 		return AD_FAIL;
 
-	reg_val = (unsigned char)((reg_val & mask) | (val & mask));
+	reg_val = (unsigned char)((reg_val & (unsigned char)(~mask)) | (val & mask));
 	return ad_i2c_write(reg_addr, reg_val);
+}
+
+/******* FAE 调试:关键状态寄存器回读 *******/
+/* 寄存器清单(唯一来源,CLI 与内部时点打印共用):
+ * 0x01 State_Ctrl2 / 0x02 State_Ctrl3(mute) / 0x03 Master volume
+ * 0x1A State_Ctrl5(SW_RESET/mono_en) / 0x5B Mono_Key_Hi(立体声修正应为 0)
+ * 0x4D ERROR / 0x4E ERROR_latch / 0x51 ERROR_latch_2 */
+
+/* 回读关键寄存器并格式化到 buf(不含换行);返回写入长度,参数非法返回 AD_FAIL。
+ * 供 FreeRTOS+CLI 的 ad82128 dump 命令与内部时点打印共用 */
+int ad82128b_dump_regs(char *buf, int buflen)
+{
+	unsigned char v01 = 0, v02 = 0, v03 = 0, v1a = 0, v5b = 0;
+	unsigned char v4d = 0, v4e = 0, v51 = 0;
+	int fail = 0;
+
+	if (buf == NULL || buflen <= 0)
+		return AD_FAIL;
+
+	if (ad_i2c_read(0x01, &v01) != AD_OK) fail |= 0x01;
+	if (ad_i2c_read(0x02, &v02) != AD_OK) fail |= 0x02;
+	if (ad_i2c_read(0x03, &v03) != AD_OK) fail |= 0x04;
+	if (ad_i2c_read(0x1A, &v1a) != AD_OK) fail |= 0x40;
+	if (ad_i2c_read(0x5B, &v5b) != AD_OK) fail |= 0x80;
+	if (ad_i2c_read(0x4D, &v4d) != AD_OK) fail |= 0x08;
+	if (ad_i2c_read(0x4E, &v4e) != AD_OK) fail |= 0x10;
+	if (ad_i2c_read(0x51, &v51) != AD_OK) fail |= 0x20;
+
+	return snprintf(buf, (size_t)buflen,
+			"0x01=0x%02x 0x02=0x%02x 0x03=0x%02x 0x1a=0x%02x 0x5b=0x%02x "
+			"0x4d=0x%02x 0x4e=0x%02x 0x51=0x%02x%s",
+			v01, v02, v03, v1a, v5b, v4d, v4e, v51,
+			fail ? " (i2c read fail)" : "");
+}
+
+/* 时点打印(init/pa_start/pa_stop):转调 ad82128b_dump_regs,寄存器清单唯一 */
+static void ad_dump_key_regs(const char *tag)
+{
+	char line[160];
+
+	if (ad82128b_dump_regs(line, (int)sizeof(line)) < 0)
+		return;
+	printf("[AD82128B]dump(%s): %s\r\n", tag, line);
 }
 
 /******* 芯片初始化(内部) *******/
@@ -659,11 +712,15 @@ static int ad82128b_chip_init(void)
 {
 	unsigned char reg_data;
 	unsigned char id_reg;
+	unsigned char reg_0x02 = 0x00;	/* 0x02 表值暂存:循环中屏蔽,末尾统一设置 */
 	int i;
 
+	/* 上电起点:先确保 PD 为低(shutdown),对齐参考驱动 probe 阶段的
+	 * GPIOF_OUT_INIT_LOW —— 避免外部上拉使芯片提前脱离 shutdown。 */
+	AD_PD_SET(0);
 	MS_DELAY(10);
 	AD_PD_SET(1);			/* PD 拉高,退出掉电 */
-	MS_DELAY(45);
+	MS_DELAY(40);	/* fae_ref: PD 拉高后 40ms */
 
 	/* software reset: 先清位,再置位 */
 	if (ad_i2c_update_bits(AD82128B_STATE_CTRL5_REG,
@@ -680,12 +737,7 @@ static int ad82128b_chip_init(void)
 	}
 	MS_DELAY(20);
 
-	/* 初始化期间先静音 */
-	if (ad_i2c_update_bits(AD82128B_STATE_CTRL3_REG,
-				AD82128B_MUTE, AD82128B_MUTE) != AD_OK) {
-		ad_printf("mute fail");
-		return AD_FAIL;
-	}
+	/* reg 0x02 在本函数末尾统一设置(表循环中先屏蔽) */
 
 	/* 器件 ID 校验:0x37 高 4 位须为 0xA */
 	if (ad_i2c_read(AD82128B_DEVICE_ID_REG, &id_reg) != AD_OK) {
@@ -697,13 +749,15 @@ static int ad82128b_chip_init(void)
 		return AD_FAIL;
 	}
 
-	/* 写寄存器初始化表(跳过 0x02 静音位,由驱动管理;立体声修正) */
+	/* 写寄存器初始化表(0x02 先屏蔽跳过,末尾统一设置;立体声修正) */
 	g_chip_sync = 0;
 	for (i = 0; i < (int)AD82128B_REGISTER_COUNT; i++) {
 		reg_data = m_reg_tab[i][1];
 
-		if (m_reg_tab[i][0] == 0x02)		/* State_Control_3:静音位跳过 */
+		if (m_reg_tab[i][0] == 0x02) {	/* State_Control_3:开始时先屏蔽不写,末尾再设 */
+			reg_0x02 = reg_data;
 			continue;
+		}
 
 		if (m_reg_tab[i][0] == 0x1A) {		/* State_Control_5:mono_en=0,立体声 */
 			reg_data &= (unsigned char)(~0x40);
@@ -727,6 +781,10 @@ static int ad82128b_chip_init(void)
 		}
 	}
 
+	/* 写表完成后清一次错误锁存(fae_ref:0x4F=ERROR_clear,
+	 * 写 0xFF 清位,RAM 下载完成后回写 0x00 恢复锁存) */
+	ad_i2c_write(0x4F, 0xFF);
+
 	/* 写 RAM1(通道 1 EQ/DRC 系数),CFUD=0x01 */
 	for (i = 0; i < (int)AD82128B_RAM1_TABLE_COUNT; i++) {
 		if (ad_ram_write(m_ram1_tab[i], 0x01) != AD_OK) {
@@ -743,8 +801,17 @@ static int ad82128b_chip_init(void)
 		}
 	}
 
+	/* RAM 下载完成,恢复错误锁存(见上文 0x4F 说明) */
+	ad_i2c_write(0x4F, 0x00);
+
+	/* reg 0x02(State_Control_3)统一设置:表循环中已屏蔽跳过(避免与
+	 * 批量写混在一起),此处按表值写入(0x00=正常输出/0x40=静音);
+	 * 播放时 pa_start 会再写一次 0x00 确保出声 */
+	ad_i2c_write(AD82128B_STATE_CTRL3_REG, reg_0x02);
+
 	g_init_finish = 1;
 	ad_printf("chip init ok (chip_sync=%d)", g_chip_sync);
+	ad_dump_key_regs("after chip init");
 	return AD_OK;
 }
 
@@ -755,8 +822,8 @@ static int ad82128b_chip_init(void)
 void ad82128b_init(void)
 {
 	if (ad82128b_adap == NULL) {
-		if (!(ad82128b_adap = i2c_open("i2c1"))) {
-			ad_printf("open i2c1 fail");
+		if (!(ad82128b_adap = i2c_open("i2c0"))) {
+			ad_printf("open i2c0 fail");
 			return;
 		}
 	}
@@ -785,12 +852,15 @@ int ad82128b_pa_start(void)
 					AD82128B_CHIP_SYNC_EN, 0);
 	}
 
-	/* 解除静音 */
-	if (ad_i2c_update_bits(AD82128B_STATE_CTRL3_REG,
-				AD82128B_MUTE, 0) != AD_OK) {
-		ad_printf("unmute fail");
+	/* 播放出声:reg 0x02 写 0x00(0x40=静音)。FAE 确认该位需要
+	 * 主机在播放时写 0x00;直写全字节(该寄存器其余位按初始化表均为 0,
+	 * 芯片可能自动置位 mute,读改写不可靠) */
+	if (ad_i2c_write(AD82128B_STATE_CTRL3_REG, 0x00) != AD_OK) {
+		ad_printf("play unmute write 0x02 fail");
 		return AD_FAIL;
 	}
+
+	ad_dump_key_regs("pa start");
 
 	return AD_OK;
 }
@@ -801,8 +871,10 @@ void ad82128b_pa_stop(void)
 	if (ad82128b_adap == NULL)
 		return;
 
-	ad_i2c_update_bits(AD82128B_STATE_CTRL3_REG,
-				AD82128B_MUTE, AD82128B_MUTE);
+	ad_dump_key_regs("pa stop");
+
+	/* 停播静音:reg 0x02 写 0x40(0x40=静音),与播放时写 0x00 配对 */
+	ad_i2c_write(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE);
 	MS_DELAY(35);
 
 #ifdef AD82128B_POWER_DOWN_EN
@@ -821,11 +893,12 @@ void ad82128b_set_volume(unsigned int volume)
 		ad_printf("set volume 0x%02x fail", volume);
 }
 
-/* 静音/取消静音:reg 0x02 bit6 */
+/* 静音/取消静音:reg 0x02 直写全字节(0x40=静音/0x00=正常)。
+ * FAE 确认播放需写 0x00;芯片可能自动置位 mute,故用直写而非读改写 */
 void ad82128b_set_mute(int mute)
 {
-	if (ad_i2c_update_bits(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE,
-				mute ? AD82128B_MUTE : 0) != AD_OK)
+	if (ad_i2c_write(AD82128B_STATE_CTRL3_REG,
+				mute ? AD82128B_MUTE : 0x00) != AD_OK)
 		ad_printf("set mute %d fail", mute);
 }
 
@@ -856,7 +929,7 @@ int ad82128b_set_samplerate(unsigned int rate)
 					AD82128B_SSZ_DS, ssz_ds);
 }
 
-/* 读故障寄存器(reg 0x4D,位定义见 AD82128B_OCE 等宏) */
+/* 读故障寄存器(reg 0x4E,fae_ref:D 版故障状态;位定义见 AD82128B_OCE 等宏) */
 int ad82128b_get_fault(unsigned char *fault)
 {
 	if (fault == NULL)

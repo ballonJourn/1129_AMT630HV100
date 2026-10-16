@@ -99,6 +99,10 @@ static BaseType_t prvDVRFpsCommand( char *pcWriteBuffer, size_t xWriteBufferLen,
 static BaseType_t prvDVRFileListCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
 #endif
 
+#ifdef HCN_AD82128_DEBUG_ENABLE
+static BaseType_t prvAd82128Command( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString );
+#endif
+
 /*
  * Implements the "query heap" command.
  */
@@ -283,6 +287,48 @@ static const CLI_Command_Definition_t xDVRFileListCommand =
 	0 /* No parameters are expected. */
 };
 #endif
+#ifdef HCN_AD82128_DEBUG_ENABLE
+/*
+ * Implements the "ad82128" command: ad82128 dump
+ * 回读 AD82128B 功放关键状态寄存器(非破坏性 I2C 读):
+ *   0x01/0x02(mute,0x40)/0x03(vol)/0x1a/0x5b/0x4d/0x4e/0x51
+ */
+static BaseType_t prvAd82128Command( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+BaseType_t xParamLen = 0;
+const char *pcParam = FreeRTOS_CLIGetParameter( pcCommandString, 1, &xParamLen );
+char cLine[ 160 ];
+
+	pcWriteBuffer[ 0 ] = '\0';
+
+	if( ( pcParam != NULL ) && ( xParamLen == ( BaseType_t ) strlen( "dump" ) ) && ( strncmp( pcParam, "dump", xParamLen ) == 0 ) )
+	{
+		if( ad82128b_dump_regs( cLine, ( int ) sizeof( cLine ) ) < 0 )
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[ad82128] dump fail (driver not ready?)\r\n" );
+		}
+		else
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[ad82128] %s\r\n", cLine );
+		}
+		return pdFALSE;
+	}
+
+	snprintf( pcWriteBuffer, xWriteBufferLen,
+		"\r\nUsage: ad82128 dump\r\n"
+		"  dump  Read key status regs (0x01/0x02/0x03/0x1a/0x5b/0x4d/0x4e/0x51)\r\n" );
+	return pdFALSE;
+}
+
+/* Structure that defines the "ad82128" command line command. */
+static const CLI_Command_Definition_t xAd82128Command =
+{
+	"ad82128",
+	"\r\nad82128 dump:\r\n Read AD82128B amp key status regs\r\n",
+	prvAd82128Command, /* The function to run. */
+	-1 /* The user can enter any number of commands. */
+};
+#endif /* HCN_AD82128_DEBUG_ENABLE */
 /*-----------------------------------------------------------*/
 
 void vRegisterSampleCLICommands( void )
@@ -316,6 +362,9 @@ void vRegisterSampleCLICommands( void )
 	FreeRTOS_CLIRegisterCommand( &xStartIwprivCmd);
 #endif
 	FreeRTOS_CLIRegisterCommand( &xIperfCmd);
+#ifdef HCN_AD82128_DEBUG_ENABLE
+	FreeRTOS_CLIRegisterCommand( &xAd82128Command );
+#endif
 #if ENABLE_BD_USB_DVR_FUNC
 	FreeRTOS_CLIRegisterCommand( &xDVRCommand );
 	FreeRTOS_CLIRegisterCommand( &xDVRStatusCommand );

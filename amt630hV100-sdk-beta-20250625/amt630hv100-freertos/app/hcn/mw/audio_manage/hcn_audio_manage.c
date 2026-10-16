@@ -110,18 +110,20 @@
 #endif
 #endif /* AM_REPLAY_EN */
 
-/* ====== AW88082 开 PA 前的 BCLK 预热(AD82128B 无需) ======
- * AW88082 的 PLL 以 I2S BCLK 为参考时钟(aw_pa_start->aw_syspll_check
- * 读 reg0x01 bit0);而 I2S BCLK 要等首次 audio_dev_write 触发
- * audio_replay_start->.start->ark_i2s_startup 才输出,audio_dev_configure
- * 只 set_params 不起 BCLK。am_pa_open 若在 write 前调用,PLL 锁不上
- * (build_log: reg0x01 恒 0x0020)。故 AW88082 分支在开 PA 前先写一帧静音。 */
+/* ====== 开 PA 前的 BCLK/LRCK 预热(AW88082 与 AD82128B 均需) ======
+ * I2S BCLK/LRCK 要等首次 audio_dev_write 触发 audio_replay_start->.start->
+ * ark_i2s_startup 才输出,audio_dev_configure 只 set_params 不起 BCLK。
+ *  - AW88082:PLL 以 BCLK 为参考时钟(aw_pa_start->aw_syspll_check 读
+ *    reg0x01 bit0),am_pa_open 若在 write 前调用则 PLL 锁不上
+ *    (build_log: reg0x01 恒 0x0020)。
+ *  - AD82128B:datasheet/参考驱动(AD82128B_Stereo_Linux_driver_v1.6.3
+ *    的 dai_prepare)要求 BCLK 与 LRCK **同时且稳定**供给后才允许做芯片
+ *    I2C 初始化,故开 PA(chip_init)前必须先起 BCLK/LRCK。
+ * 两类 PA 都在 am_pa_open 前先写一帧静音起振。 */
 #if AM_REPLAY_EN
-#if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
-#define AM_PA_PRIME_BCLK()  do { } while (0)   /* AD82128B 自带上电时序,无需预热 */
-#else
 #define AM_PA_PRIME_BCLK()  am_prime_i2s_bclk()
-#endif
+/* 起振后到 I2C 初始化的稳定余量(参考驱动由 ASoC 框架保证 BCLK 已跑一段) */
+#define AM_PA_BCLK_SETTLE_MS  (20)
 #endif /* AM_REPLAY_EN */
 
 /* ====== ADC 抽象(上行,仅 AUDIO_RECORD):ES7243E 双实例切换 ====== */
@@ -180,11 +182,11 @@ static void am_tone_thread(void *param);
 /* ============== 功放辅助(下行) ============== */
 #if AM_REPLAY_EN
 
-#if !defined(HCN_AUDIO_PA_TYPE) || (HCN_AUDIO_PA_TYPE != HCN_AUDIO_PA_AD82128B)
-/* AW88082 专用:开 PA 前先写一帧静音,触发 audio_replay_start->ark_i2s_startup,
- * 使 I2S BCLK/LRCK 起振,供 AW88082 PLL 锁定参考时钟。
+/* 开 PA 前先写一帧静音,触发 audio_replay_start->ark_i2s_startup,
+ * 使 I2S BCLK/LRCK 起振:AW88082 的 PLL 以 BCLK 为参考时钟;
+ * AD82128B 要求 BCLK/LRCK 稳定后才能做 I2C 初始化(见 AM_PA_PRIME_BCLK 注释)。
  * 即便 replay 队列为空,框架仍会发零帧并启动 DMA 持续输出 BCLK,
- * 故写一块静音即可。AD82128B 不需要,本函数仅 AW88082 分支编译。 */
+ * 故写一块静音即可。 */
 static void am_prime_i2s_bclk(void)
 {
     static uint8_t silence[AUDIO_REPLAY_MP_BLOCK_SIZE];
@@ -194,9 +196,8 @@ static void am_prime_i2s_bclk(void)
     }
     memset(silence, 0, sizeof(silence));
     audio_dev_write(g_play_audio, silence, sizeof(silence));
-    hcn_log_info("prime i2s bclk for aw88082 pll");
+    hcn_log_info("prime i2s bclk");
 }
-#endif
 
 static int am_pa_open(void)
 {
@@ -232,13 +233,24 @@ static void am_pa_close(void)
 
 static void am_pa_apply_volume(void)
 {
-    uint32_t reg = 0;
+    /* AD82128B 音量寄存器(0x03 主音量 / 0x04~0x09 通道音量)是"衰减型"
+     * (datasheet Rev1.6 p42):0x00 = +12.0dB(最大),每 +1 = -0.5dB,
+     * 0x18 = 0.0dB,0xE7~0xFF = -∞dB(静音)。与"音量 0-100"方向相反,
+     * 故反向映射,并只取 0x00(+12dB)~0x40(-20dB) 这段可用区间:
+     *   音量 100 -> 0x00(+12dB) / 50 -> 0x20(-4dB,同参考驱动默认) / 0 -> 0x40(-20dB)。
+     * 注意:旧实现按"0x00 最小"正向映射,音量 50 会写成 0x7F = -51.5dB(听不见)。
+     * AW88082 方向相反(0 等效静音),维持原正向映射。 */
+#if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
+    uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
     if (!g_mute && g_volume > 0) {
-        /* 0-100 线性映射到 0-0xFF
-         * AD82128B: 0x00~0xFF 对应 -103.5~+24dB,0.5dB/step;
-         * AW88082: 0 等效静音 */
+        reg = ((uint32_t)(100 - g_volume) * 0x40) / 100;
+    }
+#else
+    uint32_t reg = 0;                                      /* AW88082:0 等效静音 */
+    if (!g_mute && g_volume > 0) {
         reg = ((uint32_t)g_volume * 0xFF) / 100;
     }
+#endif
     /* AD82128B 走硬件静音寄存器;AW88082 回退类型靠 reg=0 静音 */
     AM_PA_MUTE(g_mute ? 1 : 0);
     AM_PA_VOL(reg);
@@ -494,10 +506,12 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
      * 因此必须在 audio_dev_configure 之后调用。 */
 
 #if AM_REPLAY_EN
-    /* AW88082:开 PA 前先喂一帧静音,使 I2S BCLK 起振供 PLL 锁定参考
-     * (AD82128B 分支为空操作)。须在 audio_dev_configure 之后,使 I2S
-     * 参数已就绪。 */
+    /* 开 PA 前先喂一帧静音,使 I2S BCLK/LRCK 起振并稳定:
+     *  - AW88082:供 PLL 锁定参考时钟;
+     *  - AD82128B:chip_init 内的 I2C 初始化要求 BCLK/LRCK 已稳定。
+     * 须在 audio_dev_configure 之后,使 I2S 参数已就绪。 */
     AM_PA_PRIME_BCLK();
+    vTaskDelay(pdMS_TO_TICKS(AM_PA_BCLK_SETTLE_MS));  /* 等 BCLK/LRCK 稳定后再碰 I2C */
     if (am_pa_open() < 0) {
         hcn_log_error("pa open fail, src=%d", src);
     } else {
@@ -597,8 +611,8 @@ int audio_manage_init(void)
 #if AM_REPLAY_EN
     /* 功放初始化:
      * - 供电 GPIO 已在 hcn_power_io_init 拉高;
-     * - AD82128B 此时仅打开 I2C,芯片寄存器初始化延迟到首次
-     *   am_pa_open()(要求 BCLK/LRCK 稳定后再 init 芯片)。 */
+     * - AD82128B 此时仅打开 I2C 适配器(不碰芯片寄存器),芯片寄存器初始化
+     *   延迟到首次 am_pa_open()(要求 BCLK/LRCK 稳定后再 init 芯片)。 */
     AM_PA_INIT();
     g_volume = HCN_AUDIO_DFL_VOLUME;
     g_mute = 0;

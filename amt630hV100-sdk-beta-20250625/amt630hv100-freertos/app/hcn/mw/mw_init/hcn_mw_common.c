@@ -115,11 +115,14 @@ extern void ota_mcu_process(void);
 extern void amp_off_timer_callback(void);
 #endif
 static void common_io_thread(void *param) {
+    #ifdef HCN_GPIO_LIGHT_ENABLE
     light_gpio_init(VEHICLE_THREAD_PERIOD);
-
+    #endif
     for (;;) {
         vTaskDelay(VEHICLE_THREAD_PERIOD);
+        #ifdef HCN_GPIO_LIGHT_ENABLE
         scan_frame_light();
+        #endif
         wifi_mode_switching();
         ota_mcu_process();
 #ifndef HCN_AUDIO_MANAGE_ENABLE

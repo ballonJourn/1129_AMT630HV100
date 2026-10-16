@@ -21,6 +21,14 @@ extern "C" {
 #define HCN_SCREEN_ENABLE
 
 /**
+ * @brief 机型识别码(升级包防互刷)
+ *        存于 update.bin 头部 reserved1 字段;0 = 本机不校验机型(通用)
+ *        包内 reserved1 为 0 表示通用包,任何机型可升;非 0 必须与本机一致
+ *        当前机型:骐骥,机器码 'QJ01' -> 小端 uint32 = 0x31304A51
+ */
+#define HCN_PRODUCT_ID		0x31304A51
+
+/**
  * @brief 屏幕参数配置
  */
 
@@ -32,7 +40,7 @@ extern "C" {
 
 ///< 屏幕分辨率
 #define HCN_LCD_WIDTH	            1024
-#define HCN_LCD_HEIGHT             600
+#define HCN_LCD_HEIGHT              600
 
 ///< 屏幕色深
 #define HCN_LCD_BPP		            32
@@ -51,14 +59,14 @@ extern "C" {
 #if HCN_LCD_INTERFACE_TYPE == HCN_LCD_INTERFACE_LVDS
 #define HCN_LVDS_SCREEN_RST_GPIO    74
 #define HCN_AVDD_PWM_CH             (2)
-#define HCN_AVDD_EN_GPIO            (8)
+#define HCN_AVDD_EN_GPIO            (89)
 #endif
 
 ///< 背光使能GPIO
-#define HCN_LCD_BL_EN_GPIO          (25)
+#define HCN_LCD_BL_EN_GPIO          (86)
 
 ///< lcd屏幕供电,可控制屏幕显示
-#define HCN_LCD_DISPLAY_EN_GPIO     (26)
+#define HCN_LCD_DISPLAY_EN_GPIO     (85)
 
 ///< 背光亮度控制使能
 #define HCN_BL_PWM_ENABLE
@@ -86,8 +94,12 @@ extern "C" {
 ///< 背光亮度控制使能
 #define HCN_BL_PWM_ENABLE
 
+///< gpio灯光使能
+//#define HCN_GPIO_LIGHT_ENABLE
+
 ///< 定义32MB spi nor flash使能
-#define HCN_SPI_NOR_FLASH_32MB_ENABLE
+///< 骐骥项目不使用32MB,使用的是16MB,所以注释掉
+//#define HCN_SPI_NOR_FLASH_32MB_ENABLE 
 
 ///< 胎压相关信息
 #define HCN_TPMS_NONE        (0)
@@ -98,8 +110,8 @@ extern "C" {
 ///< wifi相关信息
 #define HCN_WIFI_SUPPORT
 #define HCN_WIFI_INIT_DELAY_ENABLE  ///< wifi初始化延时
-#define WIFI_RESET_IO		(13)
-#define WIFI_BT_PWR_GPIO    (12)
+#define WIFI_RESET_IO		(6)
+#define WIFI_BT_PWR_GPIO    (7)
 
 ///< 蓝牙reset io
 #define BT_RESET_IO        (46)
@@ -137,9 +149,6 @@ extern "C" {
 #define HCN_OTA_UPDATE_ENABLE
 #endif
 
-///< AW功放供电
-#define AW_88028_PWR_EN_GPIO   (23)
-
 ///< 音频管理使能(蓝牙音乐/通话下行、通话上行MIC、收音预留)
 #define HCN_AUDIO_MANAGE_ENABLE 
 #ifdef HCN_AUDIO_MANAGE_ENABLE
@@ -149,16 +158,24 @@ extern "C" {
 #define HCN_AUDIO_PA_AW88082   (1)
 #define HCN_AUDIO_PA_AD82128B  (2)
 ///< 功放选型:AD82128B(寄存器表已按官方 Linux 驱动 v1.6.3 移植);回退 AW88082 改 HCN_AUDIO_PA_AW88082
-#define HCN_AUDIO_PA_TYPE      HCN_AUDIO_PA_AW88082
+#define HCN_AUDIO_PA_TYPE      HCN_AUDIO_PA_AD82128B
 
 /* ES7243E 双 ADC 输入通道硬件切换(MIC/收音各一颗,GPIO 控制外部切换器;
  * 两颗同挂 i2c0(地址区分)/i2s0(采集),I2S1 为播放->AD82128B) */
-#define HCN_AUDIO_ADC_MUX_GPIO      (5)     ///< TODO: 按原理图确认实际管脚
+#define HCN_AUDIO_ADC_MUX_GPIO      (99)     ///< TODO: 按原理图确认实际管脚
 #define HCN_AUDIO_ADC_MUX_MIC       (1)      ///< 高电平:选 MIC 通道
 #define HCN_AUDIO_ADC_MUX_RADIO     (0)      ///< 低电平:选收音通道
 #define HCN_AUDIO_MUX_SETTLE_MS     (500)    ///< mux 切换后稳定延时(消抖,上限 1000ms)
 #endif
 
+#if HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AW88082
+///< AW功放供电
+#define AW_88028_PWR_EN_GPIO   (23)
+#else
+///< AD82128B PD(掉电)引脚:datasheet pin12 PD 低有效(低=shutdown,高=工作,内部 100K 下拉),
+///< 原理图网络名 MUTE 实接该 PD 脚 —— GPIO87 拉高上电,驱动 chip_init 内完成上电时序
+#define AD82128B_PD_GPIO            (87)
+#endif
 ///< CAN功能
 #define CAN_MODULE_ENABLE
 #define CAN_STB_GPIO        (58)
@@ -246,6 +263,11 @@ extern "C" {
 
 ///< I2C 调试命令 (i2c scan/probe/rd, 注册到 FreeRTOS+CLI, 用于确认从机地址如 gt9xx 0x5D)
 #define HCN_I2C_DEBUG_ENABLE
+
+#ifdef HCN_AUDIO_MANAGE_ENABLE
+///< AD82128B 功放调试命令 (ad82128 dump, 注册到 FreeRTOS+CLI, 回读功放关键状态寄存器)
+#define HCN_AD82128_DEBUG_ENABLE
+#endif
 
 ///< 毫米波雷达使能 (BSD/CVW/RCW)
 //#define HCN_MMWAVE_RADAR_ENABLE

@@ -1005,6 +1005,14 @@ static void uup_ota_update(UartPort_t *uap, uint8_t *framebuf, size_t len)
 						uup_send_ack(uap, frametype, UUP_ACK_FAIL);
 						break;
 					}
+#if defined(HCN_PRODUCT_ID) && (HCN_PRODUCT_ID != 0)
+					/* reserved1==0:通用包;非0必须与本机机型一致 */
+					if (header->reserved1 != 0 && header->reserved1 != HCN_PRODUCT_ID) {
+						printf("Product id mismatch.\n");
+						uup_send_ack(uap, frametype, UUP_ACK_FAIL);
+						break;
+					}
+#endif
 					checksum = header->checksum;
 					sysinfo->app_size = header->files[0].size;
 				} else if (uup_file_type == UPFILE_TYPE_RESOURCE) {

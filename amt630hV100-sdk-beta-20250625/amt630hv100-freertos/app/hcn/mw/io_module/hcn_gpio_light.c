@@ -18,6 +18,8 @@
 #include "vehicle_param/vehicle_param.h"
 #include "log/hcn_log.h"
 
+#ifdef HCN_GPIO_LIGHT_ENABLE
+
 ///< gpio刷新周期为100ms,需要防止在100ms任务中
 #define VEH_IO_CHECK_PERIOD (500)
 
@@ -204,3 +206,4 @@ void light_gpio_init(int period) {
 
     thread_period = period;
 }
+#endif

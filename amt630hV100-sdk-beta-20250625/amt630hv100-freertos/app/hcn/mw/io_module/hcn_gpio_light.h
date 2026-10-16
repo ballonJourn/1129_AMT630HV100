@@ -21,7 +21,9 @@ extern "C" {
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "config/hcn_config.h"
 
+#ifdef HCN_GPIO_LIGHT_ENABLE
 #define GPIO_FILTER_ENABLE
 
 typedef enum {
@@ -46,6 +48,8 @@ void light_gpio_init(int period);
 void ctrl_frame_light_start_state(led_state_e state);
 
 void ctrl_frame_light(void);
+
+#endif
 
 #ifdef __cplusplus
 }

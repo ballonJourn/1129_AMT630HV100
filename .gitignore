@@ -1,2 +1,11 @@
 /.vscode/
 
+/amt630hV100-sdk-beta-20250625/amt630hv100-freertos/app/hcn/boot/STEPLDR/Release/
+
+# ci 构建日志(仅本地留存,不追踪;脚本 build_all.bat / make_update_bin.py 仍需入库)
+/amt630hV100-sdk-beta-20250625/ci/*.log
+
+# 历史 echo 重定向 bug 曾在 SDK 根目录产生名为 "AMTLDR.bin)" / "spildr.bin)" 的垃圾文件,
+# 防止意外再现时被误加入(脚本 bug 已修,规则仅作保险)
+/amt630hV100-sdk-beta-20250625/AMTLDR.bin)
+/amt630hV100-sdk-beta-20250625/spildr.bin)

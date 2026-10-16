@@ -37,15 +37,15 @@
 #include "task.h"
 
 static void hcn_power_io_init(void) {
-    hal_gpio_set_output(AW_88028_PWR_EN_GPIO, 1);
-    hal_gpio_set_output(CAN_PWR_EN_GPIO, 1);
+    hal_gpio_set_output(97, 1);
+    hal_gpio_set_output(77, 0);
+    vTaskDelay(10);
+    hal_gpio_set_output(77, 1);
+    vTaskDelay(100);
 }
 
 void hcn_mw_init(void) {
     soc_version_init();
-
-    hcn_power_io_init();
-
     init_backlight_pwm();
 
 #ifdef HCN_NOR_FLASH_PARAM_ENABLE
@@ -95,7 +95,9 @@ void hcn_mw_init(void) {
     display_mode_init();
 #endif
 
+#if HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AW88082
     hal_audio_init();
+#endif
 
 #ifdef HCN_AUDIO_MANAGE_ENABLE
     audio_manage_init();

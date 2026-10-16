@@ -3,7 +3,7 @@
 
 #include "config/hcn_config.h"
 
-#define  ENABLE_BD_USB_DVR_FUNC  1
+#define  ENABLE_BD_USB_DVR_FUNC  0
 /********** display configuration **********/
 #define LCD_INTERFACE_TTL		0
 #define LCD_INTERFACE_LVDS		1
@@ -221,8 +221,8 @@
 //#define TP_USE_FT6336U
 
 /* Config tp parameters */
-#define TP_GPIO_INT			15
-#define TP_GPIO_RST			14
+#define TP_GPIO_INT			91
+#define TP_GPIO_RST			90
 #define TP_INV_X			0
 #define TP_INV_Y			1
 #define TP_INV_XY_AXIS		0	//翻转XY轴
@@ -355,12 +355,12 @@
 //#define AUDIO_RECORD
 
 #ifdef AUDIO_REPLAY
-#define AUDIO_REPLAY_I2S		I2S_ID0					/* Select i2s id */
+#define AUDIO_REPLAY_I2S		I2S_ID1					/* Select i2s id */
 #define AUDIO_CODEC_DAC_IC		AUDIO_CODEC_DAC_NONE	/* Select your codec dac type */
 #endif
 
 #ifdef AUDIO_RECORD
-#define AUDIO_RECORD_I2S		I2S_ID1					/* Select i2s id */
+#define AUDIO_RECORD_I2S		I2S_ID0					/* Select i2s id */
 #define AUDIO_CODEC_ADC_IC		AUDIO_CODEC_ADC_NONE	/* Select your codec adc type */
 #endif
 
@@ -577,6 +577,7 @@ int get_carback_status(void);
  void ad82128b_set_mute(int mute);
  int  ad82128b_set_samplerate(unsigned int rate);
  int  ad82128b_get_fault(unsigned char *fault);
+ int  ad82128b_dump_regs(char *buf, int buflen);	/* 回读关键状态寄存器并格式化到 buf(CLI 用) */
 /* ES7243E ADC 双实例(MIC/收音各一颗,同挂 i2c0、i2s0,I2C 地址区分) */
 #define ES7243E_IDX_MIC		(0)	/* MIC 采集 */
 #define ES7243E_IDX_RADIO	(1)	/* 收音采录 */

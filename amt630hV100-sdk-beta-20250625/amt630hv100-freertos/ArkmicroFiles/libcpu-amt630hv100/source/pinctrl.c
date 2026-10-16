@@ -195,7 +195,7 @@ static xPinGroup_t pin_groups[] = {
 #endif
 
 #if HCN_LCD_INTERFACE_TYPE == HCN_LCD_INTERFACE_LVDS
-	{.groupid = PGRP_PWM2, .pins_num = 1, .pins = {{60, 1}}},
+	{.groupid = PGRP_PWM2, .pins_num = 1, .pins = {{88, 2}}},
 #else
 	{.groupid = PGRP_PWM2, .pins_num = 1, .pins = {{2, 1}}},
 #endif

@@ -3,8 +3,8 @@
 * AD82128B 数字功放驱动(立体声)
 *
 * 移植自 ESMT 参考驱动;寄存器初始化表/RAM EQ/DRC 系数表取自
-*   ESMT GUI 调参输出 debug_ad82128_param/debug_ad82128b_param.c
-*   (AD82128B_allinone_NEWGUI_V1.0, 2026/10/15);三表已与该文件逐字节核对;
+*   ESMT GUI 调参输出 ad82128_debug_param_1016.c
+*   (AD82128B_allinone_NEWGUI_V1.0, 2026/10/16);三表已与该文件逐字节核对;
 *   0x4F 清锁存时序按 fae_ref 实测参考;
 *   框架时序仍基于 AD82128B_Stereo_Linux_driver_v1.6.3 (Linux ALSA SoC),
 *   仅将 regmap/I2C 框架替换为本平台的 i2c_transfer。
@@ -112,13 +112,13 @@ extern void hal_gpio_set_output(uint32_t gpio_pin, int value);
 #define AD82128B_OVPE			(0x1 << 1)	/* 过压 */
 #define AD82128B_D_CLKE			(0x1 << 0)	/* 数字时钟错误 */
 
-/* ====== 初始化表(取自 ESMT GUI 调参输出 debug_ad82128b_param.c 2026/10/15,勿随意改动) ====== */
+/* ====== 初始化表(取自 ESMT GUI 调参输出 ad82128_debug_param_1016.c 2026/10/16,勿随意改动) ====== */
 
 static unsigned char m_reg_tab[][2] = {
 {0x00,0x00}, //##State_Control_1
 {0x01,0x82}, //##State_Control_2
 {0x02,0x00}, //##State_Control_3
-{0x03,0x10}, //##Master_volume_control
+{0x03,0x14}, //##Master_volume_control
 {0x04,0x18}, //##Channel_1_volume_control
 {0x05,0x18}, //##Channel_2_volume_control
 {0x06,0x18}, //##Channel_3_volume_control
@@ -127,7 +127,7 @@ static unsigned char m_reg_tab[][2] = {
 {0x09,0x18}, //##Channel_6_volume_control
 {0x0A,0x40}, //##DTC_Setting
 {0x0B,0x00}, //##Reserve
-{0x0C,0x90}, //##State_Control_4
+{0x0C,0xB0}, //##State_Control_4
 {0x0D,0x80}, //##Channel_1_configuration_registers
 {0x0E,0x80}, //##Channel_2_configuration_registers
 {0x0F,0x80}, //##Channel_3_configuration_registers
@@ -376,9 +376,9 @@ static unsigned char m_ram1_tab[][5] = {
 {0x98,0x00,0x00,0x00,0x00},//##Reserve 
 {0x99,0x00,0x80,0x00,0x00},//##I2SO_LCH_GAIN 
 {0x9A,0x02,0x00,0x00,0x00},//##SRS_Gain 
-{0x9B,0x01,0xD7,0xE6,0xE0},//##Compensate_A0 
-{0x9C,0x00,0x2E,0x77,0x40},//##Compensate_A1 
-{0x9D,0x0F,0xF9,0xA1,0xE0},//##Compensate_B1 
+{0x9B,0x02,0x51,0xBD,0x89},//##Compensate_A0 
+{0x9C,0x0F,0x36,0xE0,0xC2},//##Compensate_A1 
+{0x9D,0x00,0x77,0x61,0xB4},//##Compensate_B1 
 {0x9E,0x01,0x91,0x2B,0xE0},//##QT_AT 
 {0x9F,0x01,0x1B,0x5A,0xB9},//##QT_RT 
 {0xA0,0x00,0x5F,0xCA,0xCA},//##QT_Region_T 

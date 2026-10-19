@@ -160,11 +160,12 @@ extern "C" {
 ///< 功放选型:AD82128B(寄存器表已按官方 Linux 驱动 v1.6.3 移植);回退 AW88082 改 HCN_AUDIO_PA_AW88082
 #define HCN_AUDIO_PA_TYPE      HCN_AUDIO_PA_AD82128B
 
-/* ES7243E 双 ADC 输入通道硬件切换(MIC/收音各一颗,GPIO 控制外部切换器;
- * 两颗同挂 i2c0(地址区分)/i2s0(采集),I2S1 为播放->AD82128B) */
-#define HCN_AUDIO_ADC_MUX_GPIO      (99)     ///< TODO: 按原理图确认实际管脚
-#define HCN_AUDIO_ADC_MUX_MIC       (1)      ///< 高电平:选 MIC 通道
-#define HCN_AUDIO_ADC_MUX_RADIO     (0)      ///< 低电平:选收音通道
+/* ES7243E 双 ADC 输入通道硬件切换(两颗同挂 i2c0/i2s0,由 GPIO 选择哪一颗的
+ * 数据送到 SoC 采集):MIC 挂 i2c 0x10,收音挂 i2c 0x12;
+ * I2S0 为采集<-ES7243E,I2S1 为播放->AD82128B */
+#define HCN_AUDIO_ADC_MUX_GPIO      (99)     ///< I2S 输入源选择脚(已按原理图确认)
+#define HCN_AUDIO_ADC_MUX_MIC       (1)      ///< 高电平:选 MIC 数据
+#define HCN_AUDIO_ADC_MUX_RADIO     (0)      ///< 低电平:选收音数据
 #define HCN_AUDIO_MUX_SETTLE_MS     (500)    ///< mux 切换后稳定延时(消抖,上限 1000ms)
 #endif
 
@@ -198,7 +199,7 @@ extern "C" {
 ///< 手机互联名称信息配置
 #define HCN_WIFI_NAME_FORMAT_ENABLE                 ///< hcn wifi名称格式化使能,否则使用默认名称
 #define HCN_DEFAULT_AP_NAME             "ap63011"   ///< 默认wifi ap名称
-#define HCN_CUSTOMER_NAME               "HCN"       ///< 客户名称前缀，会改变
+#define HCN_CUSTOMER_NAME               "QJ"       ///< 客户名称前缀，会改变
 #define HCN_MANUFACTURER_NAME           "HCN"       ///< 制造商名称，固定不改变
 #define HCN_CUSTOMER_AP_PASSWD          "88888888"  ///< wifi ap/p2p密码
 #undef HCN_STRING_LOWER_ENABLE                      ///< 字符名称默认是大写

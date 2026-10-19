@@ -62,8 +62,10 @@
 #define AM_RECORD_EN 0
 #endif
 
-#define AM_ULINK_BUF_COUNT   2     ///< 上行录音 ping-pong 缓冲数
+#define AM_ULINK_BUF_COUNT   4     ///< 上行录音缓冲数(DMA 1 块 + 空闲/待处理池,留 3 帧余量)
 #define AM_ULINK_FRAME_SIZE  1024  ///< 上行每帧字节(参考 wavrecord RECORD_REQ_SIZE)
+#define AM_ULINK_STACK_SIZE  (configMINIMAL_STACK_SIZE * 3)   ///< 上行搬运任务栈
+#define AM_ULINK_PRIO        (configMAX_PRIORITIES / 2)       ///< 高于 common_io,低于 BT 栈
 
 /* ====== 功放抽象(下行,仅 AUDIO_REPLAY):按配置宏选择 ====== */
 /* AD82128B:芯片寄存器初始化延迟到 AM_PA_START()(要求 I2S BCLK/LRCK 已稳定,
@@ -152,9 +154,17 @@ static struct audio_device *g_record_audio = NULL; ///< I2S0 录音设备(<-ES72
 static audio_uplink_src_e  g_uplink_src = UPLINK_SRC_NONE; ///< 当前上行源(MIC/收音互斥)
 static int                 g_mux_is_mic = 1;     ///< 切换器当前通道:1=MIC 0=收音
 
-/* 上行录音 ping-pong 缓冲池 */
+/* 上行录音缓冲池(开录音前一次性分配,中断回调里不再 malloc)。
+ * 缓冲归属:同一时刻 DMA 独占 g_ulink_dma_idx 那一块,其余在
+ * g_ulink_free_q(可交给 DMA)或 g_ulink_full_q(待搬运任务处理)中。 */
 static uint8_t            *g_ulink_buf[AM_ULINK_BUF_COUNT] = {NULL};
-static int                 g_ulink_idx = 0;
+static int                 g_ulink_frame_size = 0;  ///< 每帧字节(0=未开录音)
+static int                 g_ulink_dma_idx = 0;     ///< DMA 当前填充的缓冲下标
+static QueueHandle_t       g_ulink_free_q = NULL;   ///< 空闲缓冲下标队列
+static QueueHandle_t       g_ulink_full_q = NULL;   ///< 已录满待处理下标队列
+static volatile int        g_ulink_busy = 0;        ///< 搬运任务正持有缓冲
+static volatile uint32_t   g_ulink_drop = 0;        ///< 因缓冲不足丢弃的帧数
+static volatile uint32_t   g_ulink_gen = 0;         ///< 录音会话代号(开关录音递增)
 #endif /* AM_RECORD_EN */
 
 /* ============== 提示音播放状态(报警蜂鸣 WAV, 仅 AUDIO_REPLAY) ============== */
@@ -257,8 +267,13 @@ static void am_pa_apply_volume(void)
 }
 #endif /* AM_REPLAY_EN */
 
-/* ============== ES7243E 输入通道切换(上行) ============== */
-/* mux GPIO:高电平选 MIC,低电平选收音(见 hcn_config.h) */
+/* ============== I2S 输入源控制(上行) ==============
+ * 硬件:两颗 ES7243E(MIC 挂 i2c 0x10 / 收音挂 i2c 0x12)共用 I2S0 采集通道,
+ * 由 GPIO(HCN_AUDIO_ADC_MUX_GPIO=99)选择哪一颗的数据送到 SoC:
+ *   高电平 = MIC 数据,低电平 = 收音数据。
+ * 切换时序(与 es7243e_select 的约定一致):停录音 -> 切 GPIO 电平 ->
+ * 等稳定消抖 -> 切 ES7243E 实例(重写寄存器) -> 再打开录音设备。
+ * g_mux_is_mic 记录 GPIO 当前电平,既避免重复切换,也保证与硬件状态一致。 */
 #if AM_RECORD_EN
 static void am_adc_mux_set(int mic)
 {
@@ -266,87 +281,208 @@ static void am_adc_mux_set(int mic)
                         mic ? HCN_AUDIO_ADC_MUX_MIC : HCN_AUDIO_ADC_MUX_RADIO);
 }
 
-/* 切换器恢复默认 MIC 通道(无录音进行时调用,无需消抖延时) */
+/* 把 I2S 输入源切到 src 对应通道;仅在与当前通道不同时动作。
+ * settle_ms > 0 时在切完 GPIO 后等待消抖,再初始化目标 ES7243E
+ * (录制前的切换必须带消抖;无录音进行时的复位可传 0)。 */
+static void am_i2s_input_select(audio_uplink_src_e src, uint32_t settle_ms)
+{
+    int want_mic = (src == UPLINK_SRC_MIC);
+
+    if (g_mux_is_mic == want_mic) {
+        return;
+    }
+
+    /* 1. 先切 GPIO 电平,让 mux 数据通道切到目标源 */
+    am_adc_mux_set(want_mic);
+    g_mux_is_mic = want_mic;
+
+    /* 2. 等 mux 稳定后再对目标 ES7243E 做 I2C 初始化 */
+    if (settle_ms > 0) {
+        vTaskDelay(pdMS_TO_TICKS(settle_ms));
+    }
+
+    /* 3. 切到对应的 ES7243E 实例并重走 reset/寄存器初始化 */
+    AM_ADC_SELECT(want_mic ? ES7243E_IDX_MIC : ES7243E_IDX_RADIO);
+
+    hcn_log_info("i2s input src -> %s (gpio%d=%d)", want_mic ? "mic" : "radio",
+                 HCN_AUDIO_ADC_MUX_GPIO,
+                 want_mic ? HCN_AUDIO_ADC_MUX_MIC : HCN_AUDIO_ADC_MUX_RADIO);
+}
+
+/* 输入源复位为默认 MIC 通道(无录音进行时调用,无需消抖) */
 static void am_adc_mux_default(void)
 {
-    if (g_mux_is_mic != 1) {
-        AM_ADC_SELECT(ES7243E_IDX_MIC);
-        am_adc_mux_set(1);
-        g_mux_is_mic = 1;
-        hcn_log_info("adc mux -> mic(default)");
-    }
+    am_i2s_input_select(UPLINK_SRC_MIC, 0);
 }
 
-/* ============== 上行录音缓冲池 ============== */
-static uint8_t *am_ulink_get_buffer(int size)
+/* ============== 上行录音缓冲池 ==============
+ * 缓冲在开录音前(任务上下文)一次性分配并常驻复用,避免中断里 malloc,
+ * 也避免每次开关录音反复 malloc/free 造成堆碎片。 */
+
+/* 等搬运任务把手上这一帧处理完并清空待处理队列(关闭录音后调用)。
+ * 任务单帧处理为微秒级,正常立即返回;带超时兜底防止异常挂起。 */
+static void am_ulink_wait_idle(void)
 {
-    int idx = g_ulink_idx % AM_ULINK_BUF_COUNT;
-    if (g_ulink_buf[idx] == NULL) {
-        g_ulink_buf[idx] = pvPortMalloc(size);
-        if (g_ulink_buf[idx] == NULL) {
-            hcn_log_error("ulink buf malloc fail");
-            return NULL;
-        }
+    int guard = 200;    /* 最多等 200ms */
+
+    if (g_ulink_full_q == NULL) {
+        return;
     }
-    g_ulink_idx++;
-    return g_ulink_buf[idx];
+    while (guard-- > 0) {
+        if (!g_ulink_busy && uxQueueMessagesWaiting(g_ulink_full_q) == 0) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    if (g_ulink_busy || uxQueueMessagesWaiting(g_ulink_full_q) != 0) {
+        hcn_log_warn("ulink wait idle timeout(busy=%d drop=%u)", g_ulink_busy, g_ulink_drop);
+    }
 }
 
-static void am_ulink_free_buffers(void)
+/* 分配缓冲并把全部下标放入空闲队列(任务上下文;可重复调用,已分配的复用) */
+static int am_ulink_alloc_buffers(int size)
 {
     int i;
+
+    if (g_ulink_free_q == NULL || g_ulink_full_q == NULL) {
+        hcn_log_error("ulink queue not created");
+        return -1;
+    }
+
+    /* 上一轮若仍在处理(如通话刚结束又起),先等任务收手,避免缓冲重复分发 */
+    am_ulink_wait_idle();
+
     for (i = 0; i < AM_ULINK_BUF_COUNT; i++) {
-        if (g_ulink_buf[i]) {
-            vPortFree(g_ulink_buf[i]);
-            g_ulink_buf[i] = NULL;
+        if (g_ulink_buf[i] == NULL) {
+            g_ulink_buf[i] = pvPortMalloc(size);
+            if (g_ulink_buf[i] == NULL) {
+                hcn_log_error("ulink buf malloc fail");
+                return -1;
+            }
         }
     }
-    g_ulink_idx = 0;
+
+    g_ulink_frame_size = size;
+    g_ulink_dma_idx = 0;
+    g_ulink_drop = 0;
+    g_ulink_gen++;      /* 新会话:上一轮的延迟归还作废 */
+
+    xQueueReset(g_ulink_free_q);
+    xQueueReset(g_ulink_full_q);
+    for (i = 0; i < AM_ULINK_BUF_COUNT; i++) {
+        xQueueSend(g_ulink_free_q, &i, 0);
+    }
+
+    return 0;
 }
 
-/* ============== 上行录音回调(参考 wavrecord_callback) ==============
- * 每帧录满触发:按当前上行源分发已满数据,并设置下一帧接收 buffer。
- * - MIC  :推给蓝牙通话上行;
- * - 收音 :环回写 I2S1 播放设备(经功放出声)。
- */
-static int am_record_callback(struct audio_device *audio)
+/* 停止录音后复位缓冲状态(内存保留复用) */
+static void am_ulink_reset_buffers(void)
 {
-    int ret = -1;
+    g_ulink_frame_size = 0;
+    g_ulink_dma_idx = 0;
+    g_ulink_gen++;      /* 关闭会话:搬运任务手上的帧不再归还队列 */
+    if (g_ulink_free_q) {
+        xQueueReset(g_ulink_free_q);
+    }
+    if (g_ulink_full_q) {
+        xQueueReset(g_ulink_full_q);
+    }
+}
 
-    if (audio && audio->record) {
-        int size = audio->record->buf_info.total_size;
-        if (size > 0) {
-            uint8_t *filled = audio->record->buf_info.buffer;  /* 刚录满的帧 */
-            uint8_t *nextbuf = am_ulink_get_buffer(size);
-            if (nextbuf) {
-                if (filled) {
-                    if (g_uplink_src == UPLINK_SRC_RADIO) {
-                        /* 收音环回:录满帧直接写播放设备(需下行已启且有播放设备) */
+/* ============== 上行数据搬运任务(非中断上下文) ==============
+ * 由 am_record_callback(中断)投递满帧下标唤醒,在此完成实际分发:
+ * - MIC  :fscbt_push_mic_data() 推给蓝牙通话上行;
+ * - 收音 :环回写 I2S1 播放设备(经功放出声)。
+ * 处理完把缓冲下标退回空闲队列,供 DMA 复用。 */
+static void am_uplink_thread(void *param)
+{
+    int idx;
+    uint32_t gen;
+
+    (void)param;
+    for (;;) {
+        if (xQueueReceive(g_ulink_full_q, &idx, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        if (idx < 0 || idx >= AM_ULINK_BUF_COUNT || g_ulink_buf[idx] == NULL) {
+            continue;
+        }
+
+        gen = g_ulink_gen;      /* 记录取件时的会话,归还时校验 */
+        g_ulink_busy = 1;
+        if (g_uplink_src == UPLINK_SRC_RADIO) {
+            /* 收音环回:录满帧直接写播放设备(需下行已启且有播放设备) */
 #if AM_REPLAY_EN
-                        if (g_active_src == AUDIO_SRC_RADIO && g_play_audio)
-                            audio_dev_write(g_play_audio, filled, (unsigned short)size);
+            if (g_active_src == AUDIO_SRC_RADIO && g_play_audio)
+                audio_dev_write(g_play_audio, g_ulink_buf[idx],
+                                (unsigned short)g_ulink_frame_size);
 #endif
-                    } else {
-                        /* 通话 MIC:推给蓝牙上行 */
-                        fscbt_push_mic_data(filled, (unsigned short)size);
-                    }
-                }
-                /* 设置下一帧接收 buffer(无需拷贝) */
-                audio_dev_record_set_param(audio, nextbuf, size);
-                ret = 0;
-            }
-        } else {
-            hcn_log_warn("record invalid size:%d", size);
+        } else if (g_uplink_src == UPLINK_SRC_MIC) {
+            /* 通话 MIC:推给蓝牙上行(源已停时 g_uplink_src=NONE,丢弃在途帧) */
+            fscbt_push_mic_data(g_ulink_buf[idx], (unsigned short)g_ulink_frame_size);
+        }
+        g_ulink_busy = 0;
+
+        /* 会话未变才归还:若期间已 close/open,该下标已由新一轮重新分发,
+         * 再归还会造成重复入队(同一缓冲被 DMA 连用两次) */
+        if (gen == g_ulink_gen) {
+            xQueueSend(g_ulink_free_q, &idx, 0);
         }
     }
-    return ret;
+}
+
+/* ============== 上行录音回调(**中断上下文**) ==============
+ * 由 I2S DMA 完成中断链调用(dma_int_handler -> ark_i2s_dma_rx_callback ->
+ * audio_rx_complete -> 本回调),故这里只允许中断安全操作:
+ *   - 不做 pvPortMalloc(缓冲已由 am_ulink_alloc_buffers 预分配);
+ *   - 不直接调 fscbt_push_mic_data / audio_dev_write(内部有非 ISR 版本的
+ *     信号量/队列操作),改为把满帧下标投递 g_ulink_full_q,由
+ *     am_uplink_thread 任务完成实际推送;
+ *   - 只给 DMA 换一块空闲缓冲(xQueueReceiveFromISR,非阻塞)。
+ * 空闲缓冲取不到时丢弃本帧并让 DMA 继续用当前块(不中断采集、不越界)。 */
+static int am_record_callback(struct audio_device *audio)
+{
+    int filled, next = -1;
+    BaseType_t woken = pdFALSE;
+
+    if (!audio || !audio->record) {
+        return -1;
+    }
+
+    if (audio->record->buf_info.total_size <= 0 || g_ulink_frame_size <= 0) {
+        hcn_log_warn("record invalid size:%d", audio->record->buf_info.total_size);
+        return -1;
+    }
+
+    filled = g_ulink_dma_idx;
+
+    /* 1. 先取一块空闲缓冲给下一帧;取不到说明任务没跟上,丢帧并继续用当前块 */
+    if (xQueueReceiveFromISR(g_ulink_free_q, &next, NULL) != pdTRUE) {
+        g_ulink_drop++;
+        audio_dev_record_set_param(audio, g_ulink_buf[filled], g_ulink_frame_size);
+        return 0;
+    }
+
+    /* 2. 把刚录满的块交给搬运任务(空闲队列有余量时本队列必定可入队) */
+    if (xQueueSendFromISR(g_ulink_full_q, &filled, &woken) != pdTRUE) {
+        g_ulink_drop++;
+        xQueueSendFromISR(g_ulink_free_q, &next, NULL);
+        audio_dev_record_set_param(audio, g_ulink_buf[filled], g_ulink_frame_size);
+        return 0;
+    }
+
+    /* 3. 新块交给 DMA 继续接收 */
+    g_ulink_dma_idx = next;
+    audio_dev_record_set_param(audio, g_ulink_buf[next], g_ulink_frame_size);
+
+    portYIELD_FROM_ISR(woken);
+    return 0;
 }
 
 /* ============== 上行开关(内部,调用方持 g_mutex) ============== */
 static int am_uplink_open(audio_uplink_src_e src, const audio_format_t *fmt)
 {
-    int want_mic = (src == UPLINK_SRC_MIC);
-
     /* 已在录,先停 */
     if (g_record_audio) {
         audio_dev_record_stop(g_record_audio);
@@ -354,14 +490,9 @@ static int am_uplink_open(audio_uplink_src_e src, const audio_format_t *fmt)
         g_record_audio = NULL;
     }
 
-    /* 通道变化:切 ES7243E 实例 + 硬件 mux,等待稳定消抖
-     * (mux 已在目标通道时跳过,避免通话起播白白延迟 500ms) */
-    if (g_mux_is_mic != want_mic) {
-        AM_ADC_SELECT(want_mic ? ES7243E_IDX_MIC : ES7243E_IDX_RADIO);
-        am_adc_mux_set(want_mic);
-        g_mux_is_mic = want_mic;
-        vTaskDelay(pdMS_TO_TICKS(HCN_AUDIO_MUX_SETTLE_MS));
-    }
+    /* 切 I2S 输入源(GPIO99 电平 + 对应 ES7243E 实例),录制前切换需带消抖;
+     * 已在目标通道时内部直接返回,通话起播不会白白延迟 500ms */
+    am_i2s_input_select(src, HCN_AUDIO_MUX_SETTLE_MS);
     g_uplink_src = src;
 
     g_record_audio = audio_dev_open(AUDIO_FLAG_RECORD);
@@ -381,12 +512,16 @@ static int am_uplink_open(audio_uplink_src_e src, const audio_format_t *fmt)
 
     audio_dev_register_record_callback(g_record_audio, am_record_callback);
 
-    uint8_t *buf = am_ulink_get_buffer(AM_ULINK_FRAME_SIZE);
-    if (buf == NULL || audio_dev_record_set_param(g_record_audio, buf, AM_ULINK_FRAME_SIZE) != 0) {
-        hcn_log_error("record set param fail");
+    /* 预分配上行缓冲并把首块交给 DMA(任务上下文;中断回调里不再 malloc) */
+    if (am_ulink_alloc_buffers(AM_ULINK_FRAME_SIZE) < 0 ||
+        xQueueReceive(g_ulink_free_q, &g_ulink_dma_idx, 0) != pdTRUE ||
+        audio_dev_record_set_param(g_record_audio, g_ulink_buf[g_ulink_dma_idx],
+                                   AM_ULINK_FRAME_SIZE) != 0) {
+        hcn_log_error("record buf/param fail");
         audio_dev_close(g_record_audio, AUDIO_FLAG_RECORD);
         g_record_audio = NULL;
         g_uplink_src = UPLINK_SRC_NONE;
+        am_ulink_reset_buffers();
         return -1;
     }
 
@@ -402,8 +537,11 @@ static void am_uplink_close(void)
         audio_dev_close(g_record_audio, AUDIO_FLAG_RECORD);
         g_record_audio = NULL;
     }
-    am_ulink_free_buffers();
+    /* 先置空上行源,让搬运任务把在途帧丢弃,再等其收手并复位缓冲状态
+     * (缓冲内存保留复用,下次开录音直接重新分发) */
     g_uplink_src = UPLINK_SRC_NONE;
+    am_ulink_wait_idle();
+    am_ulink_reset_buffers();
 }
 #endif /* AM_RECORD_EN */
 
@@ -624,9 +762,24 @@ int audio_manage_init(void)
     g_record_audio = NULL;
     g_uplink_src = UPLINK_SRC_NONE;
 
-    /* 切换器默认置 MIC 通道(高电平),后续收音/通话按需切换 */
+    /* 上行缓冲队列 + 搬运任务:录音回调在 DMA 中断里,实际推送(BT/环回)
+     * 全部搬到本任务完成,保证中断里只做队列投递。 */
+    g_ulink_free_q = xQueueCreate(AM_ULINK_BUF_COUNT, sizeof(int));
+    g_ulink_full_q = xQueueCreate(AM_ULINK_BUF_COUNT, sizeof(int));
+    if (g_ulink_free_q == NULL || g_ulink_full_q == NULL ||
+        xTaskCreate(am_uplink_thread, "am_ulink", AM_ULINK_STACK_SIZE,
+                    NULL, AM_ULINK_PRIO, NULL) != pdPASS) {
+        hcn_log_error("create ulink thread fail");
+    }
+
+    /* 上电强制把 I2S 输入源置为 MIC 通道(GPIO 高电平)。
+     * 这里必须直写 GPIO 而不能走 am_i2s_input_select:后者按状态去重,
+     * 而 g_mux_is_mic 的静态初值已是 1,会跳过本次驱动导致引脚电平未定。
+     * ES7243E 实例默认即为 MIC(probe 时选中),无需再切。 */
     am_adc_mux_set(1);
     g_mux_is_mic = 1;
+    hcn_log_info("i2s input src -> mic (default, gpio%d=%d)",
+                 HCN_AUDIO_ADC_MUX_GPIO, HCN_AUDIO_ADC_MUX_MIC);
 #endif /* AM_RECORD_EN */
 
 #if AM_REPLAY_EN

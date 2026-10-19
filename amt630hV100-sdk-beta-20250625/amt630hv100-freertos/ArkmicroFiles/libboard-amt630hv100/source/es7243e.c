@@ -11,7 +11,7 @@
 
 /* Slave device address:两颗 ES7243E 共挂 i2c0,I2C 地址区分(占位值,按原理图/实测调整) */
 #define ES7243E_SLAVE_ADDR_MIC				0x10	/* MIC 采集 */
-#define ES7243E_SLAVE_ADDR_RADIO				0x11	/* 收音采录 */
+#define ES7243E_SLAVE_ADDR_RADIO			0x12	/* 收音采录 */
 #define ES7243E_CLIENT_NUM					2
 
 typedef enum adc_data_select {

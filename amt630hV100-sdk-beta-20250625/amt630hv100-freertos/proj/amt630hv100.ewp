@@ -220,6 +220,7 @@
                 <debug>0</debug>
                 <option>
                     <name>CCDefines</name>
+                    <state>ON_PC_CACLE=0</state>
                     <state>AMT630HV100</state>
                     <state>VG_DRIVER</state>
                     <state>CARLINK_ENABLE</state>
@@ -1324,6 +1325,7 @@
                 <debug>1</debug>
                 <option>
                     <name>CCDefines</name>
+                    <state>ON_PC_CACLE=0</state>
                     <state>AMT630HV100</state>
                     <state>VG_DRIVER</state>
                     <state>VG_ONLY</state>
@@ -2431,6 +2433,7 @@
                 <debug>1</debug>
                 <option>
                     <name>CCDefines</name>
+                    <state>ON_PC_CACLE=0</state>
                     <state>AMT630HV100</state>
                     <state>VG_DRIVER</state>
                     <state>AWTK</state>
@@ -4729,6 +4732,9 @@
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\ac_model.c</name>
                                 </file>
                                 <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\alarm_model.c</name>
+                                </file>
+                                <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\dashboard_model.c</name>
                                 </file>
                                 <file>
@@ -4778,6 +4784,9 @@
                         <group>
                             <name>pages</name>
                             <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\alarm_popup.c</name>
+                            </file>
+                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\component.c</name>
                             </file>
                             <file>
@@ -4820,6 +4829,12 @@
                         <group>
                             <name>view</name>
                             <group>
+                                <name>alarm_view</name>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\alarm_view\alarm_view.c</name>
+                                </file>
+                            </group>
+                            <group>
                                 <name>device_view</name>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\device_view\device_logic.c</name>
@@ -4837,6 +4852,9 @@
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\bottom_bar_view.c</name>
                                 </file>
                                 <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\car_view.c</name>
+                                </file>
+                                <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\dash_view.c</name>
                                 </file>
                                 <file>
@@ -4847,6 +4865,9 @@
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\home_page_key.c</name>
+                                </file>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\lamp_flash.c</name>
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\light_view.c</name>

@@ -2,7 +2,7 @@
 #include "dashboard_model.h"
 #include "awtk.h"
 #include <string.h>
-/* 自检门禁：自检扫动期间轮询不得覆盖 model（见 poll_once 内注释） */
+/* 自检门禁：自检扫动期间轮询不得覆盖 model */
 #include "logic/hcn_selfcheck.h"
 
 #define DASHBOARD_MODEL_POLL_MS 100
@@ -41,8 +41,6 @@ void dashboard_model_poll_once(void) {
     if (!g_t_init) return;
 
     /* 自检未结束时本模型由 hcn_selfcheck 直写扫动值（dashboard_model_set）。
-     * 若轮询照跑，会以 ~10Hz 用真实车速（静止/PC 恒 0）覆盖扫动值并 emit，
-     * dash_speed 在扫动值与 0 间闪烁；此处直接跳过读改发，
      * 自检结束(CHECK_STATE_FINISHED)后恢复常态轮询，扫动值随首帧真实数据自然接管 */
     if (checkself_get_state() != (int)CHECK_STATE_FINISHED) return;
 
@@ -52,8 +50,8 @@ void dashboard_model_poll_once(void) {
     cur.gear    = map_gear_from_raw(vehicle_get_data_gear());  // semantic mapping
     cur.power   = vehicle_get_data_power();
     cur.battery = vehicle_get_data_remain_battary();
-    for (int i = 0; i < VEH_SIGNAL_MAX; i++) {
-        cur.signals[i] = (bool_t)vehicle_get_data_signal_lamp((veh_signal_e)i);
+    for (int i = 0; i < SIG_SIGNAL_MAX; i++) {
+        cur.signals[i] = vehicle_get_data_signal_lamp((veh_signal_e)i);
     }
 
     if (state_changed(&cur, &g_state)) {

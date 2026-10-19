@@ -9,6 +9,7 @@
 #include "MVVM/viewModel/time_vm.h"
 #include "MVVM/viewModel/settings_vm.h"
 #include "MVVM/viewModel/ui_state_vm.h"
+#include "MVVM/model/alarm_model.h"
 
 #include "view/home_view/top_bar_view.h"
 #include "view/home_view/bottom_bar_view.h"
@@ -19,9 +20,12 @@
 #include "view/home_view/phone_view.h"
 #include "view/home_view/ac_view.h"
 #include "view/home_view/light_view.h"
+#include "view/home_view/car_view.h"
 #include "view/home_view/settings_view.h"
 #include "view/home_view/mode_ctrl.h"
 #include "view/home_view/focus_mgr.h"
+#include "view/home_view/lamp_flash.h"
+#include "view/alarm_view/alarm_view.h"
 
 /* 窗口销毁时清各视图模块 static 指针（订阅已随 EVT_DESTROY 注销，
  * 此处只清指针，防止窗口销毁后迟到的事件/回调访问已释放控件） */
@@ -37,9 +41,13 @@ static ret_t on_home_page_destroy(void* ctx, event_t* e) {
     phone_view_deinit();
     ac_view_deinit();
     light_view_deinit();
+    car_view_deinit();
     settings_view_deinit();
     mode_ctrl_deinit();
     focus_mgr_deinit();
+    lamp_flash_deinit();
+    alarm_view_deinit();  /* 先关报警弹窗再卸模型，顺序敏感 */
+    alarm_model_deinit();
     return RET_OK;
 }
 
@@ -59,6 +67,8 @@ ret_t home_page_init(widget_t* win, void* ctx) {
   time_vm_init();
   settings_vm_init();
   ui_state_vm_init();
+  alarm_model_init();  /* 依赖 model emitter，必须晚于 dashboard_vm_init */
+  lamp_flash_init();  /* 须先于视图 init（alarm_view 防御查询可能直接 register） */
 
   top_bar_view_init(win);
   bottom_bar_view_init(win);
@@ -69,15 +79,16 @@ ret_t home_page_init(widget_t* win, void* ctx) {
   phone_view_init(win);
   ac_view_init(win);
   light_view_init(win);
+  car_view_init(win);
   settings_view_init(win);
   mode_ctrl_init(win);
+  alarm_view_init(win);  /* 全局报警弹窗，锚 win 订阅 alarm_model */
 
   focus_mgr_init(win);
   focus_mgr_attach_click_sync(win);
 
   selfcheck_init();
   home_timer_init();
-
 
   widget_on(win, EVT_DESTROY, on_home_page_destroy, NULL);
 

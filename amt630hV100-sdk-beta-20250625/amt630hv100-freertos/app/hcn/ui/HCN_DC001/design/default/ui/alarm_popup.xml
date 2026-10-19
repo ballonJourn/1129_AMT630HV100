@@ -1,0 +1,14 @@
+<?xml parent="{&quot;x&quot;:&quot;0&quot;,&quot;y&quot;:&quot;0&quot;,&quot;w&quot;:&quot;100%&quot;,&quot;h&quot;:&quot;100%&quot;,&quot;name&quot;:&quot;alarm_popup&quot;,&quot;sensitive&quot;:true}"?>
+<!-- 全局非模态报警卡片：居中 560x170。穿透双机制：
+     1) click_through=true：overlay_is_point_in 仅对卡片子控件为真（overlay.c:54-73），点空白落 home_page；
+     2) sensitive=false：window_manager_is_win_valid_target（window_manager.c:561）整窗跳过，连卡片点击也穿透。
+     根节点必须显式全屏尺寸：overlay 走"保留矩形"布局（window_manager_default.c:1254-1259）不自动铺满，
+     无 w/h 默认 0x0 会把卡片裁掉（上一轮 overlay 不显示的根因）。
+     overlay 不把 home_page 置后台（window_manager_default.c:394），top_main_window 恒为 home_page。
+     MESSAGE/OPERATION：白卡灰边；EMERGENCY 由 alarm_view 运行时热改红边红字并闪烁。
+     ala_text 必须 line_wrap（最长 alarm_lock_tip 英文约 3 行） -->
+<overlay name="alarm_popup" click_through="true" sensitive="false" x="0" y="0" w="100%" h="100%" style:normal:bg_color="#00000000">
+  <view name="ala_card" x="232" y="215" w="560" h="170" style:normal:bg_color="#FFFFFFF2" style:normal:round_radius="16" style:normal:border_width="2" style:normal:border_color="#9E9E9E">
+    <label name="ala_text" x="24" y="24" w="512" h="122" style:normal:font_size="30" style:normal:text_color="#222222" style:normal:text_align_h="center" style:normal:text_align_v="middle" line_wrap="true" word_wrap="true" text=""/>
+  </view>
+</overlay>

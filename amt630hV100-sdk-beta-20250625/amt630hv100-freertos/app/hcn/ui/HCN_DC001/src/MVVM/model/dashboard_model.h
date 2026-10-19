@@ -34,8 +34,19 @@ typedef struct {
     dashboard_gear_e gear;        // semantic, mapped from raw in model
     int32_t          power;
     int32_t          battery;
-    bool_t           signals[VEH_SIGNAL_MAX];
+    int32_t          signals[SIG_SIGNAL_MAX];   /* 多态原始值：0/1/2、SOC 0-100、rank 0-5；
+                                                   PC 仿真下为 VEH_INVALID_VALUE（消费方须视同 0 处理，） */
 } dashboard_model_t;
+
+/* MCU/BCU FailureRank 合成  "MCU_FailureRank或BCU_FailureRank"）：
+ * 消费方：top_bar_view eval_sys_fault/eval_limp（已接入）、alarm_model active 接入） */
+static inline int32_t dashboard_rank_combined(const dashboard_model_t* m) {
+    int32_t mcu = m->signals[SIG_MCU_FailureRank];
+    int32_t bcu = m->signals[SIG_BCU_FailureRank];
+    if (mcu == VEH_INVALID_VALUE) mcu = 0;
+    if (bcu == VEH_INVALID_VALUE) bcu = 0;
+    return mcu > bcu ? mcu : bcu;
+}
 
 ret_t                  dashboard_model_init(void);
 void                   dashboard_model_deinit(void);

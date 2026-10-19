@@ -1,8 +1,7 @@
-// src/view/home_view/top_bar_view.c — 顶栏：时间三件套 + 信号灯群（灯位表循环驱动）
-// 灯位表 s_lamp_maps 的枚举序与 vehicle_data.h veh_signal_e（top_bar 灯位从左到右）
-// 及 home_page.xml tb_* 图标布局一一对应；on_dash_changed 回读 model signals 数组
-// 循环驱动显隐。底层未接的信号在映射表（vehicle_data.c signalMaps[]）以 0xFF 预存，
-// model 侧恒 0（灯灭），无需视图特判。
+// src/view/home_view/top_bar_view.c — 顶栏：时间三件套 + 信号灯群（eval 描述符表驱动）
+// 灯逻辑一览：s_lamps[] 表序 = home_page.xml 布局序（行1左→右、行2左→右），
+// 每信号一个命名 eval 函数（xlsx 行号见注释）。LAMP_FLASH 项交 lamp_flash 服务。
+// 真机未接信号 0xFF→model 侧恒 0（灯灭）；PC 仿真下 getter 恒返 VEH_INVALID_VALUE，按灭处理。
 #include "top_bar_view.h"
 #include "awtk.h"
 #include <string.h>
@@ -11,6 +10,7 @@
 #include "MVVM/model/dashboard_model.h"
 #include "MVVM/core/binding.h"
 #include "proxy/vehicle_data.h"
+#include "view/home_view/lamp_flash.h"
 #include "common.h"
 
 typedef struct {
@@ -22,37 +22,104 @@ typedef struct {
 static top_bar_time_t s_tb_time;
 static bool_t s_inited = FALSE;
 
+/* ── 灯态：eval 返回值 ── */
+typedef enum {
+    LAMP_OFF,     /* 熄灭 */
+    LAMP_ON,      /* 常亮 */
+    LAMP_FLASH,   /* 闪烁 */
+} lamp_state_e;
+
+typedef lamp_state_e (*lamp_eval_fn)(int32_t raw, const dashboard_model_t* m);
+
 typedef struct {
-    const char*  name;
+    const char*  widget; 
     veh_signal_e sig;
-} tb_lamp_map_t;
-static const tb_lamp_map_t s_lamp_maps[] = {
-    /* 行1：左簇（灯语） */
-    { "tb_bt",        VEH_BT            },
-    { "tb_highbeam",  VEH_HIGH_BEAM     },
-    { "tb_lowbeam",   VEH_LOW_BEAM      },
-    { "tb_auto",      VEH_AUTO_BEAM     },
-    { "tb_hazard",    VEH_BRAKE         },
-    /* 行1：READY 簇（两侧箭头为转向灯） */
-    { "tb_arrow_l",   VEH_LEFT          },
-    { "tb_ready",     VEH_READY         },
-    { "tb_arrow_r",   VEH_RIGHT         },
+    lamp_eval_fn eval;
+} tb_lamp_desc_t;
+
+
+
+/* 通用：raw==1 亮（二值灯通式） */
+static lamp_state_e eval_on1(int32_t raw, const dashboard_model_t* m) {
+    (void)m;
+    return (raw == 1) ? LAMP_ON : LAMP_OFF;
+}
+
+/* 近光：远光亮时让位（同槽互斥保护，原被注释逻辑收编） */
+static lamp_state_e eval_lowbeam(int32_t raw, const dashboard_model_t* m) {
+    if (raw == 1 && m->signals[SIG_BCM_HighBeam] != 1) return LAMP_ON;
+    return LAMP_OFF;
+}
+
+/* EPB 警告黄P：0灭 1亮 2闪(500ms) */
+static lamp_state_e eval_epb_warn(int32_t raw, const dashboard_model_t* m) {
+    (void)m;
+    if (raw == 1) return LAMP_ON;
+    if (raw == 2) return LAMP_FLASH;
+    return LAMP_OFF;
+}
+
+/* EPB 驻车红P（行21）：0灭 1亮 2闪(500ms，"增加指示灯闪烁") */
+static lamp_state_e eval_epb_park(int32_t raw, const dashboard_model_t* m) {
+    return eval_epb_warn(raw, m);
+}
+
+/* 系统故障：合成 rank 1/2/3 亮 */
+static lamp_state_e eval_sys_fault(int32_t raw, const dashboard_model_t* m) {
+    (void)raw;
+    int32_t r = dashboard_rank_combined(m);
+    return (r >= 1 && r <= 3) ? LAMP_ON : LAMP_OFF;
+}
+
+/* 降功率运行：合成 rank 2/3/4 亮 */
+static lamp_state_e eval_limp(int32_t raw, const dashboard_model_t* m) {
+    (void)raw;
+    int32_t r = dashboard_rank_combined(m);
+    return (r >= 2 && r <= 4) ? LAMP_ON : LAMP_OFF;
+}
+
+/* 安全带未系：未系&车速>5 闪；未系&≤5 常亮 */
+static lamp_state_e eval_seatbelt(int32_t raw, const dashboard_model_t* m) {
+    if (raw != 1) return LAMP_OFF;
+    return (m->speed > 5) ? LAMP_FLASH : LAMP_ON;
+}
+
+/* EPS 故障：1黄/2红均亮（单切图，颜色分档待切图提供） */
+static lamp_state_e eval_eps(int32_t raw, const dashboard_model_t* m) {
+    (void)m;
+    return (raw == 1 || raw == 2) ? LAMP_ON : LAMP_OFF;
+    //后续增加一个同位置的切图，s_lamps增加一项tb_eps_red，eval函数为eval_eps_red
+}
+
+static const tb_lamp_desc_t s_lamps[] = {
+    /* 行1：左簇 */
+    { "tb_bt",        SIG_BT_Connected,                       eval_on1       },
+    { "tb_highbeam",  SIG_BCM_HighBeam,                       eval_on1       },
+    { "tb_lowbeam",   SIG_BCM_LowBeam,                        eval_lowbeam   },
+    { "tb_auto",      SIG_BCM_AutoHeadlight,                  eval_on1       },
+    { "tb_hazard",    SIG_BCM_PositionLight,                  eval_on1       }, 
+    /* 行1：READY 簇 */
+    { "tb_arrow_l",   SIG_BCM_TurnIndicatorLeft,              eval_on1       }, 
+    { "tb_ready",     SIG_MCU_ReadyLight,                     eval_on1       },
+    { "tb_arrow_r",   SIG_BCM_TurnIndicatorRight,             eval_on1       },
     /* 行1：故障簇 */
-    { "tb_charge",    VEH_CHARGE        },
-    { "tb_hv",        VEH_HV_FAULT      },
-    { "tb_brake",     VEH_BRAKE_FAULT   },
-    { "tb_epb_on2",   VEH_EPB_WARNING   },
-    { "tb_epb",       VEH_EPB_APPLIED   },
-    { "tb_vehicle",   VEH_VEHICLE_FAULT },
-    { "tb_abs",       VEH_ABS           },
+    { "tb_charge",    SIG_BCU_CC_Connect,                     eval_on1       }, 
+    { "tb_hv",        SIG_BCU_HighVoltageCircuitOpenWarning,  eval_on1       }, 
+    { "tb_brake",     SIG_Brake_FluidLow,                     eval_on1       }, 
+    { "tb_epb_on2",   SIG_EPB_WarningLamp,                    eval_epb_warn  }, 
+    { "tb_epb",       SIG_EPB_ParkLamp,                       eval_epb_park  }, 
+    { "tb_vehicle",   SIG_MCU_FailureRank,                    eval_sys_fault }, 
+    { "tb_abs",       SIG_ABS_Lamp,                           eval_on1       }, 
     /* 行2 */
-    { "tb_eps",       VEH_EPS           },
-    { "tb_seatbelt",  VEH_BELT          },
-    { "tb_battery",   VEH_BATT_FAULT    },
+    { "tb_eps",       SIG_EPS_Fault,                          eval_eps       },  /* （1黄/2红均亮，单切图） */
+    { "tb_seatbelt",  SIG_BCM_SeatbeltBuckle,                 eval_seatbelt  },  
+    { "tb_battery",   SIG_BCM_12V_LowBattery,                 eval_on1       },  
+    { "tb_limp",      SIG_MCU_FailureRank_Limp,               eval_limp      },  
+    { "tb_overheat",  SIG_MCU_Motor_ECU_HighTem,              eval_on1       },  
 };
-#define TB_LAMP_NUM (sizeof(s_lamp_maps) / sizeof(s_lamp_maps[0]))
+#define TB_LAMP_NUM (sizeof(s_lamps) / sizeof(s_lamps[0]))
 static widget_t* s_lamp_widgets[TB_LAMP_NUM];
-static widget_t* s_pack_bar = NULL;   /* tb_pack_low：顶栏电量进度条（BATTERY 驱动） */
+static widget_t* s_pack_bar = NULL;   /* tb_pack_low：顶栏电量进度条 */
 
 /* 顶栏电量条：与底栏 bb_batt_bar 同数据同分档——battery 原始值(0-ELECTRI_MAX
  * 剩余续航 km) → 百分比 0-100 → 进度条值 + 分档色（换算/色值在 common.h） */
@@ -90,27 +157,43 @@ static void on_dash_changed(void* ctx, const void* value) {
     uint32_t i = 0;
     (void)ctx;
     if (ch == NULL || ch->value == NULL) return;
-    if (ch->field != DASHBOARD_FIELD_SIGNALS && ch->field != DASHBOARD_FIELD_BATTERY) return;
+    /* SIGNALS=灯态源；SPEED=安全带闪/车门类条件；BATTERY=电量条 */
+    if (ch->field != DASHBOARD_FIELD_SIGNALS &&
+        ch->field != DASHBOARD_FIELD_SPEED    &&
+        ch->field != DASHBOARD_FIELD_BATTERY) return;
 
-    // 不直接用 ch->value：signals 是整组快照，回读 model 保证各图标取自同一时刻的一致状态。
-    // 灯位表循环驱动：表序 = 枚举序 = 从左到右布局序，新增灯位只需扩表+扩枚举+扩映射
+    // 回读 model 取同刻一致快照（不直接用 ch->value）
     m = dashboard_model_get_data();
 
-    // 顶栏电量条：与底栏 bb_batt_bar 同源（battery 原始值 → 百分比 → 分档色）
     if (ch->field == DASHBOARD_FIELD_BATTERY) {
         tb_render_pack((int32_t)m->battery);
         return;
     }
 
     for (i = 0; i < TB_LAMP_NUM; i++) {
-        bool_t on = m->signals[s_lamp_maps[i].sig];
-        // /* 近光/远光同槽互斥：远光亮时近光让位（真机两信号同亮的保护，
-        //  * PC 侧 mapped 信号回读恒真的 quirk 也靠它避开同槽叠图） */
-        // if (s_lamp_maps[i].sig == VEH_LOW_BEAM && m->signals[VEH_HIGH_BEAM]) {
-        //     on = FALSE;
-        // }
-        if (s_lamp_widgets[i] != NULL) {
-            widget_set_visible(s_lamp_widgets[i], on, FALSE);
+        int32_t raw = m->signals[s_lamps[i].sig];
+        lamp_state_e st = s_lamps[i].eval(raw, m);
+        widget_t* w = s_lamp_widgets[i];
+        if (w == NULL) continue;
+        if (st == LAMP_FLASH) {
+            lamp_flash_register(w);
+        } else {
+            lamp_flash_unregister(w);    
+            widget_set_visible(w, st == LAMP_ON, FALSE);
+        }
+    }
+
+    /* 充电提醒：SOC≤10% 电量条闪烁。
+     * 量纲 0-100%（底层 vehicle_param.h percentage，真机对点确认 2026-10-16），原始值直比；
+     * alarm_model ala_charge_low 的 ==20/==10 同量纲，两消费方一致。
+     * 注意：tb_render_pack 的颜色分档走 electri_pct(0-255 换算)，量纲与此处不一致属
+     * 既有 UI 管线（bottom_bar 同源），底层接入后需一并复核 */
+    int32_t soc = m->signals[SIG_BCU_StateofCharge];
+    if (soc != VEH_INVALID_VALUE && s_pack_bar != NULL) {
+        if (soc <= ELECTRI_LOW) {
+            lamp_flash_register(s_pack_bar);
+        } else {
+            lamp_flash_unregister(s_pack_bar);
         }
     }
 }
@@ -128,11 +211,12 @@ ret_t top_bar_view_init(widget_t* win) {
     s_tb_time.colon = widget_lookup(win, "tb_colon", TRUE);
     s_tb_time.time_m = widget_lookup(win, "tb_time_m", TRUE);
     for (i = 0; i < TB_LAMP_NUM; i++) {
-        s_lamp_widgets[i] = widget_lookup(win, s_lamp_maps[i].name, TRUE);
+        s_lamp_widgets[i] = widget_lookup(win, s_lamps[i].widget, TRUE);
     }
     s_pack_bar = widget_lookup(win, "tb_pack_low", TRUE);
 
     // 初始快照
+    // 灯态首帧由自检扫动的 dashboard_model_set(SPEED) 触发 apply（boot 约 1s 处）；XML 故障灯默认 visible= 上电短暂全亮属自检观感，勿改为 init 显式全灭（改变上电观感需产品确认）
     time_vm_get_current(&hour, &minute);
     tb_apply_time(hour, minute, TRUE);
     tb_render_pack((int32_t)dashboard_model_get_data()->battery);   // 电量条初值+分档色

@@ -7,30 +7,51 @@
 #define ON_PC_CACLE   0
 #endif
 
-typedef enum signal{
-    /* ---- 行1 从左到右 ---- */
-    /* */
-    VEH_BT             ,  /* 蓝牙 */
-    VEH_HIGH_BEAM      ,  /* 远光 */
-    VEH_LOW_BEAM       ,  /* 近光（与远光同槽互斥显示） */
-    VEH_AUTO_BEAM      ,  /* 自动大灯（A 灯） */
-    VEH_BRAKE          ,  /* 制动灯（绿 DD） */
-    VEH_LEFT           ,  /* 左转向灯（绿 ←） */
-    VEH_READY          ,  /* READY */
-    VEH_RIGHT          ,  /* 右转向灯（绿 →） */
-    VEH_CHARGE         ,  /* 充电枪连接 */
-    VEH_HV_FAULT       ,  /* 动力电池故障（电池堆叠!） */
-    VEH_BRAKE_FAULT    ,  /* 制动故障（(!)） */
-    VEH_EPB_WARNING    ,  /* EPB 警告（黄P） */
-    VEH_EPB_APPLIED    ,  /* 驻车已施加（红P） */
-    VEH_VEHICLE_FAULT  ,  /* 整车故障（红车!） */
-    VEH_ABS            ,  /* ABS */
-    /* ---- 行2 从左到右 ---- */
-    VEH_EPS            ,  /* EPS 故障（行2 EPS 文字，0正常/1黄/2红） */
-    VEH_BELT           ,  /* 安全带未系（行2） */
-    VEH_BATT_FAULT     ,  /* 充电系统故障（行2 红电池+/-） */
-
-    VEH_SIGNAL_MAX     ,
+/* 
+ * 消费方（eval/active 函数）需识别它做"视同 0"处理 */
+#define VEH_INVALID_VALUE INT32_MIN
+typedef enum {
+    SIG_MCU_ReadyLight,                     /*Ready状态 */
+    SIG_BCM_12V_LowBattery,                 /*蓄电池故障 */
+    SIG_BCU_CC_Connect,                     /*充电连接 */
+    SIG_BCU_StateofCharge,                  /*充电提醒（SOC 0-100） */
+    SIG_BCU_HighVoltageCircuitOpenWarning,  /*高压系统断开 */
+    SIG_MCU_Motor_ECU_HighTem,              /*电机过热 */
+    SIG_MCU_FailureRank,                    /*系统故障（等级1-5） */
+    SIG_BCU_FailureRank,                    /*合成源：BCU 故障等级 */
+    SIG_MCU_FailureRank_Limp,               /*降功率运行（同源 rank，阈值 2/3/4） */
+    SIG_EPB_WarningLamp,                    /*EPB系统故障 0正常/1故障/2故障且严重 */
+    SIG_EPS_Fault,                          /*EPS系统故障 0/1黄/2红 */
+    SIG_BCM_RelayWarning,                   /*电源继电器故障（蜂鸣器期外，无灯） */
+    SIG_BCM_SunSensor,                      /*阳光传感器故障（=3 故障） */
+    SIG_Brake_FluidLow,                     /*制动液位低（硬线，0xFF 未接） */
+    SIG_BCU_CurrentCharge,                  /*充电状态（本期占位） */
+    SIG_BCM_SeatbeltBuckle,                 /*安全带未系 */
+    SIG_BCM_TurnIndicatorLeft,              /*左转向灯 */
+    SIG_BCM_TurnIndicatorRight,             /*右转向灯 */
+    SIG_BCM_PositionLight,                  /*位置灯 */
+    SIG_BCM_HighBeam,                       /*远光灯 */
+    SIG_EPB_ParkLamp,                       /*驻车制动 0/1/2(闪) */
+    SIG_DCM_LeftDoorAjar,                   /*左门开启 */
+    SIG_DCM_RightDoorAjar,                  /*右门开启 */
+    SIG_BCM_RearTrunkAjar,                  /*后背门开启 */
+    SIG_BCM_Warning_RKE_LOW_BATT,           /*钥匙低电量 */
+    SIG_BCM_Indication_UID_CloserToStorage, /*启用IMMO备用通讯 */
+    SIG_BCM_WarningBrakeNoKeyFound,         /*踩下制动踏板后未找到钥匙 */
+    SIG_BCM_Warning_keyInReminder,          /*锁车时车内有钥匙报警 */
+    SIG_BCM_DoorOpenLock,                   /*及时落锁提示 */
+    SIG_BCM_WarningDoorClosedNokeyFound,    /*钥匙已不在车内 */
+    SIG_MCU_ShiftGearWarning,               /*档位误操作提示（蜂鸣器期外） */
+    SIG_EPB_ShiftGearWarning,               /*P档误操作提示（蜂鸣器期外） */
+    SIG_EPB_LongPressToPark,                /*驻车请长按P档 */
+    SIG_EPB_DrivingParkBrake,               /*驻车制动已启动 */
+    /* ---- 保留项（既有 UI 灯） ---- */
+    SIG_BT_Connected,                       /* 蓝牙连接 */
+    SIG_BCM_LowBeam,                        /* 近光（与远光同槽互斥显示） */
+    SIG_BCM_AutoHeadlight,                  /* 自动大灯（A 灯） */
+    SIG_BCM_BrakeLight,                     /* 制动灯（tb_hazard 让位位置灯后无灯预留） */
+    SIG_ABS_Lamp,                           /* ABS */
+    SIG_SIGNAL_MAX,
 }veh_signal_e;
 
 /* 显示模式码：旧 view/set_view/display.h 该枚举属于数据域，

@@ -27,7 +27,6 @@ static const char* country_language_str[LANGUAGE_OPTION_MAX] = {
 ret_t global_refresh_unit(uint8_t unit)
 {
     //速度：新UI下速度/单位走 dashboard_model_poll_once → dashboard_vm → dash_view 链路
-    //（单位快照由 dash_view 直读 settings_vm_get_unit），此处不再直推旧视图；
     //里程数值仍走 bottom_bar
     (void)unit;
 

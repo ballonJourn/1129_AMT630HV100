@@ -1,50 +1,52 @@
 <window name="home_page" style:normal:bg_image="wallpaper">
   <!-- ===== 顶栏 ===== -->
   <view name="top_bar" x="0" y="0" w="100%" h="118">
-    <label name="tb_time_h" x="12" y="4" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <label name="tb_colon" x="56" y="2" w="14" h="54" style="tb_text" text=":"/>
-    <label name="tb_time_m" x="70" y="4" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <progress_bar max="100" name="tb_pack_low" x="118" y="18" w="52" h="26" style="batt_bar" show_text="false" style:normal:margin="0" style:normal:margin_top="0" style:normal:border_width="2" value="50"/>
-    <image name="tb_bt" x="174" y="4" w="52" h="52" image="icon_bluetooth"/>
-    <image name="tb_highbeam" x="230" y="4" w="52" h="52" image="icon_highbeam"/>
-    <image name="tb_lowbeam" x="230" y="4" w="52" h="52" image="icon_lowbeam" visible="false"/>
-    <image name="tb_auto" x="286" y="4" w="52" h="52" image="icon_auto_light"/>
-    <image name="tb_hazard" x="342" y="4" w="52" h="52" image="icon_hazard"/>
-    <image name="tb_arrow_l" x="400" y="7" w="44" h="46" image="icon_left"/>
-    <image name="tb_ready" x="450" y="4" w="130" h="52" image="icon_ready_n"/>
-    <image name="tb_arrow_r" x="586" y="7" w="44" h="46" image="icon_right"/>
-    <image name="tb_charge" x="636" y="4" w="52" h="52" image="icon_charge_plug" visible="true"/>
-    <image name="tb_hv" x="690" y="4" w="52" h="52" image="icon_hv_fault" visible="true"/>
-    <image name="tb_brake" x="744" y="4" w="52" h="52" image="icon_brake_fault" visible="true"/>
-    <image name="tb_epb_on2" x="798" y="4" w="52" h="52" image="icon_epb_on_2" visible="true"/>
-    <image name="tb_epb" x="852" y="4" w="52" h="52" image="icon_epb_on"/>
-    <image name="tb_vehicle" x="906" y="4" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
-    <image name="tb_abs" x="960" y="4" w="52" h="52" image="icon_abs_fault"/>
-    <image name="tb_eps" x="852" y="62" w="52" h="52" image="icon_eps_fault" visible="true"/>
-    <image name="tb_seatbelt" x="906" y="62" w="52" h="52" image="icon_seatbelt" visible="true"/>
-    <image name="tb_battery" x="960" y="62" w="52" h="52" image="icon_battery_n" visible="true"/>
+    <label name="tb_time_h" x="12" y="2" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
+    <label name="tb_colon" x="56" y="0" w="14" h="54" style="tb_text" text=":"/>
+    <label name="tb_time_m" x="70" y="2" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
+    <progress_bar max="100" name="tb_pack_low" x="118" y="15" w="52" h="22" style="batt_bar" show_text="true" style:normal:margin="0" style:normal:margin_top="0" style:normal:border_width="2" format="%d%%" value="100"/>
+    <image name="tb_bt" x="174" y="2" w="52" h="52" image="icon_bluetooth"/>
+    <image name="tb_highbeam" x="230" y="2" w="52" h="52" image="icon_highbeam"/>
+    <image name="tb_lowbeam" x="230" y="2" w="52" h="52" image="icon_lowbeam" visible="false"/>
+    <image name="tb_auto" x="286" y="2" w="52" h="52" image="icon_auto_light"/>
+    <image name="tb_hazard" x="342" y="2" w="52" h="52" image="icon_hazard"/>
+    <image name="tb_arrow_l" x="400" y="5" w="44" h="46" image="icon_left"/>
+    <image name="tb_ready" x="450" y="2" w="130" h="52" image="icon_ready_n"/>
+    <image name="tb_arrow_r" x="586" y="5" w="44" h="46" image="icon_right"/>
+    <image name="tb_charge" x="636" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>
+    <image name="tb_hv" x="690" y="2" w="52" h="52" image="icon_hv_fault" visible="true"/>
+    <image name="tb_brake" x="744" y="2" w="52" h="52" image="icon_brake_fault" visible="true"/>
+    <image name="tb_epb_on2" x="798" y="2" w="52" h="52" image="icon_epb_on_2" visible="true"/>
+    <image name="tb_epb" x="852" y="2" w="52" h="52" image="icon_epb_on"/>
+    <image name="tb_vehicle" x="906" y="2" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
+    <image name="tb_abs" x="960" y="2" w="52" h="52" image="icon_abs_fault"/>
+    <image name="tb_eps" x="744" y="60" w="52" h="52" image="icon_eps_fault" visible="true"/>
+    <image name="tb_seatbelt" x="798" y="60" w="52" h="52" image="icon_seatbelt" visible="true"/>
+    <image name="tb_battery" x="852" y="60" w="52" h="52" image="icon_battery_n" visible="true"/>
+    <image name="tb_limp" x="906" y="60" w="52" h="52" image="icon_limp" visible="true"/>
+    <image name="tb_overheat" x="960" y="60" w="52" h="52" image="icon_pack_overheat" visible="true"/>
   </view>
   <!-- ===== 底栏 ===== -->
   <view name="bottom_bar" x="0" y="548" w="100%" h="52">
     <image name="image" x="236" y="0" w="568" h="52" draw_type="default" image="bb_bg"/>
-    <label name="bb_trip_label" x="7" y="8" w="55" h="38" style="bb_label" style:normal:text_align_h="left" text="TRIP"/>
-    <label name="bb_trip_value" x="64" y="1" w="80" h="46" style="bb_value" style:normal:text_align_h="right" style:normal:font_size="45" text="0"/>
-    <label name="bb_trip_unit" x="151" y="5" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
-    <label name="bb_batt_pct" x="324" y="5" w="68" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
-    <label name="bb_batt_unit" x="393" y="5" w="38" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
-    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" style:normal:border_color="#00000000" value="100"/>
-    <label name="bb_range_value" x="616" y="5" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="199"/>
-    <label name="bb_range_unit" x="684" y="5" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="km"/>
-    <label name="bb_odo_value" x="795" y="2" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
-    <label name="bb_odo_unit" x="909" y="6" w="49" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
-    <label name="bb_odo_label" x="968" y="9" w="50" h="38" style="bb_label" text="ODO"/>
+    <label name="bb_trip_label" x="7" y="11" w="55" h="38" style="bb_label" style:normal:text_align_h="left" text="TRIP"/>
+    <label name="bb_trip_value" x="64" y="4" w="80" h="46" style="bb_value" style:normal:text_align_h="right" style:normal:font_size="45" text="0"/>
+    <label name="bb_trip_unit" x="151" y="8" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_batt_pct" x="324" y="8" w="68" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
+    <label name="bb_batt_unit" x="393" y="8" w="38" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
+    <progress_bar max="100" name="bb_batt_bar" x="430" y="25" w="180" h="12" style="batt_bar" style:normal:border_color="#00000000" value="100"/>
+    <label name="bb_range_value" x="616" y="8" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="199"/>
+    <label name="bb_range_unit" x="684" y="8" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_odo_value" x="795" y="5" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
+    <label name="bb_odo_unit" x="909" y="9" w="49" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_odo_label" x="968" y="12" w="50" h="38" style="bb_label" text="ODO"/>
   </view>
   <!-- ===== 左 dock ===== -->
   <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10">
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
-      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" tr_text="歌曲名称过长如何显示"/>
+      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" text="歌曲名称过长如何显示"/>
       <label name="lp_music_artist" x="97" y="166" w="179" h="56" style="panel_tip" line_wrap="true" word_wrap="true" text="我爱你中国，我爱你中国，我爱你中国，"/>
       <button name="lp_music_prev" x="85" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p" focusable="true"/>
       <button name="lp_music_play" x="156" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p" focusable="true"/>
@@ -88,10 +90,10 @@
   <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true">
     <!-- 车图页 -->
     <view name="rp_car_page" x="0" y="0" w="100%" h="100%">
-      <image name="image1" x="41" y="32" w="230" h="230" draw_type="default" image="car_closed_doors_preview"/>
-      <image name="image2" x="41" y="32" w="230" h="230" draw_type="default" image="left_door_open"/>
-      <image name="image3" x="41" y="32" w="230" h="230" draw_type="default" image="right_door_open"/>
-      <image name="image4" x="41" y="32" w="230" h="230" draw_type="default" image="trunk_open"/>
+      <image name="carModel" x="41" y="32" w="230" h="230" draw_type="default" image="car_closed_doors_preview"/>
+      <image name="leftDoorAjar" x="41" y="32" w="230" h="230" draw_type="default" image="left_door_open"/>
+      <image name="rightDoorAjar" x="41" y="32" w="230" h="230" draw_type="default" image="right_door_open"/>
+      <image name="rearTrunkAjar" x="41" y="32" w="230" h="230" draw_type="default" image="trunk_open"/>
     </view>
     <!-- 空调页 -->
     <view name="rp_ac_page" x="0" y="0" w="100%" h="100%">

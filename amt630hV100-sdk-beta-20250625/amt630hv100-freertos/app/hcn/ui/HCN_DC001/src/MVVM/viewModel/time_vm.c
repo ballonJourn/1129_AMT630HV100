@@ -10,7 +10,7 @@
 static bool_t g_is_init = FALSE;
 static mvvm_emitter_t g_time_em;
 static time_data_t last_time = {0, 0, FALSE};
-static uint8_t last_time_fmt = 0xFF;   // 制式缓存：切换 12/24h 时强制重发（旧 timer_refresh_500_ms 同策略）
+static uint8_t last_time_fmt = 0xFF;   // 制式缓存：切换 12/24h 时强制重发
 static uint32_t g_timer_id = 0;
 
 /* 12小时制转换：0→12, 1~12不变, 13~23减12（沿用旧 timer_refresh_500_ms 的

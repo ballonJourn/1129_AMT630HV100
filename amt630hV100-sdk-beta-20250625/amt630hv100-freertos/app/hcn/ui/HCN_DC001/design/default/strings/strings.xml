@@ -498,3 +498,75 @@ to use CarPlay</language>
   <language name="zh_CN">FM</language>
   <language name="en_US">FM</language>
 </string>
+<string name="alarm_pull_over">
+  <language name="zh_CN">请立即靠边停车，并联系售后。</language>
+  <language name="en_US">Please pull over immediately and contact after-sales service.</language>
+</string>
+<string name="alarm_sys_fault">
+  <language name="zh_CN">系统故障，请尽快维修。</language>
+  <language name="en_US">System fault. Please have it serviced as soon as possible.</language>
+</string>
+<string name="alarm_charge_low">
+  <language name="zh_CN">动力电池电量低，请及时充电。</language>
+  <language name="en_US">Low battery, please charge in time.</language>
+</string>
+<string name="alarm_lowbatt">
+  <language name="zh_CN">蓄电池故障，请尽快维修。</language>
+  <language name="en_US">Battery fault. Please have it serviced as soon as possible.</language>
+</string>
+<string name="alarm_eps">
+  <language name="zh_CN">EPS系统故障，请尽快维修。</language>
+  <language name="en_US">EPS fault. Please have it serviced as soon as possible.</language>
+</string>
+<string name="alarm_sun_sensor">
+  <language name="zh_CN">自动大灯故障，请通过[设置]功能控制车灯。</language>
+  <language name="en_US">Auto headlamp fault. Please control the lights via [Settings].</language>
+</string>
+<string name="alarm_brake_fluid">
+  <language name="zh_CN">制动液不足，请及时补充。</language>
+  <language name="en_US">Low brake fluid, please refill in time.</language>
+</string>
+<string name="alarm_door_l">
+  <language name="zh_CN">请关闭左侧车门。</language>
+  <language name="en_US">Please close the left door.</language>
+</string>
+<string name="alarm_door_r">
+  <language name="zh_CN">请关闭右侧车门。</language>
+  <language name="en_US">Please close the right door.</language>
+</string>
+<string name="alarm_door_trunk">
+  <language name="zh_CN">请关闭后背门。</language>
+  <language name="en_US">Please close the trunk.</language>
+</string>
+<string name="alarm_rke_lowbatt">
+  <language name="zh_CN">钥匙电量低，请及时更换电池</language>
+  <language name="en_US">Key battery low, please replace it soon</language>
+</string>
+<string name="alarm_immo">
+  <language name="zh_CN">请将钥匙放置到储物盒右侧附近启动</language>
+  <language name="en_US">Place the key near the right side of the storage box to start</language>
+</string>
+<string name="alarm_no_key">
+  <language name="zh_CN">车内未检测到智能钥匙，无法启动</language>
+  <language name="en_US">No smart key detected in the vehicle, unable to start</language>
+</string>
+<string name="alarm_key_in_car">
+  <language name="zh_CN">车内有钥匙，请取走后再锁车</language>
+  <language name="en_US">Key inside the vehicle, please take it out before locking</language>
+</string>
+<string name="alarm_lock_tip">
+  <language name="zh_CN">车门开启离开车辆后请及时使用钥匙锁闭车门</language>
+  <language name="en_US">After leaving the vehicle with a door open, please lock it with the key in time</language>
+</string>
+<string name="alarm_key_left">
+  <language name="zh_CN">钥匙已不在车内，请注意</language>
+  <language name="en_US">The key is no longer in the vehicle, please be aware</language>
+</string>
+<string name="alarm_long_press_p">
+  <language name="zh_CN">请长按P档驻车</language>
+  <language name="en_US">Press and hold P to park</language>
+</string>
+<string name="alarm_park_on">
+  <language name="zh_CN">驻车制动已启动。</language>
+  <language name="en_US">Parking brake applied.</language>
+</string>

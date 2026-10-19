@@ -19,7 +19,7 @@
 #define OTA_PAGE_INTERVAL 35
 
 /* 旧UI的current_dock/current_level菜单栈已由 focus_mgr 焦点域取代，
- * Task 16 删除全部旧引用者后 current_level 及 get/set_current_level 一并移除 */
+ * 删除全部旧引用者后 current_level 及 get/set_current_level 一并移除 */
 static bool ready_press = true ;
 
 /* home 是否处于"根域且无覆盖层"（BACK 长按清里程 / 超长按进 DEVICE_PAGE 的门禁）。
@@ -43,11 +43,15 @@ static bool_t is_home_root_idle(void)
 
 #define HCN_KEY_DISPATCH(keyType)      do {                                                           \
             widget_t* top_win_ = window_manager_get_top_window(window_manager());                     \
+            widget_t* top_main_ = window_manager_get_top_main_window(window_manager());               \
             const char* top_win_name = (top_win_ != NULL) ? top_win_->name : NULL;                    \
+            const char* main_name = (top_main_ != NULL) ? top_main_->name : NULL;                     \
             if (top_win_ == NULL) return;                                                             \
-            if (tk_str_eq(top_win_name, HOME_PAGE)) {                                                 \
+            if (tk_str_eq(top_win_name, HOME_PAGE) ||                                                 \
+                (tk_str_eq(top_win_name, "alarm_popup") && main_name && tk_str_eq(main_name, HOME_PAGE))) {   \
                 home_page_deal_key_##keyType();                                                       \
-            } else if (tk_str_eq(top_win_name, DEVICE_PAGE)) {                                        \
+            } else if (tk_str_eq(top_win_name, DEVICE_PAGE) ||                                        \
+                       (tk_str_eq(top_win_name, "alarm_popup") && main_name && tk_str_eq(main_name, DEVICE_PAGE))) { \
                 device_page_deal_key_##keyType();                                                     \
             }                                                                                         \
         } while(0);

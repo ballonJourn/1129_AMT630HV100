@@ -11,34 +11,54 @@
 
 typedef struct {
   veh_signal_e signal_lamp;
-  uint8_t veh_data;   /* veh_data_e 值；0xFF = 底层暂无对应信号（getter 跳过） */
+  uint8_t veh_data;   /* veh_data_e 值；0xFF = 底层暂无对应信号 */
 } Signal_Lamp_Mapping_t;
 
-#define VEH_INVALID_VALUE INT32_MIN
 /* 底层暂无对应信号的 UI 灯占位值：命中后跳过数据表查询，按灯灭处理 */
 #define VEH_SIGNAL_UNMAPPED 0xFF
 
 
 static const Signal_Lamp_Mapping_t signalMaps[] = {
-    /* ---- top_bar 灯位（枚举序 = 从左到右，先行1后行2） ---- */
-    { VEH_BT            , VEH_BT_CONNECTED_STATUS } ,
-    { VEH_HIGH_BEAM     , VEH_LIGHT_HIGH_BEAM     } ,
-    { VEH_LOW_BEAM      , VEH_LIGHT_LOW_BEAM      } ,
-    { VEH_AUTO_BEAM     , VEH_AUTO_HEADLIGH       } ,
-    { VEH_BRAKE         , VEH_LIGHT_BRAKE         } ,
-    { VEH_LEFT          , VEH_INDICATOR_TURN_LEFT } ,  /* 绿 ←：左转向灯 */
-    { VEH_READY         , VEH_LIGHT_READY         } ,
-    { VEH_RIGHT         , VEH_INDICATOR_TURN_RIGHT} ,  /* 绿 →：右转向灯 */
-    { VEH_CHARGE        , VEH_CC_CONNECT_STATUS   } ,  /* 充电枪连接 */
-    { VEH_HV_FAULT      , VEH_BMS_FAILURE         } ,  /* 电池堆叠!：BMS 系统故障 */
-    { VEH_BRAKE_FAULT   , VEH_SIGNAL_UNMAPPED     } ,  /* (！)：底层暂无制动故障灯信号 */
-    { VEH_EPB_WARNING   , VEH_EPB_WARNING_LAMP    } ,  /* 黄 P：EPB 警告/闪烁 */
-    { VEH_EPB_APPLIED   , VEH_EPB_SYSTEM_STATUS   } ,  /* 红 P：驻车施加/过渡态 */
-    { VEH_VEHICLE_FAULT , VEH_SIGNAL_UNMAPPED     } ,  /* 车!：底层暂无整车故障汇总信号 */
-    { VEH_ABS           , VEH_LIGHT_ABS           } ,
-    { VEH_EPS           , VEH_EPS_FAULT           } ,  /* EPS 文字：0 正常 1 黄 2 红 */
-    { VEH_BELT          , VEH_SEATBELT            } ,  /* 安全带：1=未系亮 */
-    { VEH_BATT_FAULT    , VEH_SIGNAL_UNMAPPED     } ,  /* +/-红电池：底层暂无充电系统故障信号 */
+    { SIG_MCU_ReadyLight,                     VEH_LIGHT_READY           } ,  
+    { SIG_BCM_12V_LowBattery,                 VEH_BATT_12V_LOW          } ,  
+    { SIG_BCU_CC_Connect,                     VEH_CC_CONNECT_STATUS     } , 
+    { SIG_BCU_StateofCharge,                  VEH_TRAM_REMAIN_BATTARY   } ,  
+    { SIG_BCU_HighVoltageCircuitOpenWarning,  VEH_HV_CIRCUIT_OPEN_WARN  } ,  
+    { SIG_MCU_Motor_ECU_HighTem,              VEH_MCU_HIGH_TEMP         } , 
+    { SIG_MCU_FailureRank,                    VEH_MCU_FAILURE_RANK      } , 
+    { SIG_BCU_FailureRank,                    VEH_BMS_FAILURE_RANK      } , 
+    { SIG_MCU_FailureRank_Limp,               VEH_MCU_FAILURE_RANK      } , 
+    { SIG_EPB_WarningLamp,                    VEH_EPB_WARNING_LAMP      } , 
+    { SIG_EPS_Fault,                          VEH_EPS_FAULT             } , 
+    { SIG_BCM_RelayWarning,                   VEH_RELAY_WARNING         } , 
+    { SIG_BCM_SunSensor,                      VEH_SUN_SENSOR            } , 
+    { SIG_Brake_FluidLow,                     VEH_SIGNAL_UNMAPPED       } , 
+    { SIG_BCU_CurrentCharge,                  VEH_CHARGE_STATE          } , 
+    { SIG_BCM_SeatbeltBuckle,                 VEH_SEATBELT              } , 
+    { SIG_BCM_TurnIndicatorLeft,              VEH_INDICATOR_TURN_LEFT   } , 
+    { SIG_BCM_TurnIndicatorRight,             VEH_INDICATOR_TURN_RIGHT  } , 
+    { SIG_BCM_PositionLight,                  VEH_LIGHT_LOCATION        } , 
+    { SIG_BCM_HighBeam,                       VEH_LIGHT_HIGH_BEAM       } , 
+    { SIG_EPB_ParkLamp,                       VEH_EPB_PARK_LAMP         } , 
+    { SIG_DCM_LeftDoorAjar,                   VEH_LEFT_DOOR_AJAR        } , 
+    { SIG_DCM_RightDoorAjar,                  VEH_RIGHT_DOOR_AJAR       } , 
+    { SIG_BCM_RearTrunkAjar,                  VEH_REAR_TRUNK_AJAR       } , 
+    { SIG_BCM_Warning_RKE_LOW_BATT,           VEH_RKE_LOW_BATT_WARN     } ,  
+    { SIG_BCM_Indication_UID_CloserToStorage, VEH_UID_CLOSER_TO_STORAGE } ,  
+    { SIG_BCM_WarningBrakeNoKeyFound,         VEH_BRAKE_NO_KEY          } ,  
+    { SIG_BCM_Warning_keyInReminder,          VEH_KEY_IN_REMINDER       } ,  
+    { SIG_BCM_DoorOpenLock,                   VEH_DOOR_OPEN_LOCK        } ,  
+    { SIG_BCM_WarningDoorClosedNokeyFound,    VEH_DOOR_CLOSED_NO_KEY    } ,  
+    { SIG_MCU_ShiftGearWarning,               VEH_SHIFT_GEAR_WARNING    } ,  
+    { SIG_EPB_ShiftGearWarning,               VEH_EPB_SHIFT_GEAR_WARN   } ,  
+    { SIG_EPB_LongPressToPark,                VEH_EPB_LONG_PRESS_PARK   } ,  
+    { SIG_EPB_DrivingParkBrake,               VEH_EPB_DRIVING_PARK      } ,  
+    /* ---- Excel 外保留项 ---- */
+    { SIG_BT_Connected,                       VEH_BT_CONNECTED_STATUS   } ,
+    { SIG_BCM_LowBeam,                        VEH_LIGHT_LOW_BEAM        } ,
+    { SIG_BCM_AutoHeadlight,                  VEH_AUTO_HEADLIGH         } ,
+    { SIG_BCM_BrakeLight,                     VEH_LIGHT_BRAKE           } ,
+    { SIG_ABS_Lamp,                           VEH_LIGHT_ABS             } ,
 };
 
 static const int drvModeMaps[] = {

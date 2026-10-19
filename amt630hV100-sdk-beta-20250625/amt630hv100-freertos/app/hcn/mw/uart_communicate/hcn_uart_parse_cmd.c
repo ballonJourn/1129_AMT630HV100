@@ -294,6 +294,7 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
         } break;
 
         case UART_MCU_CMD_VEHICLE_INFO1: {
+            #if 0
             uint8_t data_tmp = data[data_start];
             if (data_tmp == 0xF0 || data_tmp == 0xFF) {
                 vehicle_set_data(VEH_OIL_LEVEL, 0);
@@ -322,6 +323,7 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
             mileage_param =
                 ((data[data_start + 10] << 8) + data[data_start + 11]);
            vehicle_set_data(VEH_MILEAGE_ENDURANCE_B, mileage_param);
+           #endif
         } break;
 
         case UART_MCU_CMD_GEAR_INFO: {

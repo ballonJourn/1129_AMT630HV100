@@ -107,9 +107,7 @@ void hcn_mw_init(void) {
     alarm_tone_adapter_register();  ///< 报警蜂鸣 sink -> audio_manage(须在两模块 init 之后)
 #endif
 
-#if (CARLINK_EC == 1) || (CARLINK_CP == 1) || (CARLINK_AA == 1)
-    carlink_cb_init();  ///< 互联数据供给(hcn_initialize/事件总线, 互联全关时跳过)
-#endif
+    carlink_cb_init();  
 
     mw_msg_manage_init();
 

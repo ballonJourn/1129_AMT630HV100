@@ -44,8 +44,8 @@ typedef enum {
     VEH_TRAM_REMAIN_BATTARY,    ///< Tram remain,percentage(0-100)
 
     ///< Mileage Data
-    VEH_MILEAGE_ENDURANCE_A,    ///< Endurance mileage A, precision 0.1
-    VEH_MILEAGE_ENDURANCE_B,    ///< Endurance mileage A, precision 0.1
+    VEH_MILEAGE_ENDURANCE_A,    ///< Endurance mileage A, uint:km
+    VEH_MILEAGE_ENDURANCE_B,    ///< Endurance mileage B, uint:km
     VEG_AVG_FUEL_CONSUMPTION_A, ///< Average fuel consumption A, precision 0.1
     VEG_AVG_FUEL_CONSUMPTION_B, ///<Average fuel consumption B, precision 0.1
     VEH_MILEAGE_TOTAL,          ///< Total mileage (m),precision 1

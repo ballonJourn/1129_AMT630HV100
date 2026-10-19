@@ -314,11 +314,12 @@ void carlink_cb_init(void) {
         gHcnCallback = register_hcn_callback();
         hcn_initialize(&hcn_cfg, gHcnCallback);
 
+#if CARLINK_EC
 #ifdef HCN_CARLINK_WEATHER_ENABLE
         carlink_query_init();
 #endif
         carlink_easy_navi_init();
-        
+#endif
         inited = true;
     }
 }

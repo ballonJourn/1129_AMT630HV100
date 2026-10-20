@@ -24,14 +24,21 @@
 #include "can_module/hcn_can_sig.h"
 #include "log/hcn_log.h"
 #include "storage_param2/hcn_mile_param.h"
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+#include "storage_param1/hcn_usr_param.h"
+#endif
 
 #define HCN_CAN_TX_ENABLE
 
 #ifdef HCN_CAN_TX_ENABLE
 
-///< TX 镜像:0x348 各信号当前值
+///< TX 镜像:0x348 各信号当前值(信号定义见《S01A CAN Matrix V1.1_20260914》Tx signals)
 typedef struct {
-    uint8_t light_key;        ///< 3bit
+    uint8_t light_key;        ///< 3bit, 矩阵初始值 0x3=AutoLightOn
+    uint8_t ac_mode;          ///< AC 模式(UI语义): 0:关 1:制冷 2:制热 3:除霜 4:除雾 5:通风
+                              ///< (CAN AcKeyState 发 0~4;5=通风映射为 AcKeyState=0,仅风机工作)
+    uint8_t blower_level;     ///< 2bit,  0:OFF 1~3:Level1~3
+    uint8_t intake_air;       ///< 1bit,  0:Fresh 1:Recirculation
     uint8_t shut_down_req;    ///< 2bit (一次性)
     uint8_t epb_park_button;  ///< 1bit
     uint8_t local_lock;       ///< 2bit (一次性)
@@ -48,7 +55,51 @@ typedef struct {
     uint8_t remain;    ///< 剩余发送帧数
 } tx_oneshot_t;
 
-static hmi_ctrl_cmd_t s_ctrl;
+static hmi_ctrl_cmd_t s_ctrl = {
+    .light_key = 0x03,   ///< 灯光开关状态默认:自动大灯开启(矩阵 Initial Value 0x3)
+};
+
+/* ===== AC 空调状态持久化(usr_param 三字段,UI 语义) =====
+ * ac_mode(0~5,含通风)/intake_air_state/blower_level_state。
+ * UI 经 can_tx_set_ac_mode/blower_level/intake_air 修改时同步保存;
+ * 上电由 ac_state_restore() 异步恢复(usr_param 就绪后读回,不阻塞 boot),
+ * 恢复后按 0x348 周期发送空调控制请求。 */
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+static uint8_t s_ac_restore_pending = 1;    ///< 待从 usr_param 恢复空调状态
+
+/* 恢复:usr_param 异步就绪后读回;一次成功(或调用方显式设置过)即不再回放。
+ * 放在 TX 周期任务里逐周期重试,避免 init 阻塞等待;旧数据/异常值不回放。 */
+static void ac_state_restore(void)
+{
+    uint32_t ac = 0, blower = 0, intake = 0;
+
+    if (!s_ac_restore_pending || !get_recovery_usr_param()) {
+        return;
+    }
+    s_ac_restore_pending = 0;
+    if (get_hcn_usr_param(HCN_PARAM_AC_MODE, &ac) &&
+        get_hcn_usr_param(HCN_PARAM_BLOWER_LEVEL_STATE, &blower) &&
+        get_hcn_usr_param(HCN_PARAM_INTAKE_AIR_STATE, &intake)) {
+        if ((ac <= 5) && (blower <= 3) && (intake <= 1)) {
+            s_ctrl.ac_mode = (uint8_t)ac;
+            s_ctrl.blower_level = (uint8_t)blower;
+            s_ctrl.intake_air = (uint8_t)intake;
+            hcn_log_info("ac state restore: ac=%u blower=%u intake=%u",
+                         s_ctrl.ac_mode, s_ctrl.blower_level, s_ctrl.intake_air);
+        }
+    }
+}
+
+/* 保存单项(低频按键操作,set 命中即同步写 flash,可接受) */
+static void ac_param_save(uint32_t v, usr_param_handle_e id)
+{
+    if (set_hcn_usr_param(id, &v) == false) {
+        hcn_log_warn("ac param save fail (param not ready?)");
+    }
+}
+#else
+#define ac_state_restore()   do { } while (0)
+#endif /* HCN_NOR_FLASH_PARAM_ENABLE */
 static tx_oneshot_t s_oshut;
 static tx_oneshot_t s_olock;
 static tx_oneshot_t s_ointer;
@@ -83,6 +134,47 @@ static uint8_t tx_oneshot_proc(tx_oneshot_t *o) {
 
 /* ===== 0x348 HMI_ControlCommand setter ===== */
 void can_tx_set_light_key(uint8_t val)   { s_ctrl.light_key = val; }
+
+/* ===== AC 空调控制 API(UI 设置模块调用):写镜像 + 同步持久化 ===== */
+void can_tx_set_ac_mode(uint8_t mode)
+{
+    if (mode > 5) {
+        return;             ///< 0:关 1:制冷 2:制热 3:除霜 4:除雾 5:通风
+    }
+    s_ctrl.ac_mode = mode;
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    s_ac_restore_pending = 0;   ///< 显式设置后以当前值为准,不再回放存储值
+    ac_param_save(mode, HCN_PARAM_AC_MODE);
+#endif
+}
+
+void can_tx_set_blower_level(uint8_t val)
+{
+    if (val > 3) {
+        return;             ///< 0:OFF 1~3:Level1~3
+    }
+    if ((s_ctrl.ac_mode == 5) && (val == 0)) {
+        return;             ///< 通风模式下风速仅 1~3 级,关风机须经模式切出
+    }
+    s_ctrl.blower_level = val;
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    s_ac_restore_pending = 0;
+    ac_param_save(val, HCN_PARAM_BLOWER_LEVEL_STATE);
+#endif
+}
+
+void can_tx_set_intake_air(uint8_t val)
+{
+    if (val > 1) {
+        return;             ///< 0:Fresh 1:Recirculation
+    }
+    s_ctrl.intake_air = val;
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    s_ac_restore_pending = 0;
+    ac_param_save(val, HCN_PARAM_INTAKE_AIR_STATE);
+#endif
+}
+
 void can_tx_set_epb_park_button(uint8_t val){ s_ctrl.epb_park_button = val; }
 void can_tx_set_eco_mode(uint8_t val)    { s_ctrl.eco_mode = val; }
 void can_tx_set_lock_horn(uint8_t val)   { s_ctrl.lock_horn = val; }
@@ -130,11 +222,17 @@ static void tx_348_msg_fun(CanPort_t *cap) {
     txmsg.DLC = 8;
     txmsg.StdId = 0x348;
 
+    ac_state_restore();     ///< 上电按存储的空调状态发送(usr_param 就绪后一次)
+
     uint8_t shut = tx_oneshot_proc(&s_oshut);
     uint8_t lock = tx_oneshot_proc(&s_olock);
     uint8_t inter = tx_oneshot_proc(&s_ointer);
 
     can_sig_set(txmsg.Data, 0, 3, s_ctrl.light_key);       ///< byte0 bit0
+    can_sig_set(txmsg.Data, 3, 3,
+                (s_ctrl.ac_mode <= 4) ? s_ctrl.ac_mode : 0);   ///< byte0 bit3(5=通风发0,仅风机工作)
+    can_sig_set(txmsg.Data, 6, 2, s_ctrl.blower_level);    ///< byte0 bit6
+    can_sig_set(txmsg.Data, 8, 1, s_ctrl.intake_air);      ///< byte1 bit8
     can_sig_set(txmsg.Data, 14, 2, shut);                  ///< byte1 bit14
     can_sig_set(txmsg.Data, 16, 2, s_ctrl.mcu_regen_level);///< byte2 bit16
     can_sig_set(txmsg.Data, 18, 1, s_ctrl.epb_park_button);///< byte2 bit18

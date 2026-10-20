@@ -53,6 +53,11 @@ static void set_default_usr_param(usr_param_t * set_param) {
         set_param->usr_set.language = 0;
         set_param->usr_set.sys_log = 1;
         set_param->usr_set.time_format = 1;
+
+        set_param->volume = HCN_AUDIO_DFL_VOLUME;   ///< 出厂默认音量等级
+        set_param->ac_mode = 0;                     ///< 空调默认关闭(同矩阵初始值)
+        set_param->intake_air_state = 0;            ///< 默认外循环 Fresh
+        set_param->blower_level_state = 0;          ///< 默认风机关闭
     }
 }
 
@@ -97,6 +102,7 @@ static void printf_usr_param(usr_param_t * param) {
             printf("tpms_info[%d].temp:%d\n", i, param->tpms[i].tpms_temp);
         }
 
+        printf("volume:%d\r\n", param->volume);
         printf("\r\nuuid:");
         for(int i = 0; i < 20; i++)
         {
@@ -396,7 +402,23 @@ bool get_hcn_usr_param(usr_param_handle_e id, void *param) {
 
         case HCN_PARAM_MCU_UPDATE_LEN:
             *((uint32_t *)param) = usr_param.mcu_update_len;
-            break;        
+            break;
+
+        case HCN_PARAM_VOLUME:
+            *((uint32_t *)param) = usr_param.volume;
+            break;
+
+        case HCN_PARAM_AC_MODE:
+            *((uint32_t *)param) = usr_param.ac_mode;
+            break;
+
+        case HCN_PARAM_INTAKE_AIR_STATE:
+            *((uint32_t *)param) = usr_param.intake_air_state;
+            break;
+
+        case HCN_PARAM_BLOWER_LEVEL_STATE:
+            *((uint32_t *)param) = usr_param.blower_level_state;
+            break;
 
         default:
             status = false;
@@ -651,12 +673,43 @@ bool set_hcn_usr_param(usr_param_handle_e id, void *param) {
             }
             break;
 
-        case HCN_PARAM_MCU_UPDATE_LEN:
-            if (usr_param.mcu_update_len != *((uint32_t *)param)) {
-                usr_param.mcu_update_len = *((uint32_t *)param);  
+        case HCN_PARAM_VOLUME:
+            ///< 注意:本分支命中即触发 save_hcn_usr_param()(磨损均衡下同步擦写flash),
+            ///< 调用方须自行节流(音量由 audio_manage_param_poll 停调3s后统一提交)
+            if (usr_param.volume != (uint8_t)(*((uint32_t *)param) & 0xFF)) {
+                usr_param.volume = (uint8_t)(*((uint32_t *)param) & 0xFF);
                 is_save = true;
             }
-            break;   
+            break;
+
+        case HCN_PARAM_AC_MODE:
+            ///< 空调为低频按键操作,每次 set 直接落盘可接受
+            if (usr_param.ac_mode != (uint8_t)(*((uint32_t *)param) & 0xFF)) {
+                usr_param.ac_mode = (uint8_t)(*((uint32_t *)param) & 0xFF);
+                is_save = true;
+            }
+            break;
+
+        case HCN_PARAM_INTAKE_AIR_STATE:
+            if (usr_param.intake_air_state != (uint8_t)(*((uint32_t *)param) & 0xFF)) {
+                usr_param.intake_air_state = (uint8_t)(*((uint32_t *)param) & 0xFF);
+                is_save = true;
+            }
+            break;
+
+        case HCN_PARAM_BLOWER_LEVEL_STATE:
+            if (usr_param.blower_level_state != (uint8_t)(*((uint32_t *)param) & 0xFF)) {
+                usr_param.blower_level_state = (uint8_t)(*((uint32_t *)param) & 0xFF);
+                is_save = true;
+            }
+            break;
+
+        case HCN_PARAM_MCU_UPDATE_LEN:
+            if (usr_param.mcu_update_len != *((uint32_t *)param)) {
+                usr_param.mcu_update_len = *((uint32_t *)param);
+                is_save = true;
+            }
+            break;
 
         default:
             is_save = false;

@@ -92,7 +92,12 @@ typedef struct {
     tpms_param_t tpms[MAX_WHEEL_POS_NUM];
     char carlink_uuid[MAX_UUID_LEN];
     uint32_t mcu_update_len;   ///< mcu更新文件长度
-    pads(1, 36);        ///< 预留40个字节
+    uint8_t volume;            ///< 音量等级 0-100,出厂默认 HCN_AUDIO_DFL_VOLUME
+                               ///< (取自预留区尾部,旧数据该字节无效由读取方 vol<=100 兜底)
+    uint8_t ac_mode;           ///< ac模式 0：关闭  1；制冷 2：制热 3；除霜 4：除雾 5：通风
+    uint8_t intake_air_state;  ///< 进气循环状态 0:Fresh 外循环 1:Recirc内循环
+    uint8_t blower_level_state; ///< 风机等级状态 0:Off 1-3级，通风模式下，风机等级只有1-3级
+    pads(1, 32);        ///< 预留35个字节
 } usr_param_t;
 
 /**
@@ -150,6 +155,14 @@ typedef enum {
 
     /* mcu更新文件长度 */
     HCN_PARAM_MCU_UPDATE_LEN,
+
+    /* 音量等级(掉电记忆,见 usr_param_t.volume) */
+    HCN_PARAM_VOLUME,
+
+    /* 空调状态(掉电记忆,见 usr_param_t,CAN 0x348 空调请求) */
+    HCN_PARAM_AC_MODE,
+    HCN_PARAM_INTAKE_AIR_STATE,
+    HCN_PARAM_BLOWER_LEVEL_STATE,
 } usr_param_handle_e;
 
 /**

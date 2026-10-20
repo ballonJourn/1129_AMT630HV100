@@ -29,11 +29,17 @@ int can_msg_tx_msg_init(CanPort_t *cap);
 /* ===== HMI_ControlCommand 0x348 setter ===== */
 ///< HMI_LightKeyState (3bit): 0=Off 1=Position 2=LowBeam 3=Auto
 void can_tx_set_light_key(uint8_t val);
-///< HMI_AcKeyState (3bit): 0=Off 1=AC 2=Heating 3=Defrost 4=Demist
-void can_tx_set_ac_key(uint8_t val);
-///< HMI_BlowerLevelKey (2bit): 0=Off 1=L1 2=L2 3=L3
+
+/* ===== AC 空调控制 API(UI 设置模块调用) =====
+ * 三个接口均:写 0x348 发送镜像 + 同步持久化到 usr_param(掉电记忆),
+ * 上电由 TX 周期任务按存储状态自动恢复并发送空调控制请求。 */
+///< AC 模式: 0:关闭 1:制冷 2:制热 3:除霜 4:除雾 5:通风
+///< (矩阵 AcKeyState 仅 0~4;5=通风映射发 AcKeyState=0,仅风机工作)
+void can_tx_set_ac_mode(uint8_t mode);
+///< 风机等级: 0:Off 1~3:Level1~3(矩阵 HMI_BlowerLevelKey)
+///< 注:通风模式(ac_mode=5)下仅允许 1~3 级,设 0 被拒绝(关风机须经模式切出)
 void can_tx_set_blower_level(uint8_t val);
-///< HMI_IntakeAirKey (1bit): 0=Fresh 1=Recirculation
+///< 进气循环: 0:Fresh外循环 1:Recirculation内循环(矩阵 HMI_IntakeAirKey)
 void can_tx_set_intake_air(uint8_t val);
 ///< HMI_ShutDownPowerSupplyCommand (2bit,一次性发3帧后回0): 0=NoReq 1=ShutDown
 void can_tx_set_shut_down_req(uint8_t val);

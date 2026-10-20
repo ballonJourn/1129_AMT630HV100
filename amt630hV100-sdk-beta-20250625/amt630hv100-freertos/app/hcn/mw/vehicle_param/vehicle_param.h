@@ -225,7 +225,7 @@ typedef enum {
     VEH_AC_PTC_RELAY,          ///< PTC 继电器 0:Open 1:Closed
     VEH_AC_DEFROST,            ///< 除霜 0:Off 1:On
     VEH_AC_DEMIST,             ///< 除雾 0:Off 1:On
-    VEH_AC_INTAKE_AIR,         ///< 进气循环 0:Fresh 1:Recirc
+    VEH_AC_INTAKE_AIR,         ///< 进气循环 0:Fresh 外循环 1:Recirc内循环
     VEH_AC_BLOWER_LEVEL,      ///< 鼓风机档位 0:Off 1-3
     VEH_AC_WARM,               ///< 暖风 0:Off 1:On
     ///< BCM_LightStatus 0x212
@@ -270,8 +270,23 @@ typedef enum {
     VEH_DATA_END,
 } veh_data_e;
 
+/**
+ * @brief AC 工作模式判定(由 0x32B RX 四信号推导,UI 显示用)
+ *        判定优先级:除霜 > 制热 > 制冷 > 通风 > 关闭;
+ *        CAN 断链超时清零后自然判为关闭。
+ */
+typedef enum {
+    VEH_AC_WORK_OFF = 0,       ///< 关闭:STATE/DEMIST/WARM=0 且 BLOWER=0
+    VEH_AC_WORK_COOLING,       ///< 制冷:STATE=1 且 DEMIST/WARM=0
+    VEH_AC_WORK_HEATING,       ///< 制热:WARM=1
+    VEH_AC_WORK_DEFROST,       ///< 除霜:DEMIST=1
+    VEH_AC_WORK_DEMIST,        ///< 除雾:STATE=1 先占位，不参与工作模式判断
+    VEH_AC_WORK_VENT,          ///< 通风:STATE/DEMIST/WARM=0 且 BLOWER>=1(风速仅 1~3 级)
+} veh_ac_work_e;
+
 void vehicle_set_data(veh_data_e id, int32_t value);
 int32_t vehicle_get_data(veh_data_e id);
+veh_ac_work_e vehicle_get_ac_work_mode(void);
 
 #ifdef __cplusplus
 }

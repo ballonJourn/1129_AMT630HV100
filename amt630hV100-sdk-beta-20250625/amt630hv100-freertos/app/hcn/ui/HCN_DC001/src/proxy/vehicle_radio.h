@@ -14,7 +14,7 @@
 #include "uart_communicate/hcn_uart_radio.h"
 #else
 /* ---- PC 桩：镜像协议头中 UI 用到的类型/常量（逐项与 hcn_uart_radio.h 一致） ---- */
-#define UART_RADIO_PRESET_FREQ_MAX (30)
+#define UART_RADIO_PRESET_FREQ_MAX (18)
 #define UART_RADIO_ST_AS    (0x01)  ///< AS status: 0-No AS 1-In AS
 #define UART_RADIO_ST_PS    (0x02)  ///< PS status: 0-No PS 1-In PS
 #define UART_RADIO_ST_SCAN  (0x04)  ///< Scan status: 0-No Scan 1-In Scan

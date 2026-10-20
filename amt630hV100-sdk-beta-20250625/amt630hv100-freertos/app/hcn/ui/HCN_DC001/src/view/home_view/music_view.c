@@ -34,12 +34,12 @@ static ret_t on_play(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/* 播放/暂停图标：normal+pressed 两态一起切（本 SDK pressed 不继承 normal 的内联 icon，
- * 只切 normal 时按下仍显示默认播放按下图） */
+/* 播放/暂停图标：normal+pressed+focused 三态一起切（本 SDK pressed 不继承 normal 的内联 icon*/
 static void refresh_play_icon(bool_t playing) {
     if (s_play == NULL) return;
     widget_set_style_str(s_play, "normal:icon", playing ? "icon_pause_n" : "icon_play_n");
     widget_set_style_str(s_play, "pressed:icon", playing ? "icon_pause_p" : "icon_play_p");
+    widget_set_style_str(s_play, "focused:icon", playing ? "icon_pause_p" : "icon_play_p");
 }
 
 // 500ms 定时刷新（拉模型）

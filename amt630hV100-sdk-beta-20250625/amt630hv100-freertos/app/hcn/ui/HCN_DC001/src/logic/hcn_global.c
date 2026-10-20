@@ -136,18 +136,15 @@ ret_t global_data_init(const timer_info_t *info)
 
 void global_refresh_mileage()
 {
-    // 里程：单程(once)原推送 info 视图，该视图已删，仅保留 odo/trip 推底栏
-    uint32_t u32_odo   = vehicle_get_mile_odo()  ;
-    uint32_t u32_tripA = vehicle_get_mile_tripA();
-    uint32_t u32_tripB = vehicle_get_mile_tripB();
+    double odo_km  = (double)vehicle_get_mile_odo() / 1000.0;
+    double trip_km = (double)vehicle_get_mile_tripA() / 1000.0;
     if (MPH == vehicle_get_param_unit())
     {
-        u32_odo   *= KM_CONVERT_MILE ;
-        u32_tripA *= KM_CONVERT_MILE ;
-        u32_tripB *= KM_CONVERT_MILE ;
+        odo_km  *= KM_CONVERT_MILE;
+        trip_km *= KM_CONVERT_MILE;
     }
-    bottom_bar_refresh_odo((double)u32_odo);
-    bottom_bar_refresh_trip((double)u32_tripA);
+    bottom_bar_refresh_odo((double)(uint32_t)odo_km);                      
+    bottom_bar_refresh_trip((double)(uint32_t)(trip_km * 10.0) / 10.0);    
 
     return ;
 }

@@ -8,6 +8,7 @@
 #include "common.h"
 #include "MVVM/viewModel/settings_vm.h"
 #include "MVVM/viewModel/time_vm.h"
+#include "MVVM/model/bt_model.h"
 #include "view/home_view/focus_mgr.h"
 #include "MVVM/core/binding.h"
 
@@ -36,14 +37,15 @@ static const char* const s_brt_opts[] = { "st_brt_1", "st_brt_2", "st_brt_3" };
 
 /* 卡页首索引 → focus_mgr 卡域链(s_settings_card_names)的下标，链序为：
  * 0 st_lang_zh, 1 st_lang_en, 2 st_volume_slider, 3 st_bt_switch,
- * 4 st_bt_dev1, 5 st_bt_dev2, 6 st_disp_day, 7 st_disp_night,
- * 8 st_time_12h, 9 st_time_24h,
- * 10 st_alarm_off, 11 st_alarm_low, 12 st_alarm_high,
- * 13 st_brt_1, 14 st_brt_2, 15 st_brt_3。
+ * 4 st_disp_day, 5 st_disp_night,
+ * 6 st_time_12h, 7 st_time_24h,
+ * 8 st_alarm_off, 9 st_alarm_low, 10 st_alarm_high,
+ * 11 st_brt_1, 12 st_brt_2, 13 st_brt_3。
+ * 蓝牙页只留开关可聚焦（当前连接名 st_bt_dev 仅展示，无焦点）；
  * 时间页滚轮不设 focusable（SET 对 text_selector 无动作，避免按键死端，
  * 同收音机调频页取舍；调时靠触摸滚动，按键可切 12h/24h）。
  * -1 = 系统页只有 label，卡内无可聚焦控件，开卡不进卡域（焦点留在菜单域）。 */
-static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 2, 3, 6, -1, 8, 10, 13 };
+static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 2, 3, 4, -1, 6, 8, 11 };
 
 typedef struct {
     const char* name;
@@ -62,7 +64,8 @@ static ret_t on_lang_en(void* ctx, event_t* e) {
 static ret_t on_bt_toggle(void* ctx, event_t* e) {
     bool_t next = FALSE;
     (void)ctx; (void)e;
-    next = settings_vm_get_data()->bluetooth ? FALSE : TRUE;
+    /* 以底层快照为当前态取反；图标不等此处，等底层回报（bt_model 轮询）后刷新 */
+    next = bt_model_get_data()->switch_on ? FALSE : TRUE;
     return settings_vm_set_bluetooth(next);
 }
 static ret_t on_disp_day(void* ctx, event_t* e) {
@@ -205,13 +208,57 @@ static void sync_time_wheels(void) {
     s_wheel_syncing = FALSE;
 }
 
+/* 蓝牙卡名称区：本机名常显（未就绪占位 "-"），对方设备名仅连接时显示
+ * （panel_text 样式随主题自适应黑/白天）。数据由 bt_model 500ms 轮询——
+ * 页面初开时 BT 库可能未就绪，靠 emitter 推送晚到刷新 */
+static void refresh_bt_names(void) {
+    const bt_model_t* bt = bt_model_get_data();
+    widget_t* w = NULL;
+
+    if (bt == NULL) return;
+    w = widget_lookup(s_root, "st_bt_local", TRUE);
+    if (w != NULL) {
+        widget_set_text_utf8(w, bt->local_name[0] ? bt->local_name : "----");
+    }
+    w = widget_lookup(s_root, "st_bt_dev", TRUE);
+    if (w != NULL) {
+        bool_t show = bt->connected && bt->phone_name[0] != '\0';
+        widget_set_visible(w, show, FALSE);
+        if (show) {
+            widget_set_text_utf8(w, bt->phone_name);
+        }
+    }
+}
+
+/* 蓝牙开关图标：只认 bt_model 底层快照（点击后等底层回报才翻转，不做乐观刷新）。
+ * 由 bt_model emitter 与 refresh_all 双路调用，任何路径绘制取的都是同一快照值 */
+static void refresh_bt_switch_icon(void) {
+    const bt_model_t* bt = bt_model_get_data();
+    widget_t* w = NULL;
+    const char* sw_icon = NULL;
+
+    if (bt == NULL) return;
+    w = widget_lookup(s_root, "st_bt_switch", TRUE);
+    if (w == NULL) return;
+    sw_icon = bt->switch_on ? "icon_switch_on" : "icon_switch_off";
+    widget_set_style_str(w, "normal:icon", sw_icon);
+    widget_set_style_str(w, "pressed:icon", sw_icon);
+    widget_set_style_str(w, "focused:icon", sw_icon);
+}
+
+static void on_bt_model_change(void* ctx, const void* value) {
+    (void)ctx;
+    (void)value;
+    refresh_bt_names();
+    refresh_bt_switch_icon();
+}
+
 /* 全量刷一遍设置域：由 init 快照和 settings emitter 事件驱动。
  * 主题里本 SDK 无 tr() 宏，用 locale_info_tr(locale_info(), key)（与 update_view 一致） */
 static void refresh_all(void) {
     const settings_model_t* m = NULL;
     widget_t* w = NULL;
     uint32_t brt_on = 1;
-    const char* bt_state = NULL;
 
     if (s_root == NULL) return;
     m = settings_vm_get_data();
@@ -260,15 +307,8 @@ static void refresh_all(void) {
         sync_time_wheels();
     }
 
-    /* 蓝牙开关图标*/
-    w = widget_lookup(s_root, "st_bt_switch", TRUE);
-    if (w != NULL) {
-
-        const char* sw_icon = m->bluetooth ? "icon_switch_on" : "icon_switch_off";
-        widget_set_style_str(w, "normal:icon", sw_icon);
-        widget_set_style_str(w, "pressed:icon", sw_icon);
-        widget_set_style_str(w, "focused:icon", sw_icon);
-    }
+    /* 蓝牙开关图标：bt_model 底层快照驱动（不读 model.bluetooth），见 refresh_bt_switch_icon */
+    refresh_bt_switch_icon();
 
     /* 音量滑块：widget_set_prop_int(WIDGET_PROP_VALUE) 走 slider_set_value，
      * 值变化会派发 EVT_VALUE_CHANGED → on_volume_changed 里与 model 比值后再回写，
@@ -278,18 +318,8 @@ static void refresh_all(void) {
         widget_set_prop_int(w, WIDGET_PROP_VALUE, (int32_t)m->volume);
     }
 
-    /* 蓝牙设备列表：模拟数据阶段写死设备名；dev1 状态跟随开关，dev2 恒未连接 */
-    w = widget_lookup(s_root, "st_bt_dev1_name", TRUE);
-    if (w != NULL) widget_set_text_utf8(w, "iphone15");
-    w = widget_lookup(s_root, "st_bt_dev2_name", TRUE);
-    if (w != NULL) widget_set_text_utf8(w, "iphone16");
-
-    bt_state = locale_info_tr(locale_info(),
-                              m->bluetooth ? "st_connected" : "st_disconnected");
-    w = widget_lookup(s_root, "st_bt_dev1_state", TRUE);
-    if (w != NULL) widget_set_text_utf8(w, bt_state);
-    w = widget_lookup(s_root, "st_bt_dev2_state", TRUE);
-    if (w != NULL) widget_set_text_utf8(w, locale_info_tr(locale_info(), "st_disconnected"));
+    /* 蓝牙卡名称区（本机名/对方设备名）：bt_model 快照驱动，见 refresh_bt_names */
+    refresh_bt_names();
 }
 
 static void on_settings_change(void* ctx, const void* value) {
@@ -398,6 +428,8 @@ ret_t settings_view_init(widget_t* win) {
     MVVM_BIND(win, settings_vm_get_emitter(), on_settings_change);
     /* time_vm_init 在 home_page 先于本 init 执行（emitter 已建立），订阅安全 */
     MVVM_BIND(win, time_vm_get_time_emitter(), on_raw_time_changed);
+    /* bt_model_init 在 home_page 先于本 init 执行（emitter 已建立），订阅安全 */
+    MVVM_BIND(win, bt_model_get_emitter(), on_bt_model_change);
 
     /* 时间滚轮：滚动即调时（程序回填由 s_wheel_syncing 抑制） */
     s_time_hour = widget_lookup(s_root, "st_time_hour", TRUE);

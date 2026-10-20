@@ -51,7 +51,7 @@ static const char* s_settings_menu_names[] = {
 static const char* s_settings_card_names[] = {
     "st_lang_zh", "st_lang_en",
     "st_volume_slider",
-    "st_bt_switch", "st_bt_dev1", "st_bt_dev2",
+    "st_bt_switch",
     "st_disp_day", "st_disp_night",
     "st_time_12h", "st_time_24h",
     "st_alarm_off", "st_alarm_low", "st_alarm_high",

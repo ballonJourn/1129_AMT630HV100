@@ -1,0 +1,30 @@
+// src/MVVM/model/bt_model.h — 蓝牙数据模型（本机名/对方设备名/连接态/总开关）
+// 数据源：proxy/bluetooth_data.h 的 hcn_bt_* 直通 getter，页面初始化时可能未就绪，
+// 由 500ms 轮询持续刷新（快照 diff 有变化才 emit），消费方订阅 emitter 即可，
+// 与 dashboard_model 同一套 MVVM 模式。
+#ifndef BT_MODEL_H
+#define BT_MODEL_H
+
+#include "MVVM/core/emitter.h"
+#include <stdbool.h>
+#include <stdint.h>
+
+BEGIN_C_DECLS
+
+#define BT_NAME_LEN 48   /* 蓝牙名缓冲（本机/对方各一，含 NUL） */
+
+/* 蓝牙快照：设置页蓝牙卡展示用 */
+typedef struct {
+    bool_t connected;         /* 有对方设备连接 */
+    bool_t switch_on;         /* 蓝牙总开关：底层回报 VEH_BT_SWITCH_STATUS，模块未就绪回落持久化参数 */
+    char   local_name[BT_NAME_LEN];   /* 本机蓝牙名称（vehicle_get_bluetooth_name） */
+    char   phone_name[BT_NAME_LEN];  /* 对方设备名称（vehicle_get_phone_name，未连接为空） */
+} bt_model_t;
+
+ret_t bt_model_init(void);     /* 幂等；启动 500ms 轮询 */
+void  bt_model_deinit(void);
+mvvm_emitter_t* bt_model_get_emitter(void);   /* emit 载荷 = const bt_model_t* 快照指针 */
+const bt_model_t* bt_model_get_data(void);
+
+END_C_DECLS
+#endif

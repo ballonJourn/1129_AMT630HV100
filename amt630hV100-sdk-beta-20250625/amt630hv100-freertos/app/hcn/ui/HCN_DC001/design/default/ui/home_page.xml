@@ -1,3 +1,4 @@
+<?xml ruler_x="82"?>
 <window name="home_page" style:normal:bg_image="wallpaper">
   <!-- ===== 顶栏 ===== -->
   <view name="top_bar" x="0" y="0" w="100%" h="118">
@@ -34,7 +35,7 @@
     <label name="bb_trip_unit" x="151" y="8" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
     <label name="bb_batt_pct" x="324" y="8" w="68" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
     <label name="bb_batt_unit" x="393" y="8" w="38" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
-    <progress_bar max="100" name="bb_batt_bar" x="430" y="25" w="180" h="12" style="batt_bar" style:normal:border_color="#00000000" value="100"/>
+    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" style:normal:border_color="#00000000" value="100"/>
     <label name="bb_range_value" x="616" y="8" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="199"/>
     <label name="bb_range_unit" x="684" y="8" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="km"/>
     <label name="bb_odo_value" x="795" y="5" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
@@ -46,8 +47,8 @@
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
-      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" text="歌曲名称过长如何显示"/>
-      <label name="lp_music_artist" x="97" y="166" w="179" h="56" style="panel_tip" line_wrap="true" word_wrap="true" text="我爱你中国，我爱你中国，我爱你中国，"/>
+      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" style:normal:font_name="default_2" text="歌曲名称过长如何显示"/>
+      <label name="lp_music_artist" x="97" y="166" w="179" h="56" style="panel_tip" line_wrap="true" word_wrap="true" style:normal:font_name="default_2" text="我爱你中国，我爱你中国，我爱你中国，"/>
       <button name="lp_music_prev" x="85" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p" focusable="true"/>
       <button name="lp_music_play" x="156" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p" focusable="true"/>
       <button name="lp_music_next" x="227" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_next_n" style:pressed:icon="icon_next_p" style:focused:icon="icon_next_p" focusable="true"/>
@@ -64,18 +65,18 @@
     </view>
     <!-- 电话页：三态 -->
     <view name="lp_phone_page" x="0" y="0" w="100%" h="100%">
-      <view name="lp_phone_incoming" x="0" y="0" w="100%" h="100%" visible="true" disg:lock="true" disg:hide="true">
+      <view name="lp_phone_incoming" x="0" y="0" w="100%" h="100%" visible="true">
         <label name="lp_phone_num" x="85" y="46" w="203" h="48" style="panel_text" style:normal:font_name="default_2" text=""/>
-        <label name="lp_phone_name" x="95" y="129" w="169" h="36" style="panel_tip" text="unknown"/>
+        <label name="lp_phone_name" x="95" y="129" w="169" h="36" style="panel_tip" style:normal:font_name="default_2" text="unknown"/>
         <button name="lp_phone_accept" x="95" y="200" w="72" h="72" style="icon_btn" style:normal:icon="icon_call_accept_n" style:pressed:icon="icon_call_accept_p" style:focused:icon="icon_call_accept_p" focusable="true"/>
         <button name="lp_phone_end" x="206" y="200" w="72" h="72" style="icon_btn" style:normal:icon="icon_call_end_n" style:pressed:icon="icon_call_end_p" style:focused:icon="icon_call_end_p" focusable="true"/>
       </view>
-      <view name="lp_phone_calling" x="0" y="0" w="100%" h="100%" visible="false" disg:lock="true" disg:hide="true">
-        <label name="lp_phone_call_tip" x="86" y="66" w="218" h="36" style="panel_tip" tr_text="phone_calling_tip"/>
-        <image name="lp_phone_call_icon" x="156" y="116" w="78" h="78" draw_type="scale" image="icon_call_accept_n"/>
-        <label name="lp_phone_call_num" x="86" y="212" w="218" h="44" style="panel_text" style:normal:font_name="default_2" text=""/>
+      <view name="lp_phone_calling" x="0" y="0" w="100%" h="100%" visible="true" disg:hide="true">
+        <label name="lp_phone_call_tip" x="82" y="66" w="197" h="36" style="panel_tip" tr_text="phone_calling_tip"/>
+        <image name="lp_phone_call_icon" x="141" y="112" w="78" h="78" draw_type="scale" image="icon_call_accept_n"/>
+        <label name="lp_phone_call_num" x="82" y="212" w="197" h="44" style="panel_text" style:normal:font_name="default_2" text=""/>
       </view>
-      <view name="lp_phone_idle" x="0" y="0" w="100%" h="100%" visible="true">
+      <view name="lp_phone_idle" x="0" y="0" w="100%" h="100%" visible="true" disg:hide="true">
         <image name="lp_phone_idle_icon" x="146" y="100" w="52" h="52" draw_type="scale" image="icon_bluetooth"/>
         <label name="lp_phone_idle_tip" x="86" y="191" w="181" h="40" style="panel_tip" tr_text="phone_idle"/>
       </view>
@@ -118,7 +119,7 @@
       <label name="rp_lt_tip" x="72" y="258" w="178" h="26" style="panel_tip" tr_text="light_tip"/>
     </view>
   </slide_view>
-  <view name="right_col" x="935" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
+  <view name="right_col" x="935" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)" disg:hide="true">
     <button name="rc_ac" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_ac_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_ac_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_ac_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
@@ -161,14 +162,8 @@
         <view name="st_pg_bt" x="0" y="0" w="100%" h="100%">
           <label name="st_bt_label" x="10" y="8" w="200" h="44" style="panel_text" tr_text="st_bt"/>
           <button name="st_bt_switch" x="410" y="4" w="90" h="52" style="icon_btn" style:normal:icon="icon_switch_on" style:pressed:icon="icon_switch_on" style:focused:icon="icon_switch_on" focusable="true" style:pressed:bg_color="#00000000"/>
-          <button name="st_bt_dev1" x="15" y="70" w="480" h="64" style="opt_pill_on" focusable="true">
-            <label name="st_bt_dev1_name" x="30" y="12" w="240" h="40" style="panel_text" text="iphone15"/>
-            <label name="st_bt_dev1_state" x="290" y="12" w="170" h="40" style="panel_text" tr_text="st_connected"/>
-          </button>
-          <button name="st_bt_dev2" x="15" y="150" w="480" h="64" style="opt_pill" focusable="true">
-            <label name="st_bt_dev2_name" x="30" y="12" w="240" h="40" style="panel_text" text="iphone16"/>
-            <label name="st_bt_dev2_state" x="290" y="12" w="170" h="40" style="panel_text" tr_text="st_disconnected"/>
-          </button>
+          <label name="st_bt_local" x="15" y="70" w="480" h="44" style="panel_text" style:normal:font_name="default_2"/>
+          <label name="st_bt_dev" x="15" y="120" w="480" h="64" style="panel_text" visible="false" style:normal:font_name="default_2" text="hello iPhone"/>
         </view>
         <view name="st_pg_display" x="0" y="0" w="100%" h="100%">
           <button name="st_disp_day" x="15" y="20" w="480" h="72" style="opt_pill_on" focusable="true" tr_text="st_day"/>
@@ -238,7 +233,7 @@
     <view name="rs_radio_page" x="-90" y="154" w="300" h="300">
       <image name="rs_radio_cover" x="146" y="62" w="80" h="80" draw_type="default" image="icon_radio_cover_n"/>
       <label name="rs_radio_band" x="89" y="189" w="52" h="40" style="panel_text" style:normal:font_size="25" text="FM"/>
-      <label name="rs_radio_freq" x="144" y="182" w="84" h="46" style="panel_text" style:normal:font_name="default" style:normal:font_size="45" style:normal:text_align_h="center" text="87.5"/>
+      <label name="rs_radio_freq" x="144" y="182" w="84" h="46" style="panel_text" style:normal:font_name="default" style:normal:font_size="45" style:normal:text_align_h="center" text="87.50"/>
       <label name="rs_radio_unit" x="227" y="188" w="52" h="40" style="panel_text" style:normal:font_name="default" style:normal:font_size="25" text="MHz"/>
       <button name="rs_radio_prev" x="85" y="238" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p"/>
       <button name="rs_radio_play" x="156" y="238" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p"/>

@@ -10,6 +10,7 @@
 #include "MVVM/viewModel/settings_vm.h"
 #include "MVVM/viewModel/ui_state_vm.h"
 #include "MVVM/model/alarm_model.h"
+#include "MVVM/model/bt_model.h"
 
 #include "view/home_view/top_bar_view.h"
 #include "view/home_view/bottom_bar_view.h"
@@ -48,6 +49,7 @@ static ret_t on_home_page_destroy(void* ctx, event_t* e) {
     lamp_flash_deinit();
     alarm_view_deinit();  /* 先关报警弹窗再卸模型，顺序敏感 */
     alarm_model_deinit();
+    bt_model_deinit();
     return RET_OK;
 }
 
@@ -68,6 +70,7 @@ ret_t home_page_init(widget_t* win, void* ctx) {
   settings_vm_init();
   ui_state_vm_init();
   alarm_model_init();  /* 依赖 model emitter，必须晚于 dashboard_vm_init */
+  bt_model_init();  /* 蓝牙快照 500ms 轮询：settings_view 订阅其 emitter，须先于其 init */
   lamp_flash_init();  /* 须先于视图 init（alarm_view 防御查询可能直接 register） */
 
   top_bar_view_init(win);

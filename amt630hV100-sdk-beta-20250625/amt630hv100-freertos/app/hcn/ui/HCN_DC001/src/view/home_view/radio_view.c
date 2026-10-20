@@ -7,11 +7,11 @@
 #include "MVVM/viewModel/ui_state_vm.h"
 #include "MVVM/core/binding.h"
 
-#define RADIO_LIST_MAX 8   // 弹层列表最多显示行数（超出靠 scroll_view 滑动）
+#define RADIO_LIST_MAX 18   // 弹层列表最多显示行数（超出靠 scroll_view 滑动）
 // src/view/home_view/radio_view.c — 左面板收音机页 + 展开弹层（列表/调频两页）
 // 弹层结构见 home_page.xml radio_search_view：rs_body(slide_view) 0=列表页/1=调频页；
 // 页签 rs_search_btn/rs_tap_btn 切页（当前页 p 变体高亮），rs_go 触发自动搜台，
-// 调频页四个 text_selector 滚动即调频（FM 三位整数+一位小数，AM 四位整数 kHz）。
+
 static widget_t* s_freq = NULL;
 static widget_t* s_band = NULL;
 static widget_t* s_unit = NULL;
@@ -42,6 +42,7 @@ static ret_t on_play(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     // 播放键语义：播放/停止（本地态切换 + 预留 MCU 串口指令接口 radio_model_mcu_play_cmd，
     // 与自动搜台无关；搜台动作只归 rs_go 的 on_search）
+    printf("Play button pressed\n");
     return radio_vm_play_toggle();
 }
 static ret_t on_search(void* ctx, event_t* e) { (void)ctx; (void)e; return radio_vm_scan_toggle(); }
@@ -74,7 +75,7 @@ static ret_t show_page(int32_t page) {
 static ret_t on_search_tab(void* ctx, event_t* e) {
     (void)ctx; (void)e;
 
-    radio_vm_scan_start();
+    // radio_vm_scan_start(); 切换页面时无需搜索
     return show_page(0);
 }
 static ret_t on_tap_tab(void* ctx, event_t* e) { (void)ctx; (void)e; return show_page(1); }
@@ -196,18 +197,19 @@ static void rebuild_list(void) {
     s_last_row_index = m->station_index;
 }
 
-// 播放/暂停图标：normal+pressed 两态一起切（assets 4 张齐全），
-// 只切 normal 时按下仍显示默认播放按下图
+
 static void update_play_icon(bool_t scanning) {
     const char* icon_n = scanning ? "icon_pause_n" : "icon_play_n";
     const char* icon_p = scanning ? "icon_pause_p" : "icon_play_p";
     if (s_play != NULL) {
         widget_set_style_str(s_play, "normal:icon", icon_n);
         widget_set_style_str(s_play, "pressed:icon", icon_p);
+        widget_set_style_str(s_play, "focused:icon", icon_p);
     }
     if (s_r_play != NULL) {   // 弹层左半复刻件同步
         widget_set_style_str(s_r_play, "normal:icon", icon_n);
         widget_set_style_str(s_r_play, "pressed:icon", icon_p);
+        widget_set_style_str(s_r_play, "focused:icon", icon_p);
     }
 }
 
@@ -235,7 +237,7 @@ static void on_radio_change(void* ctx, const void* value) {
         /* 搜台开始自动展开弹层（触摸/按键同一数据源）；搜台结束保持展开——
          * 用户在列表页查看结果，关闭由 dk_radio 再点/切页完成 */
         if (scanning) {
-            ui_state_vm_set_radio_search(TRUE);
+            // ui_state_vm_set_radio_search(TRUE);
         }
         break;
     }

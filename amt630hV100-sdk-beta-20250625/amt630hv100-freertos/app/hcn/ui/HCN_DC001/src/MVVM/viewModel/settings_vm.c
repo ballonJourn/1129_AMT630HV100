@@ -5,6 +5,7 @@
 #include "logic/hcn_global.h"
 #include "proxy/vehicle_argument.h"
 #include "proxy/vehicle_data.h"
+#include "proxy/bluetooth_data.h"
 
 static bool_t            g_is_init = FALSE;
 
@@ -130,6 +131,10 @@ ret_t settings_vm_set_brightness(uint8_t level) {
 }
 
 ret_t settings_vm_set_bluetooth(bool_t on) {
+    /* 写穿透到底层：hcn_bt_switch_state 真正开关蓝牙，蓝牙库回报 BT_SWTICH_CHANGE
+     * （底层同时持久化参数、更新 VEH_BT_SWITCH_STATUS）→ bt_model 轮询 → 图标刷新。
+     */
+    vehicle_set_bluetooth_state(on);
     return settings_model_set(SETTINGS_FIELD_BLUETOOTH, &on);
 }
 

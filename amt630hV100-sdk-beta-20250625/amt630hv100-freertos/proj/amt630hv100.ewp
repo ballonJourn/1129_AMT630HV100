@@ -4735,6 +4735,9 @@
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\alarm_model.c</name>
                                 </file>
                                 <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\bt_model.c</name>
+                                </file>
+                                <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\MVVM\model\dashboard_model.c</name>
                                 </file>
                                 <file>

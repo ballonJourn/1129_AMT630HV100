@@ -87,7 +87,9 @@ void hcn_mw_init(void) {
 
 #ifdef HCN_ADC_KEY_ENABLE
     hcn_keypad_msg_init();
-#else
+#endif
+
+#ifdef HCN_GPIO_KEY_ENABLE
     gpio_key_init();
 #endif
 

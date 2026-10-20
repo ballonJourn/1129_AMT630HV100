@@ -42,6 +42,9 @@
 #include "fscbt_interface.h"
 #include "audio_manage/hcn_audio_manage.h"
 #include "romfile.h"
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+#include "storage_param1/hcn_usr_param.h"
+#endif
 
 /* ========================================================================
  * 模块总开关:仅在 HCN_AUDIO_MANAGE_ENABLE 时编译全部实现。
@@ -147,6 +150,15 @@ static audio_format_t      g_cur_fmt = {0};
 static uint8_t             g_volume = 0;
 static uint8_t             g_mute = 0;
 static int                 g_pa_ref = 0;          ///< 功放引用计数(仅下行计入)
+
+/* 音量掉电记忆:set_volume 只改 RAM 并打脏标记,由 audio_manage_param_poll()
+ * (挂 common_io_thread)在停调 AM_VOLUME_SAVE_DELAY_MS 后统一提交 usr_param,
+ * 避免旋钮连拧期间高频擦写 flash。 */
+#define AM_VOLUME_SAVE_DELAY_MS  (3000)
+#define AM_VOLUME_RETRY_BACKOFF_MS (5000)   ///< 提交失败后的重试退避(防每100ms刷屏)
+static volatile bool       g_volume_dirty = false;     ///< 音量待持久化标记
+static TickType_t          g_volume_dirty_tick = 0;    ///< 最近一次修改时刻
+static TickType_t          g_volume_retry_tick = 0;    ///< 下次允许重试提交的时刻
 #endif /* AM_REPLAY_EN */
 
 #if AM_RECORD_EN
@@ -752,6 +764,9 @@ int audio_manage_init(void)
      * - AD82128B 此时仅打开 I2C 适配器(不碰芯片寄存器),芯片寄存器初始化
      *   延迟到首次 am_pa_open()(要求 BCLK/LRCK 稳定后再 init 芯片)。 */
     AM_PA_INIT();
+    /* 音量先给出厂默认值;用户上次调节值的恢复延迟到 am_tone_thread 启动时做
+     * (usr_param 由异步线程读取就绪,不宜在 init 里阻塞等待开机),
+     * 见 am_volume_restore_from_param()。 */
     g_volume = HCN_AUDIO_DFL_VOLUME;
     g_mute = 0;
     g_play_audio = NULL;
@@ -847,6 +862,9 @@ int audio_manage_set_volume(uint8_t vol)
         return -1;
     g_volume = (vol > 100) ? 100 : vol;
     am_pa_apply_volume();
+    /* 打脏标记,由 audio_manage_param_poll() 停调 3s 后统一持久化 */
+    g_volume_dirty = true;
+    g_volume_dirty_tick = xTaskGetTickCount();
     xSemaphoreGive(g_mutex);
     hcn_log_info("set volume %d", g_volume);
     return 0;
@@ -868,6 +886,65 @@ audio_src_e audio_manage_get_active_src(void)
 {
     /* 读枚举为原子操作,免锁 */
     return g_active_src;
+}
+
+/* ============== 音量掉电记忆提交(挂 common_io_thread 周期调用) ==============
+ * set_volume 只改 RAM 并打脏标记;本接口在停调 AM_VOLUME_SAVE_DELAY_MS 后
+ * 把 g_volume 提交到 usr_param(HCN_PARAM_VOLUME,set 命中即同步擦写 flash)。
+ * 旋钮连拧期间零 flash 写入;提交失败保持脏标记,下轮重试。 */
+void audio_manage_param_poll(void)
+{
+#if AM_REPLAY_EN && defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    if (!g_volume_dirty ||
+        (xTaskGetTickCount() - g_volume_dirty_tick) < pdMS_TO_TICKS(AM_VOLUME_SAVE_DELAY_MS) ||
+        (xTaskGetTickCount() - g_volume_retry_tick) < pdMS_TO_TICKS(AM_VOLUME_RETRY_BACKOFF_MS)) {
+        return;
+    }
+
+    {
+        uint32_t vol = g_volume;
+        g_volume_dirty = false;
+        if (!set_hcn_usr_param(HCN_PARAM_VOLUME, &vol)) {
+            /* 提交失败:保留脏标记,按退避周期重试(常见根因是 usr_param
+             * 读取线程早退导致 is_recovery_usr_param 恒为 false,或 flash
+             * 擦写失败——两者都会在上游打印具体错误,此处只做节流) */
+            g_volume_dirty = true;
+            g_volume_retry_tick = xTaskGetTickCount();
+            hcn_log_error("volume param save fail(retry in %dms)",
+                          AM_VOLUME_RETRY_BACKOFF_MS);
+        }
+    }
+#endif
+}
+
+/* ============== 音量状态格式化(CLI "ad82128 dump" 附加打印) ==============
+ * 输出软件侧音量状态,与寄存器行(0x03=PA master vol)对照核对:
+ *   cur=RAM当前音量 mute=静音 src=活跃下行源 dirty=待持久化标记
+ *   stored=usr_param 存储值(未就绪/未开参数区显示 n/a) */
+void audio_manage_volume_dump(char *buf, int buflen)
+{
+    char stored_str[16] = "n/a";
+
+    if ((buf == NULL) || (buflen <= 0)) {
+        return;
+    }
+
+#if AM_REPLAY_EN
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    {
+        uint32_t stored = 0;
+        if (get_recovery_usr_param() &&
+            get_hcn_usr_param(HCN_PARAM_VOLUME, &stored)) {
+            snprintf(stored_str, sizeof(stored_str), "%lu", (unsigned long)stored);
+        }
+    }
+#endif
+    snprintf(buf, buflen, "vol cur=%u mute=%u src=%d dirty=%u stored=%s",
+             g_volume, g_mute, (int)g_active_src,
+             g_volume_dirty ? 1 : 0, stored_str);
+#else
+    snprintf(buf, buflen, "vol n/a (replay disabled)");
+#endif
 }
 
 /* ============== 提示音播放实现(仅 AUDIO_REPLAY) ==============
@@ -978,12 +1055,56 @@ static int am_tone_stream_file(RomFile *file, uint32_t data_size, uint32_t *elap
     return 0;
 }
 
+/* 音量掉电记忆恢复(am_tone_thread 启动时调用一次,不在 init 阻塞):
+ * usr_param 由异步线程读取,就绪以 get_recovery_usr_param() 置位为准。
+ * 就绪后取存储值;等待期间用户已调节过(g_volume_dirty)则以用户值为准;
+ * 超时(2s)/出厂态/异常值(>100)保持出厂默认等级。 */
+static void am_volume_restore_from_param(void)
+{
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    uint32_t stored = 0;
+    int wait = 100;    /* 最多等 2s(20ms/次),防 NOR 异常久拖 */
+
+    while (!get_recovery_usr_param() && wait-- > 0) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+
+    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
+        return;
+    if (!g_volume_dirty &&
+        get_hcn_usr_param(HCN_PARAM_VOLUME, &stored) && stored <= 100) {
+        g_volume = (uint8_t)stored;
+        am_pa_apply_volume();
+        hcn_log_info("restore volume %d from param", g_volume);
+    } else if (!g_volume_dirty) {
+        hcn_log_warn("usr param not ready or invalid, keep default volume");
+    }
+    xSemaphoreGive(g_mutex);
+#endif
+}
+
+/* 内部音量写入(持锁,不打脏标记/不触发持久化):
+ * 仅供报警提示音播放期临时覆盖全局音量使用——覆盖值是临时的,
+ * 若走 audio_manage_set_volume 会被误当成用户调节持久化下来。 */
+static void am_volume_set_nosave(uint8_t vol)
+{
+    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
+        return;
+    g_volume = (vol > 100) ? 100 : vol;
+    am_pa_apply_volume();
+    xSemaphoreGive(g_mutex);
+}
+
 /* 提示音播放任务: 取请求 -> 解析 WAV -> start(ALARM) -> 循环写入 -> stop */
 static void am_tone_thread(void *param)
 {
     am_tone_msg_t msg;
 
     (void)param;
+
+    /* 延迟恢复用户音量:usr_param 异步就绪,避免在 audio_manage_init 里阻塞 */
+    am_volume_restore_from_param();
+
     for (;;) {
         if (xQueueReceive(g_tone_queue, &msg, portMAX_DELAY) != pdTRUE)
             continue;
@@ -1019,7 +1140,7 @@ static void am_tone_thread(void *param)
             /* 报警音专用音量: 播放期临时覆盖全局音量, 播完恢复(报警需高于媒体) */
             am_tone_vol_bak = g_volume;
             if (g_volume != HCN_AUDIO_TONE_VOLUME)
-                audio_manage_set_volume(HCN_AUDIO_TONE_VOLUME);
+                am_volume_set_nosave(HCN_AUDIO_TONE_VOLUME);
 #endif
             while (!g_tone_abort
                    && (msg.loops == 0 || done < msg.loops)
@@ -1052,7 +1173,7 @@ static void am_tone_thread(void *param)
          * (下次 am_start_locked 会用 g_volume 重新应用) */
         if (g_volume != am_tone_vol_bak) {
             if (audio_manage_get_active_src() == AUDIO_SRC_ALARM)
-                audio_manage_set_volume(am_tone_vol_bak);
+                am_volume_set_nosave(am_tone_vol_bak);
             else
                 g_volume = am_tone_vol_bak;
         }

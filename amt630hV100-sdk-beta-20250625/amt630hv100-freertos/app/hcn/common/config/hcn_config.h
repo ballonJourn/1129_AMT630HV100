@@ -150,9 +150,10 @@ extern "C" {
 #endif
 
 ///< 音频管理使能(蓝牙音乐/通话下行、通话上行MIC、收音预留)
-#define HCN_AUDIO_MANAGE_ENABLE 
+///< 出厂默认音量等级(0-100):用户调节后经 usr_param 掉电记忆,此值仅出厂态/参数异常时生效
+#define HCN_AUDIO_DFL_VOLUME   (30)
+#define HCN_AUDIO_MANAGE_ENABLE
 #ifdef HCN_AUDIO_MANAGE_ENABLE
-#define HCN_AUDIO_DFL_VOLUME   (50)      ///< 默认音量 0-100
 ///< 报警提示音专用音量 0-100(播放期临时覆盖全局音量, 播完自动恢复; 按实车听感调整)
 #define HCN_AUDIO_TONE_VOLUME  (80)
 #define HCN_AUDIO_PA_AW88082   (1)
@@ -190,11 +191,9 @@ extern "C" {
 #define BT_WIFI_MODULE_TYPE  GK_GOCRS440
 
 ///< KEY使能
-#define HCN_IO_KEY_ENABLE
+//#define HCN_IO_KEY_ENABLE
 
-#ifndef HCN_IO_KEY_ENABLE
-#define HCN_ADC_KEY_ENABLE   ///< ADC KEY使能
-#endif
+//#define HCN_ADC_KEY_ENABLE   ///< ADC KEY使能
 
 ///< 手机互联名称信息配置
 #define HCN_WIFI_NAME_FORMAT_ENABLE                 ///< hcn wifi名称格式化使能,否则使用默认名称

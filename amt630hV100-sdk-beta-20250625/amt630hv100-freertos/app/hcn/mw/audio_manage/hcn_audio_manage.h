@@ -135,6 +135,24 @@ bool audio_manage_tone_playing(void);
 audio_src_e audio_manage_get_active_src(void);
 
 /**
+ * @brief  音量掉电记忆提交(周期调用,建议挂 common_io_thread)。
+ *         audio_manage_set_volume 仅更新 RAM 并打脏标记,本接口在停调
+ *         3s 后统一写入 usr_param,避免旋钮连拧高频擦写 flash。
+ *         随 HCN_AUDIO_MANAGE_ENABLE 导出,无音量能力(关 AUDIO_REPLAY/
+ *         NOR 参数)时为空操作。
+ */
+void audio_manage_param_poll(void);
+
+/**
+ * @brief  音量状态格式化(CLI "ad82128 dump" 附加打印)
+ *         输出软件侧音量状态,与寄存器行(0x03=PA master vol)对照核对:
+ *         "vol cur=<RAM音量> mute=<静音> src=<活跃源> dirty=<待持久化>
+ *          stored=<usr_param存储值|n/a>"
+ * @param  buf 输出缓冲,buflen 其长度
+ */
+void audio_manage_volume_dump(char *buf, int buflen);
+
+/**
  * @brief  启动上行录音(ES7243E->I2S0),仅 AUDIO_RECORD 使能时可用。
  *         MIC 源:录音回调经 fscbt_push_mic_data 推给蓝牙通话;
  *         收音源:录音回调环回写 I2S1 播放设备(由 audio_manage_start

@@ -288,6 +288,9 @@ static const CLI_Command_Definition_t xDVRFileListCommand =
 };
 #endif
 #ifdef HCN_AD82128_DEBUG_ENABLE
+#if defined(HCN_AUDIO_MANAGE_ENABLE)
+extern void audio_manage_volume_dump( char *buf, int buflen ); /* audio_manage/hcn_audio_manage.h */
+#endif
 /*
  * Implements the "ad82128" command: ad82128 dump
  * 回读 AD82128B 功放关键状态寄存器(非破坏性 I2C 读):
@@ -310,6 +313,16 @@ char cLine[ 160 ];
 		else
 		{
 			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[ad82128] %s\r\n", cLine );
+			#if defined(HCN_AUDIO_MANAGE_ENABLE)
+			/* 附加软件侧音量状态行(与 0x03 PA 寄存器值对照) */
+			{
+				size_t xUsedLen = strlen( pcWriteBuffer );
+
+				audio_manage_volume_dump( cLine, ( int ) sizeof( cLine ) );
+				snprintf( pcWriteBuffer + xUsedLen, xWriteBufferLen - xUsedLen,
+					"[ad82128] %s\r\n", cLine );
+			}
+			#endif
 		}
 		return pdFALSE;
 	}
@@ -329,6 +342,131 @@ static const CLI_Command_Definition_t xAd82128Command =
 	-1 /* The user can enter any number of commands. */
 };
 #endif /* HCN_AD82128_DEBUG_ENABLE */
+/*-----------------------------------------------------------*/
+
+#if defined(HCN_AUDIO_MANAGE_ENABLE)
+#include "../../app/hcn/mw/audio_manage/hcn_audio_manage.h"
+/*
+ * Implements the "audio" command: audio vol <0-100> / audio src mic|radio|off
+ * 功放音量设置 + I2S 上行输入源(mic/收音)切换调试接口。
+ * vol 走 audio_manage_set_volume(3s 停调后自动持久化到 usr_param);
+ * src 走 audio_manage_uplink_start/stop(内部含 GPIO99 mux 切换 + 500ms 消抖
+ * + ES7243E 实例切换;收音环回出声还需 AUDIO_SRC_RADIO 下行已启)。
+ */
+static BaseType_t prvAudioCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+BaseType_t xSubLen = 0, xArgLen = 0;
+const char *pcSub = FreeRTOS_CLIGetParameter( pcCommandString, 1, &xSubLen );
+const char *pcArg = FreeRTOS_CLIGetParameter( pcCommandString, 2, &xArgLen );
+char cArg[ 16 ];
+char cLine[ 128 ];
+
+	pcWriteBuffer[ 0 ] = '\0';
+
+	if( pcSub == NULL )
+	{
+		snprintf( pcWriteBuffer, xWriteBufferLen,
+			"\r\nUsage: audio <subcmd>\r\n"
+			"  vol <0-100>   Set output volume (persist after 3s idle)\r\n"
+			"  src mic       Uplink input -> MIC (16k/1ch/16bit)\r\n"
+			"  src radio     Uplink input -> Radio (44.1k/2ch/16bit)\r\n"
+			"  src off       Stop uplink & restore MIC default\r\n" );
+		return pdFALSE;
+	}
+
+	cArg[ 0 ] = '\0';
+	if( ( pcArg != NULL ) && ( xArgLen > 0 ) && ( xArgLen < ( BaseType_t ) sizeof( cArg ) ) )
+	{
+		memcpy( cArg, pcArg, ( size_t ) xArgLen );
+		cArg[ xArgLen ] = '\0';
+	}
+
+	if( ( xSubLen == 3 ) && ( strncmp( pcSub, "vol", 3 ) == 0 ) )
+	{
+		int v = atoi( cArg );
+
+		if( ( cArg[ 0 ] == '\0' ) || ( v < 0 ) || ( v > 100 ) )
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] usage: audio vol <0-100>\r\n" );
+		}
+		else if( audio_manage_set_volume( ( unsigned char ) v ) != 0 )
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] set volume %d fail\r\n", v );
+		}
+		else
+		{
+			size_t xUsedLen;
+
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] set volume %d ok\r\n", v );
+			xUsedLen = strlen( pcWriteBuffer );
+			audio_manage_volume_dump( cLine, ( int ) sizeof( cLine ) );
+			snprintf( pcWriteBuffer + xUsedLen, xWriteBufferLen - xUsedLen, "[audio] %s\r\n", cLine );
+		}
+		return pdFALSE;
+	}
+
+	#if defined(AUDIO_RECORD)	/* board.h: 上行采集能力(mic/收音切换) */
+	if( ( xSubLen == 3 ) && ( strncmp( pcSub, "src", 3 ) == 0 ) )
+	{
+		audio_format_t fmt;
+		int src;
+
+		if( strcmp( cArg, "mic" ) == 0 )
+		{
+			src = UPLINK_SRC_MIC;
+			fmt.samplerate = 16000; fmt.channels = 1; fmt.samplebits = 16;
+		}
+		else if( strcmp( cArg, "radio" ) == 0 )
+		{
+			src = UPLINK_SRC_RADIO;
+			fmt.samplerate = 44100; fmt.channels = 2; fmt.samplebits = 16;
+		}
+		else if( strcmp( cArg, "off" ) == 0 )
+		{
+			audio_manage_uplink_stop();
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] uplink stop, input -> mic(default)\r\n" );
+			return pdFALSE;
+		}
+		else
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] usage: audio src mic|radio|off\r\n" );
+			return pdFALSE;
+		}
+
+		if( audio_manage_uplink_start( ( audio_uplink_src_e ) src, &fmt ) == 0 )
+		{
+			size_t xUsedLen;
+
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] uplink start src=%s sr=%lu ch=%u\r\n",
+				( src == UPLINK_SRC_MIC ) ? "mic" : "radio",
+				( unsigned long ) fmt.samplerate, fmt.channels );
+			if( src == UPLINK_SRC_RADIO )
+			{
+				xUsedLen = strlen( pcWriteBuffer );
+				snprintf( pcWriteBuffer + xUsedLen, xWriteBufferLen - xUsedLen,
+					"[audio] note: loopback to speaker needs AUDIO_SRC_RADIO started\r\n" );
+			}
+		}
+		else
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] uplink start fail (mux switch/settle timeout?)\r\n" );
+		}
+		return pdFALSE;
+	}
+	#endif /* AUDIO_RECORD */
+
+	snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] unknown subcmd\r\n" );
+	return pdFALSE;
+}
+
+static const CLI_Command_Definition_t xAudioCommand =
+{
+	"audio",
+	"\r\naudio:\r\n Set PA volume / switch uplink input source (debug)\r\n",
+	prvAudioCommand,
+	-1
+};
+#endif /* HCN_AUDIO_MANAGE_ENABLE */
 /*-----------------------------------------------------------*/
 
 void vRegisterSampleCLICommands( void )
@@ -364,6 +502,9 @@ void vRegisterSampleCLICommands( void )
 	FreeRTOS_CLIRegisterCommand( &xIperfCmd);
 #ifdef HCN_AD82128_DEBUG_ENABLE
 	FreeRTOS_CLIRegisterCommand( &xAd82128Command );
+#endif
+#if defined(HCN_AUDIO_MANAGE_ENABLE)
+	FreeRTOS_CLIRegisterCommand( &xAudioCommand );
 #endif
 #if ENABLE_BD_USB_DVR_FUNC
 	FreeRTOS_CLIRegisterCommand( &xDVRCommand );

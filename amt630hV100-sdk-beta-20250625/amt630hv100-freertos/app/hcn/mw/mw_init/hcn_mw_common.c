@@ -113,6 +113,8 @@ static void test_odo_data(void) {
 extern void ota_mcu_process(void);
 #ifndef HCN_AUDIO_MANAGE_ENABLE
 extern void amp_off_timer_callback(void);
+#else
+extern void audio_manage_param_poll(void);  ///< 音量掉电记忆延迟提交(见 audio_manage)
 #endif
 static void common_io_thread(void *param) {
     #ifdef HCN_GPIO_LIGHT_ENABLE
@@ -123,13 +125,20 @@ static void common_io_thread(void *param) {
         #ifdef HCN_GPIO_LIGHT_ENABLE
         scan_frame_light();
         #endif
+
+#if CARLINK_EC    
         wifi_mode_switching();
+#endif
+
         ota_mcu_process();
 #ifndef HCN_AUDIO_MANAGE_ENABLE
         amp_off_timer_callback();
 #endif
 #ifdef HCN_ALARM_MANAGE_ENABLE
         alarm_manage_poll();
+#endif
+#ifdef HCN_AUDIO_MANAGE_ENABLE
+        audio_manage_param_poll();  ///< 音量停调 3s 后持久化到 usr_param
 #endif
     }
 }

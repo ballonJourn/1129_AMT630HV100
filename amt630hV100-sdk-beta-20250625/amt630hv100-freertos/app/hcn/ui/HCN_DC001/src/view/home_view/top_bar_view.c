@@ -123,13 +123,12 @@ static const tb_lamp_desc_t s_lamps[] = {
 static widget_t* s_lamp_widgets[TB_LAMP_NUM];
 static widget_t* s_pack_bar = NULL;   /* tb_pack_low：顶栏电量进度条 */
 
-/* 顶栏电量条：与底栏 bb_batt_bar 同数据同分档——battery 原始值(0-ELECTRI_MAX
- * 剩余续航 km) → 百分比 0-100 → 进度条值 + 分档色（换算/色值在 common.h） */
+/* 顶栏电量条：battery=电量百分比 0-100（VEH_TRAM_REMAIN_BATTARY），直刷进度条；
+ * 分档色阈值 ELECTRI_LOW(10)/ELECTRI_MIDDLE(20) 本就是百分比量纲，原逻辑不变 */
 static void tb_render_pack(int32_t battery) {
-    int32_t pct = electri_pct(battery);
     if (s_pack_bar == NULL) return;
-    widget_set_prop_int(s_pack_bar, WIDGET_PROP_VALUE, pct);
-    widget_set_style_str(s_pack_bar, "normal:fg_color", electri_bar_color(pct));
+    widget_set_prop_int(s_pack_bar, WIDGET_PROP_VALUE, battery);
+    widget_set_style_str(s_pack_bar, "normal:fg_color", electri_bar_color(battery));
 }
 
 static void tb_apply_time(int32_t hour, int32_t minute, bool_t colon_visible) {
@@ -190,10 +189,7 @@ static void on_dash_changed(void* ctx, const void* value) {
     }
 
     /* 充电提醒：SOC≤10% 电量条闪烁。
-     * 量纲 0-100%（底层 vehicle_param.h percentage，真机对点确认 2026-10-16），原始值直比；
-     * alarm_model ala_charge_low 的 ==20/==10 同量纲，两消费方一致。
-     * 注意：tb_render_pack 的颜色分档走 electri_pct(0-255 换算)，量纲与此处不一致属
-     * 既有 UI 管线（bottom_bar 同源），底层接入后需一并复核 */
+      */
     int32_t soc = m->signals[SIG_BCU_StateofCharge];
     if (soc != VEH_INVALID_VALUE && s_pack_bar != NULL) {
         if (soc <= ELECTRI_LOW) {

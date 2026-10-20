@@ -28,14 +28,15 @@ static void bb_batt_color(int32_t pct) {
     widget_set_style_str(s_batt_bar, "normal:fg_color", electri_bar_color(pct));
 }
 
-/* 电量/续航渲染：m->battery 为 0-ELECTRI_MAX(255) 原始值（剩余续航 km 量纲，
- * 非百分比）。百分比 = 原始值×100/ELECTRI_MAX（四舍五入）→ bb_batt_pct/bb_batt_bar；
- * 续航 bb_range_value = 原始值本身（km），英里制 ×0.621371，单位 bb_range_unit 跟随制式 */
+/* 电量/续航渲染：m->range 为续航里程 0-ELECTRI_MAX(255) 原始值（km 量纲，
+ * VEH_MILEAGE_ENDURANCE_A）。百分比 = 原始值×100/ELECTRI_MAX（四舍五入）→ bb_batt_pct/bb_batt_bar；
+ * 续航 bb_range_value = 原始值本身（km），英里制 ×0.621371，单位 bb_range_unit 跟随制式。
+ * 分档变色 electri_pct/electri_bar_color 原逻辑不动（2026-10-20 数据源由 battery 换为 range） */
 static void bb_render_battery(const dashboard_model_t* m) {
     int32_t pct = 0;
     if (m == NULL) return;
 
-    pct = electri_pct((int32_t)m->battery);
+    pct = electri_pct((int32_t)m->range);
 
     bb_set_num(s_batt_pct, pct, "%.0f");
     if (s_batt_bar != NULL) {
@@ -44,10 +45,10 @@ static void bb_render_battery(const dashboard_model_t* m) {
     }
 
     if (settings_vm_get_unit() == SETTINGS_UNIT_MILE) {
-        bb_set_num(s_range_value, (double)m->battery * 0.621371, "%.0f");
+        bb_set_num(s_range_value, (double)m->range * 0.621371, "%.0f");
         if (s_range_unit != NULL) widget_set_text_utf8(s_range_unit, "mile");
     } else {
-        bb_set_num(s_range_value, (double)m->battery, "%.0f");
+        bb_set_num(s_range_value, (double)m->range, "%.0f");
         if (s_range_unit != NULL) widget_set_text_utf8(s_range_unit, "km");
     }
 }
@@ -55,7 +56,10 @@ static void bb_render_battery(const dashboard_model_t* m) {
 static void on_batt_changed(void* ctx, const void* value) {
     dashboard_vm_change_t* ch = (dashboard_vm_change_t*)value;
     (void)ctx;
-    if (ch == NULL || ch->field != DASHBOARD_FIELD_BATTERY || ch->value == NULL) return;
+    if (ch == NULL || ch->value == NULL) return;
+    /* 电量（百分比，顶栏）与续航（km，本栏）已拆为两个 model 字段：
+     * 任一变化都全量重渲本栏（本栏只消费 range，电量变化时重渲幂等） */
+    if (ch->field != DASHBOARD_FIELD_BATTERY && ch->field != DASHBOARD_FIELD_RANGE) return;
 
     bb_render_battery(dashboard_model_get_data());
 }

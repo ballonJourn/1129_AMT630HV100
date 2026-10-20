@@ -24,6 +24,7 @@ typedef enum {
     DASHBOARD_FIELD_GEAR,
     DASHBOARD_FIELD_POWER,
     DASHBOARD_FIELD_BATTERY,
+    DASHBOARD_FIELD_RANGE,
     DASHBOARD_FIELD_SIGNALS,
     DASHBOARD_FIELD_MAX,
 } dashboard_field_e;
@@ -33,7 +34,8 @@ typedef struct {
     int32_t          rpm;
     dashboard_gear_e gear;        // semantic, mapped from raw in model
     int32_t          power;
-    int32_t          battery;
+    int32_t          battery;     /* 电量百分比 0-100（VEH_TRAM_REMAIN_BATTARY）：顶栏 tb_pack_low */
+    int32_t          range;       /* 续航里程 km 0-ELECTRI_MAX(255)（VEH_MILEAGE_ENDURANCE_A）：底栏 bb_batt_xx */
     int32_t          signals[SIG_SIGNAL_MAX];   /* 多态原始值：0/1/2、SOC 0-100、rank 0-5；
                                                    PC 仿真下为 VEH_INVALID_VALUE（消费方须视同 0 处理，） */
 } dashboard_model_t;

@@ -79,6 +79,9 @@ int32_t vehicle_get_data_drv_mode() ;
 
 int32_t vehicle_get_data_remain_battary();
 
+/* 续航里程 km（VEH_MILEAGE_ENDURANCE_A，0-ELECTRI_MAX(255)，越界钳到 ELECTRI_MAX） */
+int32_t vehicle_get_data_endurance();
+
 int32_t vehicle_get_data_current_display() ;
 
 int32_t vehicle_get_ota_state() ;

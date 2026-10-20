@@ -107,14 +107,14 @@ int32_t vehicle_get_data_rpm()
 }
 
 
-int32_t vehicle_get_data_gear() 
+int32_t vehicle_get_data_gear()
 {
 #if !ON_PC_CACLE
-    int32_t gear_id = vehicle_get_data(VEH_GEAR_POSITION);
-    return (gear_id > GEAR_MAX) ?  GEAR_N : gear_id ;
-#endif 
+    /* 档位原始值直传（协议 0x01=R 0x02=N 0x03=D 0x04=P），其它值由*/
+    return vehicle_get_data(VEH_GEAR_POSITION);
+#endif
 
-    return 0 ; 
+    return 0 ;
 
 }
 
@@ -140,14 +140,26 @@ int32_t vehicle_get_data_drv_mode()
     return 0 ; 
 }
 
-int32_t vehicle_get_data_remain_battary() 
+int32_t vehicle_get_data_remain_battary()
 {
 #if !ON_PC_CACLE
     int32_t remain_battary = vehicle_get_data(VEH_TRAM_REMAIN_BATTARY);
     return remain_battary;
 #endif
 
-    return 0 ; 
+    return 0 ;
+}
+
+/* 续航里程（km）：VEH_MILEAGE_ENDURANCE_A，量纲 0-ELECTRI_MAX(255)，越界钳到上限
+ */
+int32_t vehicle_get_data_endurance()
+{
+#if !ON_PC_CACLE
+    int32_t endurance = vehicle_get_data(VEH_MILEAGE_ENDURANCE_A);
+    return endurance > ELECTRI_MAX ? ELECTRI_MAX : endurance;
+#endif
+
+    return 0 ;
 }
 
 //mode  0：day 1:night

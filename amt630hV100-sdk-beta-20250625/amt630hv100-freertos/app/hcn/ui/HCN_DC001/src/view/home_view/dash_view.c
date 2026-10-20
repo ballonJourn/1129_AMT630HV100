@@ -21,7 +21,7 @@ static const char* gear_text(dashboard_gear_e g) {
     case DASHBOARD_GEAR_NEUTRAL:  return "N";
     case DASHBOARD_GEAR_DRIVE:    return "D";
     case DASHBOARD_GEAR_REVERSE:  return "R";
-    default: return "";
+    default: return "--";  
     }
 }
 

@@ -41,6 +41,10 @@ static void on_model_changed(void* ctx, const void* value) {
         g_last_seen.battery = cur->battery;
         emit_field(DASHBOARD_FIELD_BATTERY, &cur->battery);
     }
+    if (cur->range != g_last_seen.range) {
+        g_last_seen.range = cur->range;
+        emit_field(DASHBOARD_FIELD_RANGE, &cur->range);
+    }
     if (memcmp(cur->signals, g_last_seen.signals,
                sizeof(cur->signals)) != 0) {
         memcpy(g_last_seen.signals, cur->signals,

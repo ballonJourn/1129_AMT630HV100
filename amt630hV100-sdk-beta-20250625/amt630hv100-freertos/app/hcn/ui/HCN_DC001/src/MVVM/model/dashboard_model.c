@@ -12,11 +12,13 @@ static dashboard_model_t  g_state;
 static mvvm_emitter_t     g_em;
 static uint32_t           g_timer_id = 0;
 
+/* 档位映射（底层 VEH_GEAR_POSITION 协议）：0x01=R 0x02=N 0x03=D 0x04=P，
+ * 其它值（含 0/未上报/INVALID）→ INVALID，dash_view 显 "--" */
 static dashboard_gear_e map_gear_from_raw(int32_t raw) {
-    if (raw == 0) return DASHBOARD_GEAR_PARK;
-    if (raw == 1) return DASHBOARD_GEAR_NEUTRAL;
-    if (raw == 2) return DASHBOARD_GEAR_DRIVE;
-    if (raw == 3) return DASHBOARD_GEAR_REVERSE;
+    if (raw == 1) return DASHBOARD_GEAR_REVERSE;
+    if (raw == 2) return DASHBOARD_GEAR_NEUTRAL;
+    if (raw == 3) return DASHBOARD_GEAR_DRIVE;
+    if (raw == 4) return DASHBOARD_GEAR_PARK;
     return DASHBOARD_GEAR_INVALID;
 }
 
@@ -27,6 +29,7 @@ static bool_t state_changed(const dashboard_model_t* a,
     if (a->gear != b->gear)     return TRUE;
     if (a->power != b->power)   return TRUE;
     if (a->battery != b->battery) return TRUE;
+    if (a->range != b->range)   return TRUE;
     if (memcmp(a->signals, b->signals, sizeof(a->signals)) != 0) return TRUE;
     return FALSE;
 }
@@ -60,7 +63,8 @@ void dashboard_model_poll_once(void) {
     cur.rpm     = vehicle_get_data_rpm();
     cur.gear    = map_gear_from_raw(vehicle_get_data_gear());  // semantic mapping
     cur.power   = vehicle_get_data_power();
-    cur.battery = vehicle_get_data_remain_battary();
+    cur.battery = vehicle_get_data_remain_battary();   /* 电量百分比 0-100：顶栏 tb_pack_low */
+    cur.range   = vehicle_get_data_endurance();        /* 续航 km 0-255：底栏 bb_batt_xx */
     for (int i = 0; i < SIG_SIGNAL_MAX; i++) {
         cur.signals[i] = vehicle_get_data_signal_lamp((veh_signal_e)i);
     }
@@ -115,6 +119,7 @@ static bool_t field_changed(dashboard_field_e f, const void* v) {
     case DASHBOARD_FIELD_GEAR:    return *(dashboard_gear_e*)v != g_state.gear;
     case DASHBOARD_FIELD_POWER:   return *(int32_t*)v          != g_state.power;
     case DASHBOARD_FIELD_BATTERY: return *(int32_t*)v          != g_state.battery;
+    case DASHBOARD_FIELD_RANGE:   return *(int32_t*)v          != g_state.range;
     case DASHBOARD_FIELD_SIGNALS: return memcmp(v, g_state.signals,
                                                 sizeof(g_state.signals)) != 0;
     default:                      return FALSE;
@@ -128,6 +133,7 @@ static void apply_field(dashboard_field_e f, const void* v) {
     case DASHBOARD_FIELD_GEAR:    g_state.gear    = *(dashboard_gear_e*)v; break;
     case DASHBOARD_FIELD_POWER:   g_state.power   = *(int32_t*)v;          break;
     case DASHBOARD_FIELD_BATTERY: g_state.battery = *(int32_t*)v;          break;
+    case DASHBOARD_FIELD_RANGE:   g_state.range   = *(int32_t*)v;          break;
     case DASHBOARD_FIELD_SIGNALS: memcpy(g_state.signals, v,
                                          sizeof(g_state.signals));        break;
     default:                      break;

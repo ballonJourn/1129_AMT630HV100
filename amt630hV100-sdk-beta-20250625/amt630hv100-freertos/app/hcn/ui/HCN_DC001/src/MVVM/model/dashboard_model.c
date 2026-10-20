@@ -37,14 +37,25 @@ static ret_t on_dashboard_model_timer(const timer_info_t* info) {
     return RET_REPEAT;
 }
 
+/* 自检状态边沿检测：捕捉"非 FINISHED → FINISHED"跃迁（checkself 无事件，
+ * 只能轮询；100ms 轮询周期内跃迁最多延迟一个周期被发现） */
+static int s_prev_check_state = (int)CHECK_STATE_IDLE;
+
 void dashboard_model_poll_once(void) {
     if (!g_t_init) return;
 
     /* 自检未结束时本模型由 hcn_selfcheck 直写扫动值（dashboard_model_set）。
      * 自检结束(CHECK_STATE_FINISHED)后恢复常态轮询，扫动值随首帧真实数据自然接管 */
-    if (checkself_get_state() != (int)CHECK_STATE_FINISHED) return;
+    int check_state = checkself_get_state();
+    if (check_state != (int)CHECK_STATE_FINISHED) {
+        s_prev_check_state = check_state;
+        return;
+    }
 
     dashboard_model_t cur;
+    bool_t just_finished = (s_prev_check_state != (int)CHECK_STATE_FINISHED);
+    s_prev_check_state = check_state;
+
     cur.speed   = vehicle_get_data_speed();
     cur.rpm     = vehicle_get_data_rpm();
     cur.gear    = map_gear_from_raw(vehicle_get_data_gear());  // semantic mapping
@@ -54,7 +65,10 @@ void dashboard_model_poll_once(void) {
         cur.signals[i] = vehicle_get_data_signal_lamp((veh_signal_e)i);
     }
 
-    if (state_changed(&cur, &g_state)) {
+    /* 刚结束的首轮强制 emit 一次：顶栏信号灯等消费方依赖此事件退出"自检全亮"
+     * 覆盖态、切回数据驱动——若真实数据与扫动尾值恰好全同，按变化 emit 会缺席，
+     * 灯将滞留全亮。此后仍按变化才 emit */
+    if (state_changed(&cur, &g_state) || just_finished) {
         g_state = cur;
         mvvm_emitter_emit(&g_em, &g_state);
     }

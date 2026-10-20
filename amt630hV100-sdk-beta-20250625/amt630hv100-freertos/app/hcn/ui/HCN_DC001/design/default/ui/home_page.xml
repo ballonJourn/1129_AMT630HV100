@@ -19,7 +19,7 @@
     <image name="tb_epb_on2" x="798" y="2" w="52" h="52" image="icon_epb_on_2" visible="true"/>
     <image name="tb_epb" x="852" y="2" w="52" h="52" image="icon_epb_on"/>
     <image name="tb_vehicle" x="906" y="2" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
-    <image name="tb_abs" x="960" y="2" w="52" h="52" image="icon_abs_fault"/>
+    <image name="tb_eps_red" x="744" y="60" w="52" h="52" image="icon_eps_fault_red" visible="true"/>
     <image name="tb_eps" x="744" y="60" w="52" h="52" image="icon_eps_fault" visible="true"/>
     <image name="tb_seatbelt" x="798" y="60" w="52" h="52" image="icon_seatbelt" visible="true"/>
     <image name="tb_battery" x="852" y="60" w="52" h="52" image="icon_battery_n" visible="true"/>

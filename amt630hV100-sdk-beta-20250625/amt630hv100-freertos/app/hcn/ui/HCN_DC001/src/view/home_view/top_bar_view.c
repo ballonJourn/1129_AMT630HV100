@@ -1,7 +1,3 @@
-// src/view/home_view/top_bar_view.c — 顶栏：时间三件套 + 信号灯群（eval 描述符表驱动）
-// 灯逻辑一览：s_lamps[] 表序 = home_page.xml 布局序（行1左→右、行2左→右），
-// 每信号一个命名 eval 函数（xlsx 行号见注释）。LAMP_FLASH 项交 lamp_flash 服务。
-// 真机未接信号 0xFF→model 侧恒 0（灯灭）；PC 仿真下 getter 恒返 VEH_INVALID_VALUE，按灭处理。
 #include "top_bar_view.h"
 #include "awtk.h"
 #include <string.h>
@@ -11,6 +7,7 @@
 #include "MVVM/core/binding.h"
 #include "proxy/vehicle_data.h"
 #include "view/home_view/lamp_flash.h"
+#include "logic/hcn_selfcheck.h"
 #include "common.h"
 
 typedef struct {
@@ -84,11 +81,16 @@ static lamp_state_e eval_seatbelt(int32_t raw, const dashboard_model_t* m) {
     return (m->speed > 5) ? LAMP_FLASH : LAMP_ON;
 }
 
-/* EPS 故障：1黄/2红均亮（单切图，颜色分档待切图提供） */
+/* EPS 故障黄灯：1 亮；2 由 tb_eps_red 红灯负责*/
 static lamp_state_e eval_eps(int32_t raw, const dashboard_model_t* m) {
     (void)m;
-    return (raw == 1 || raw == 2) ? LAMP_ON : LAMP_OFF;
-    //后续增加一个同位置的切图，s_lamps增加一项tb_eps_red，eval函数为eval_eps_red
+    return (raw == 1) ? LAMP_ON : LAMP_OFF;
+}
+
+/* EPS 故障红灯：2 亮（icon_eps_fault_red） */
+static lamp_state_e eval_eps_red(int32_t raw, const dashboard_model_t* m) {
+    (void)m;
+    return (raw == 2) ? LAMP_ON : LAMP_OFF;
 }
 
 static const tb_lamp_desc_t s_lamps[] = {
@@ -108,10 +110,10 @@ static const tb_lamp_desc_t s_lamps[] = {
     { "tb_brake",     SIG_Brake_FluidLow,                     eval_on1       }, 
     { "tb_epb_on2",   SIG_EPB_WarningLamp,                    eval_epb_warn  }, 
     { "tb_epb",       SIG_EPB_ParkLamp,                       eval_epb_park  }, 
-    { "tb_vehicle",   SIG_MCU_FailureRank,                    eval_sys_fault }, 
-    { "tb_abs",       SIG_ABS_Lamp,                           eval_on1       }, 
+    { "tb_vehicle",   SIG_MCU_FailureRank,                    eval_sys_fault },
     /* 行2 */
-    { "tb_eps",       SIG_EPS_Fault,                          eval_eps       },  /* （1黄/2红均亮，单切图） */
+    { "tb_eps",       SIG_EPS_Fault,                          eval_eps       },  /* 1=黄灯 */
+    { "tb_eps_red",   SIG_EPS_Fault,                          eval_eps_red   },  /* 2=红灯（同槽互斥） */
     { "tb_seatbelt",  SIG_BCM_SeatbeltBuckle,                 eval_seatbelt  },  
     { "tb_battery",   SIG_BCM_12V_LowBattery,                 eval_on1       },  
     { "tb_limp",      SIG_MCU_FailureRank_Limp,               eval_limp      },  
@@ -170,15 +172,19 @@ static void on_dash_changed(void* ctx, const void* value) {
         return;
     }
 
+    /* 自检阶段（未到 CHECK_STATE_FINISHED）全灯常亮：整机自检观感，扫动期间
+     * 不被 eval 数据（此时信号未就绪）熄灭；结束后按实际底层数据显示——
+     * 恢复刷新由 dashboard_model 门禁解除时的首个强制 emit 保证 */
+    bool_t checking = checkself_get_state() != (int)CHECK_STATE_FINISHED;
     for (i = 0; i < TB_LAMP_NUM; i++) {
         int32_t raw = m->signals[s_lamps[i].sig];
-        lamp_state_e st = s_lamps[i].eval(raw, m);
+        lamp_state_e st = checking ? LAMP_ON : s_lamps[i].eval(raw, m);
         widget_t* w = s_lamp_widgets[i];
         if (w == NULL) continue;
         if (st == LAMP_FLASH) {
             lamp_flash_register(w);
         } else {
-            lamp_flash_unregister(w);    
+            lamp_flash_unregister(w);
             widget_set_visible(w, st == LAMP_ON, FALSE);
         }
     }

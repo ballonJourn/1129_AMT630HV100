@@ -364,11 +364,11 @@ to use CarPlay</language>
 </string>
 <string name="light_low">
   <language name="zh_CN">近光灯</language>
-  <language name="en_US">LowBeam</language>
+  <language name="en_US">Headlight</language>
 </string>
 <string name="light_position">
   <language name="zh_CN">示廓灯</language>
-  <language name="en_US">Position</language>
+  <language name="en_US">Sidelight</language>
 </string>
 <string name="light_tip">
   <language name="zh_CN">建议开启自动灯光</language>
@@ -489,6 +489,14 @@ to use CarPlay</language>
 <string name="phone_calling_tip">
   <language name="zh_CN">通话中</language>
   <language name="en_US">Calling</language>
+</string>
+<string name="phone_connected">
+  <language name="zh_CN">已连接</language>
+  <language name="en_US">Connected</language>
+</string>
+<string name="phone_unknown">
+  <language name="zh_CN">未知</language>
+  <language name="en_US">Unknown</language>
 </string>
 <string name="music_none">
   <language name="zh_CN">未连接</language>

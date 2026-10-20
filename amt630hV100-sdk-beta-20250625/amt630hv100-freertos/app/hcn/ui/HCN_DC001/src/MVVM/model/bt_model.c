@@ -34,6 +34,9 @@ static ret_t on_bt_poll(const timer_info_t* info) {
     bool_t changed = FALSE;
     bool_t connected = FALSE;
     bool_t switch_on = FALSE;
+    bool_t incoming = FALSE;
+    bool_t in_call = FALSE;
+    const bt_call_t* call = NULL;
 
     if (!g_t_init) return RET_REPEAT;
 
@@ -48,6 +51,23 @@ static ret_t on_bt_poll(const timer_info_t* info) {
         g_state.switch_on = switch_on;
         changed = TRUE;
     }
+
+    /* 通话态采集：HFP 状态机（bt_call_t.btHfpState）——INCOMING_CALL 为来电，
+     * OUTGOING_CALL 及以上（去电/通话中/三方）为非来电通话态 */
+    call = vehicle_get_calling_data();
+    incoming = (call != NULL && call->btHfpState == INCOMING_CALL) ? TRUE : FALSE;
+    in_call = (call != NULL && call->btHfpState >= OUTGOING_CALL && !incoming) ? TRUE : FALSE;
+    if (incoming != g_state.incoming) {
+        g_state.incoming = incoming;
+        changed = TRUE;
+    }
+    if (in_call != g_state.in_call) {
+        g_state.in_call = in_call;
+        changed = TRUE;
+    }
+    sync_name(g_state.caller_name, (call != NULL) ? call->btCallPerson1 : NULL, &changed);
+    sync_name(g_state.caller_number, (call != NULL) ? call->btCallNumber1 : NULL, &changed);
+
     sync_name(g_state.local_name, vehicle_get_bluetooth_name(), &changed);
     sync_name(g_state.phone_name, vehicle_get_phone_name(), &changed);
 

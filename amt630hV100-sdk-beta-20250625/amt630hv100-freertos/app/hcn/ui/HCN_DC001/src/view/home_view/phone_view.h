@@ -1,4 +1,4 @@
-// src/view/home_view/phone_view.h — 左面板电话页（三态：来电/通话/空闲，拉模型轮询）
+// src/view/home_view/phone_view.h — 左面板电话页（三态：来电/通话/空闲，bt_model 驱动）
 #ifndef HOME_PHONE_VIEW_H
 #define HOME_PHONE_VIEW_H
 

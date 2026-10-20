@@ -75,12 +75,7 @@ static inline ret_t overlay_set_active(widget_t* w, bool_t on) {
     return widget_set_visible(w, on, FALSE);
 }
 
-/* 手势翻页禁用：slide_view 在 MOVE 位移超过 drag_threshold 时才进入拖拽
- * （slide_view.c：tk_abs(delta) > drag_threshold → dragged=TRUE 随手指搬页），
- * 门限置为远超屏幕尺寸的值后手势滑动永远无法翻页，切页只剩逻辑路径
- * （slide_view_set_active_ex，点击/按键桥）。pointer_up 的翻页/回滚判定同用
- * 该门限，但仅在 dragged=TRUE 时执行，不受影响；页内 scroll_view 列表滚动、
- * text_selector 滚轮、slider 拖动有各自的独立拖拽逻辑，不受此门限影响。 */
+
 #define SLIDE_VIEW_DRAG_OFF_THRESHOLD 1000000
 
 static inline void slide_view_disable_drag(widget_t* w) {

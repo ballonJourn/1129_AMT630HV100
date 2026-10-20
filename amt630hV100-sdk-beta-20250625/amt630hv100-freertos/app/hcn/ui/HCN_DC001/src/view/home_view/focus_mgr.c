@@ -33,7 +33,7 @@ static const char* s_root_names[FOCUS_ROOT_NUM] = {
 static const char* s_left_panel_names[] = {
     "lp_music_prev", "lp_music_play", "lp_music_next",
     "lp_radio_prev", "lp_radio_play", "lp_radio_next",
-    "lp_phone_accept", "lp_phone_end",
+    "lp_phone_accept", "lp_phone_end", "lp_phone_call_icon",
 };//FOCUS_SCOPE_LEFT_PANEL
 
 static const char* s_right_panel_names[] = {

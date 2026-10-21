@@ -124,7 +124,10 @@ int32_t vehicle_get_data_power()
 
 #if !ON_PC_CACLE
     int32_t power = vehicle_get_data(VEH_TRAM_POWR);
-    return power > POWER_MAX ? POWER_MAX : power;
+    /* 功率带符号（正驱动/负回馈），上下限双向钳制 */
+    if (power > POWER_MAX) power = POWER_MAX;
+    if (power < POWER_MIN) power = POWER_MIN;
+    return power;
 #endif
 
     return 0 ; 

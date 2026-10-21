@@ -8,9 +8,13 @@
 #include <stdlib.h>
 
 #define SPEED_MAX (100)        //最大速度
-#define ANGLE_MAX (135)        //最大角度
+
+#define ANGLE_MAX (135)        //功率控件最大角度 == 功率最大值645
+#define POWER_MAX (645)        //最大功率
+#define POWER_MIN (-665)       //最小功率
+
 #define RPM_MAX (199)          //最大转速
-#define POWER_MAX (100)        //最大功率
+
 #define ELECTRI_MAX (255)      //最大续航里程 km
 #define ELECTRI_LOW (10)       //低电量阈值
 #define ELECTRI_MIDDLE (20)    //中电量阈值

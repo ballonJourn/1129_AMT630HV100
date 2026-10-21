@@ -13,12 +13,12 @@
     <image name="tb_arrow_l" x="400" y="5" w="44" h="46" image="icon_left"/>
     <image name="tb_ready" x="450" y="2" w="130" h="52" image="icon_ready_n"/>
     <image name="tb_arrow_r" x="586" y="5" w="44" h="46" image="icon_right"/>
-    <image name="tb_charge" x="636" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>
-    <image name="tb_hv" x="690" y="2" w="52" h="52" image="icon_hv_fault" visible="true"/>
-    <image name="tb_brake" x="744" y="2" w="52" h="52" image="icon_brake_fault" visible="true"/>
-    <image name="tb_epb_on2" x="798" y="2" w="52" h="52" image="icon_epb_on_2" visible="true"/>
-    <image name="tb_epb" x="852" y="2" w="52" h="52" image="icon_epb_on"/>
-    <image name="tb_vehicle" x="906" y="2" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
+    <image name="tb_charge" x="640" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>
+    <image name="tb_hv" x="709" y="2" w="52" h="52" image="icon_hv_fault" visible="true"/>
+    <image name="tb_brake" x="771" y="2" w="52" h="52" image="icon_brake_fault" visible="true"/>
+    <image name="tb_epb_on2" x="837" y="2" w="52" h="52" image="icon_epb_on_2" visible="true"/>
+    <image name="tb_epb" x="901" y="2" w="52" h="52" image="icon_epb_on"/>
+    <image name="tb_vehicle" x="962" y="2" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
     <image name="tb_eps_red" x="744" y="60" w="52" h="52" image="icon_eps_fault_red" visible="true"/>
     <image name="tb_eps" x="744" y="60" w="52" h="52" image="icon_eps_fault" visible="true"/>
     <image name="tb_seatbelt" x="798" y="60" w="52" h="52" image="icon_seatbelt" visible="true"/>
@@ -42,7 +42,7 @@
     <label name="bb_odo_label" x="968" y="12" w="50" h="38" style="bb_label" text="ODO"/>
   </view>
   <!-- ===== 左 dock ===== -->
-  <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="10">
+  <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="true" drag_threshold="1000000">
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
@@ -87,7 +87,7 @@
     <button name="dk_phone" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_phone_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_phone_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_phone_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <!-- ===== 右列按钮 ===== -->
-  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true">
+  <slide_view name="rp_slider" x="690" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="right_bg1" style:normal:bg_image_draw_type="scale" sensitive="true" drag_threshold="1000000">
     <!-- 车图页 -->
     <view name="rp_car_page" x="0" y="0" w="100%" h="100%">
       <image name="carModel" x="41" y="32" w="230" h="230" draw_type="default" image="car_closed_doors_preview"/>
@@ -127,10 +127,12 @@
   <!-- ===== 中央仪表 ===== -->
   <view name="dash_view" x="303" y="91" w="418" h="418">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
-    <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
-    <label name="dash_gear" x="159" y="81" w="100" h="60" style="dash_gear" text="D"/>
-    <image_value name="dash_speed_img" x="89" y="134" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
-    <label name="dash_unit" x="149" y="284" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
+    <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
+    <!-- 左环：功率为负（回馈）时显示，从 12 点位逆时针画弧，弧色图 dashboard_regen_n -->
+    <progress_circle max="360" name="dash_ring_regen" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_regen_n" counter_clock_wise="true" value="0"/>
+    <label name="dash_gear" x="159" y="68" w="100" h="60" style="dash_gear" style:normal:font_size="50" style:normal:border_width="1" text="D"/>
+    <image_value name="dash_speed_img" x="89" y="132" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
+    <label name="dash_unit" x="149" y="288" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
   </view>
   <!-- ===== 右面板（右列按钮驱动） ===== -->
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
@@ -150,7 +152,7 @@
     <view name="st_card" x="229" y="18" w="620" h="400" style:normal:bg_image="setting_bg" style:normal:bg_image_draw_type="default">
       <label name="st_card_title" x="50" y="20" w="490" h="48" style="st_title" tr_text="st_lang_title"/>
       <image name="st_card_line" x="40" y="78" w="510" h="2" image="setting_line"/>
-      <slide_view name="st_card_slider" x="40" y="92" w="510" h="286" vertical="false" animating_time="300" auto_play="0">
+      <slide_view name="st_card_slider" x="40" y="92" w="510" h="286" vertical="false" animating_time="300" auto_play="0" drag_threshold="1000000">
         <view name="st_pg_language" x="0" y="0" w="100%" h="100%">
           <button name="st_lang_zh" x="15" y="20" w="480" h="72" style="opt_pill_on" focusable="true" style:pressed:font_size="32" text="中文"/>
           <button name="st_lang_en" x="15" y="120" w="480" h="72" style="opt_pill" focusable="true" text="English"/>
@@ -208,7 +210,7 @@
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>
-      <slide_view name="rs_body" x="305" y="0" w="307" h="320" vertical="false" animating_time="300" auto_play="0">
+      <slide_view name="rs_body" x="305" y="0" w="307" h="320" vertical="false" animating_time="300" auto_play="0" drag_threshold="1000000">
         <!-- 列表页：分隔线由底图提供，行由 radio_view.c 动态创建 -->
         <view name="rs_pg_list" x="0" y="0" w="100%" h="100%">
           <scroll_view name="rs_list" x="8" y="6" w="291" h="246" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false"/>
@@ -216,13 +218,13 @@
         </view>
         <!-- 调频页：近实底遮罩条盖住底图列表网格线（设计图1.3.2无网格），四位滚轮调频 -->
         <view name="rs_pg_tune" x="0" y="0" w="100%" h="100%">
-          <view name="rs_tune_bg" x="0" y="0" w="307" h="320" style:normal:bg_color="#FFFFFFF2" style:normal:border_color="#C9BFF0" style:normal:border_width="2" style:normal:border="top|bottom"/>
-          <text_selector name="rs_ts_1" visible_nr="3" loop_options="false" x="18" y="112" w="42" h="104" style="rs_ts" style:normal:font_size="20" style:normal:highlight_font_size="35" options="0-1"/>
-          <text_selector name="rs_ts_2" visible_nr="3" loop_options="false" x="67" y="112" w="42" h="104" style="rs_ts" options="0-9"/>
-          <label name="rs_dot" x="166" y="159" w="16" h="36" style="panel_text" text="."/>
-          <text_selector name="rs_ts_3" visible_nr="3" loop_options="false" x="115" y="112" w="42" h="104" style="rs_ts" options="0-9"/>
-          <text_selector name="rs_ts_4" visible_nr="3" loop_options="false" x="180" y="112" w="42" h="104" style="rs_ts" options="0-9"/>
-          <label name="rs_unit" x="233" y="146" w="64" h="36" style="panel_text" text="MHz"/>
+          <view name="rs_tune_bg" x="0" y="0" w="307" h="320" style:normal:bg_color="#FFFFFFF2" style:normal:border_color="#C9BFF0" style:normal:border_width="2" style:normal:border="top|bottom" disg:hide="true" visible="false"/>
+          <text_selector name="rs_ts_1" visible_nr="3" loop_options="false" x="17" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-1"/>
+          <text_selector name="rs_ts_2" visible_nr="3" loop_options="false" x="75" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-9"/>
+          <label name="rs_dot" x="183" y="153" w="16" h="36" style="panel_text" text="."/>
+          <text_selector name="rs_ts_3" visible_nr="3" loop_options="false" x="132" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-9"/>
+          <text_selector name="rs_ts_4" visible_nr="3" loop_options="false" x="201" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-9"/>
+          <label name="rs_unit" x="255" y="146" w="45" h="36" style="panel_text" text="MHz"/>
         </view>
       </slide_view>
     </view>

@@ -10,8 +10,9 @@
 #include "common.h"
 
 static widget_t* s_gear = NULL;
-static widget_t* s_speed_img = NULL;  
-static widget_t* s_ring = NULL;       
+static widget_t* s_speed_img = NULL;
+static widget_t* s_ring = NULL;        // dash_ring       右环：正功率顺时针弧（12 点位起）
+static widget_t* s_ring_regen = NULL;  // dash_ring_regen 左环：负功率逆时针弧（回馈）
 static widget_t* s_unit = NULL;
 
 
@@ -45,9 +46,37 @@ static void dash_render_speed(void) {
     if (s_speed_img != NULL) {
         image_value_set_value(s_speed_img, dash_display_value(s_shown_speed));
     }
-    if (s_ring != NULL) {
-        progress_circle_set_value(s_ring,
-            (float_t)s_shown_speed * ANGLE_MAX / SPEED_MAX);
+}
+
+/* 功率弧渲染：速度与功率已分离——右环只跟正功率顺时针，左环只跟负功率逆时针
+ * （回馈），按符号互斥显隐，0 时两环全隐。
+ */
+static int s_power_side = 0;   /* 当前显示侧：1=右环(正) -1=左环(负) 0=双隐 */
+
+static void dash_render_power(int32_t power) {
+    int side = (power > 0) ? 1 : ((power < 0) ? -1 : 0);
+    int32_t mag = (power < 0) ? -power : power;
+    int32_t full = (power < 0) ? (-POWER_MIN) : POWER_MAX;
+    int32_t angle = 0;
+    widget_t* ring = (side > 0) ? s_ring : ((side < 0) ? s_ring_regen : NULL);
+
+    if (mag > full) mag = full;
+    angle = (int32_t)((float_t)mag * ANGLE_MAX / full);
+
+    if (side != s_power_side) {
+        widget_t* out = (s_power_side > 0) ? s_ring
+                      : ((s_power_side < 0) ? s_ring_regen : NULL);
+        if (out != NULL) {
+            widget_set_visible(out, FALSE, FALSE);
+            progress_circle_set_value(out, 0);
+        }
+        s_power_side = side;
+    }
+
+    if (ring != NULL) {
+        widget_set_visible(ring, side != 0, FALSE);
+        // progress_circle_set_value(ring, (float_t)angle);
+        widget_animate_value_to(ring, (float_t)angle, 200);
     }
 }
 
@@ -126,6 +155,9 @@ static void on_dash_changed(void* ctx, const void* value) {
         dash_set_speed((int32_t)m->speed,
                        checkself_get_state() != (int)CHECK_STATE_FINISHED);
     }
+    if (ch->field == DASHBOARD_FIELD_POWER) {
+        dash_render_power((int32_t)m->power);
+    }
     if (ch->field == DASHBOARD_FIELD_GEAR && s_gear != NULL) {
         widget_set_text_utf8(s_gear, gear_text(m->gear));
     }
@@ -137,20 +169,20 @@ ret_t dash_view_init(widget_t* win) {
     s_gear = widget_lookup(win, "dash_gear", TRUE);
     s_speed_img = widget_lookup(win, "dash_speed_img", TRUE);
     s_ring = widget_lookup(win, "dash_ring", TRUE);
+    s_ring_regen = widget_lookup(win, "dash_ring_regen", TRUE);
     s_unit = widget_lookup(win, "dash_unit", TRUE);
 
     MVVM_BIND(win, dashboard_vm_emitter(), on_dash_changed);
     /* settings_vm_init 在 home_page.c 中先于视图 init 执行，此处订阅安全 */
     MVVM_BIND(win, settings_vm_get_emitter(), on_settings_unit_change);
 
-    /* 常驻步进定时器：一次创建永不自删（tick 内追平即空转），避免车速高频
-     * 变化时反复 timer_add/remove 的 TKMEM 分配释放开销 */
+    /* 常驻步进定时器 */
     s_ramp_timer = timer_add(on_ramp_tick, NULL, SPEED_RAMP_TICK_MS);
 
-    // 初始快照（直通：初值不存在跳变观感）
     m = dashboard_model_get_data();
     if (s_gear != NULL) widget_set_text_utf8(s_gear, gear_text(m->gear));
     dash_set_speed((int32_t)m->speed, TRUE);
+    dash_render_power((int32_t)m->power);
     return RET_OK;
 }
 
@@ -163,7 +195,9 @@ ret_t dash_view_deinit(void) {
     s_gear = NULL;
     s_speed_img = NULL;
     s_ring = NULL;
+    s_ring_regen = NULL;
     s_unit = NULL;
+    s_power_side = 0;
     s_shown_speed = 0;
     s_target_speed = 0;
     s_ramp_ticks = 0;

@@ -23,6 +23,7 @@
 #include "can_module/hcn_can_tx.h"
 #include "can_module/hcn_can_sig.h"
 #include "log/hcn_log.h"
+#include "vehicle_param/vehicle_param.h"
 #include "storage_param2/hcn_mile_param.h"
 #if defined(HCN_NOR_FLASH_PARAM_ENABLE)
 #include "storage_param1/hcn_usr_param.h"
@@ -358,7 +359,7 @@ static void can_txdemo_thread(void *param) {
 }
 
 #endif /* HCN_CAN_TX_ENABLE */
-
+ 
 int can_msg_tx_msg_init(CanPort_t *cap) {
     if (!cap) {
         hcn_log_error("can port is null!\n");
@@ -366,6 +367,7 @@ int can_msg_tx_msg_init(CanPort_t *cap) {
     }
 
 #ifdef HCN_CAN_TX_ENABLE
+    vehicle_set_data(VEH_AUTO_HEADLIGH, 1);  ///< 默认自动大灯开启(矩阵 Initial Value 0x3)
     int ret = xTaskCreate(can_txdemo_thread,
                      "can_tx_cycle",
                      configMINIMAL_STACK_SIZE,

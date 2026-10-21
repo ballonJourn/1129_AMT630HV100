@@ -504,7 +504,7 @@ static int parse_can_msg_212(const uint8_t *buf, uint8_t size) {
     ///< BCM_12V_LowBatteryFailure: byte2 bit16, 1bit
     can_store_raw(VEH_BATT_12V_LOW, can_sig_get(buf, 16, 1));
     ///< BCM_SunSensorStatus: byte2 bit17, 2bit
-    can_store_raw(VEH_AUTO_HEADLIGH, can_sig_get(buf, 17, 2));
+    can_store_raw(VEH_SUN_SENSOR, can_sig_get(buf, 17, 2));
     ///< BCM_PowerOffScreenPreSleepstatus: byte2 bit22, 1bit
     can_store_raw(VEH_SCREEN_PRE_SLEEP, can_sig_get(buf, 22, 1));
     return 0;

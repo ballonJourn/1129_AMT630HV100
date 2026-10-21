@@ -11,7 +11,8 @@ ret_t light_model_init(void) {
     if (g_is_init) return RET_OK;
 
     memset(&g_model, 0x00, sizeof(g_model));
-    g_model.mode = LIGHT_MODE_OFF;
+    /* 上电默认自动档：rp_lt_auto 选中高亮（不发 CAN——CAN 侧按自身上电恢复流程） */
+    g_model.mode = LIGHT_MODE_AUTO;
 
     mvvm_emitter_init(&g_emitter, "light.model");
     g_is_init = TRUE;
@@ -28,5 +29,7 @@ ret_t light_model_set_mode(light_mode_e mode) {
 
     g_model.mode = mode;
     mvvm_emitter_emit(&g_emitter, &g_model);
+
+
     return RET_OK;
 }

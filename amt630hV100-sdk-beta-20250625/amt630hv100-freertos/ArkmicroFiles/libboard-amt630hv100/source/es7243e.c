@@ -14,6 +14,12 @@
 #define ES7243E_SLAVE_ADDR_RADIO			0x12	/* 收音采录 */
 #define ES7243E_CLIENT_NUM					2
 
+/* PGA 模拟增益(reg 0x20/0x21,驱动注释 min:0x01 max:0x1e):
+ * MIC 远场拾音保持高增益;收音链输入是调谐器模块输出(电平高),
+ * 高增益把调谐器噪声底一并放大,听感为节目底下持续沙沙——按实例区分 */
+#define ES7243E_PGA_GAIN_MIC				0x1c	/* 通话拾音链保持原值 */
+#define ES7243E_PGA_GAIN_RADIO				0x0c	/* 收音降噪 A/B 用,若节目过小可上调 */
+
 typedef enum adc_data_select {
 	ADC_OUTPUT_L_R,
 	ADC_OUTPUT_L_L,
@@ -56,6 +62,7 @@ typedef struct es7243e_private_data {
 	int mclk;
 	int fmt;
 	int mute;
+	unsigned char pgain;   /* PGA 模拟增益(reg 0x20/0x21),按实例赋值 */
 	adc_private adc_priv;
 } es7243e_client;
 
@@ -426,8 +433,8 @@ static int es7243e_init_regs(es7243e_client *client)
 		es7243e_i2c_write(client, 0x1C, 0x44);
 		es7243e_i2c_write(client, 0x1E, 0x00);
 		es7243e_i2c_write(client, 0x1F, 0x0C);
-		es7243e_i2c_write(client, 0x20, 0x1c);//default:0x19  Analog gain(min:0x01	 max:0x1e)
-		es7243e_i2c_write(client, 0x21, 0x1c);//default:0x19  Analog gain(min:0x01	 max:0x1e)
+		es7243e_i2c_write(client, 0x20, client->pgain);//Analog gain(min:0x01	 max:0x1e)
+		es7243e_i2c_write(client, 0x21, client->pgain);//Analog gain(min:0x01	 max:0x1e)
 		es7243e_i2c_write(client, 0x00, 0xC0);
 		es7243e_i2c_write(client, 0x01, 0x3A);
 		es7243e_i2c_write(client, 0x16, 0x3F);
@@ -470,8 +477,8 @@ static int es7243e_init_regs(es7243e_client *client)
 		es7243e_i2c_write(client, 0x1C, 0x44);
 		es7243e_i2c_write(client, 0x1E, 0x00);
 		es7243e_i2c_write(client, 0x1F, 0x0C);
-		es7243e_i2c_write(client, 0x20, 0x19);
-		es7243e_i2c_write(client, 0x21, 0x19);
+		es7243e_i2c_write(client, 0x20, client->pgain);
+		es7243e_i2c_write(client, 0x21, client->pgain);
 		es7243e_i2c_write(client, 0x00, 0x80);
 		es7243e_i2c_write(client, 0x01, 0x3A);
 		es7243e_i2c_write(client, 0x16, 0x3F);
@@ -702,6 +709,8 @@ static int es7243e_probe(struct i2c_adapter *adap, struct snd_soc_dai_ops *ops)
 		memset(client, 0, sizeof(es7243e_client));
 		client->adap = adap;
 		client->slave_addr = addr[i];
+		client->pgain = (addr[i] == ES7243E_SLAVE_ADDR_RADIO)
+					? ES7243E_PGA_GAIN_RADIO : ES7243E_PGA_GAIN_MIC;
 		g_es7243e_clients[i] = client;
 	}
 	g_es7243e_sel = 0;
@@ -767,4 +776,36 @@ int es7243e_select(int index)
 	       g_es7243e_client->slave_addr);
 	return 0;
 }
+
+/* 查询/设置当前实例 PGA 模拟增益(reg 0x20/0x21,0x01~0x1e)。
+ * gain < 0 只查询;否则写入并更新 client->pgain(实例重新初始化后仍生效)。
+ * 收音降噪调参用(FM 播放中调用,当前实例即收音 0x12)。
+ * 返回值:成功=当前增益,失败<0。 */
+int es7243e_pgain(int gain)
+{
+	es7243e_client *client = g_es7243e_client;
+
+	if (!client)
+	{
+		printf("%s, no active client\n", __func__);
+		return -1;
+	}
+
+	if (gain >= 0)
+	{
+		if ((gain < 0x01) || (gain > 0x1e))
+		{
+			printf("%s, gain out of range 0x01-0x1e\n", __func__);
+			return -2;
+		}
+		client->pgain = (unsigned char)gain;
+		es7243e_i2c_write(client, 0x20, client->pgain);
+		es7243e_i2c_write(client, 0x21, client->pgain);
+	}
+
+	printf("es7243e[%d] addr 0x%02x pgain=0x%02x\n",
+	       g_es7243e_sel, client->slave_addr, client->pgain);
+	return client->pgain;
+}
+
 #endif

@@ -582,4 +582,5 @@ int get_carback_status(void);
 #define ES7243E_IDX_MIC		(0)	/* MIC 采集 */
 #define ES7243E_IDX_RADIO	(1)	/* 收音采录 */
 int  es7243e_select(int index);	/* 切换当前操作的 ES7243E 并重新初始化(切换需配合外部 mux 与延时) */
+int  es7243e_pgain(int gain);	/* 查询(gain<0)/设置当前实例 PGA 模拟增益(0x01-0x1e) */
 #endif

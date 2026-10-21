@@ -11,7 +11,8 @@
 *
 * External API are as follows:
 * 1.ad82128b_init();            打开 I2C 适配器(芯片初始化延迟到 pa_start)
-* 2.ad82128b_pa_start();        芯片初始化(要求 I2S BCLK/LRCK 已稳定)+播放解静音(0x02=0x00)
+* 2.ad82128b_pa_start();        芯片初始化(要求 I2S BCLK/LRCK 已稳定)+保持静音(0x02=0x40,
+*                               解静音由上层 apply_volume 两段式统一执行)
 * 3.ad82128b_pa_stop();         静音(0x02=0x40)+ 35ms 延时,可选掉电(AD82128B_POWER_DOWN_EN)
 * 4.ad82128b_set_volume(v);     音量寄存器 0x03,0~0xFF(-103.5~+24dB,0.5dB/step)
 * 5.ad82128b_set_mute(m);       静音寄存器 0x02 直写(0x40=静音/0x00=正常)
@@ -712,7 +713,6 @@ static int ad82128b_chip_init(void)
 {
 	unsigned char reg_data;
 	unsigned char id_reg;
-	unsigned char reg_0x02 = 0x00;	/* 0x02 表值暂存:循环中屏蔽,末尾统一设置 */
 	int i;
 
 	/* 上电起点:先确保 PD 为低(shutdown),对齐参考驱动 probe 阶段的
@@ -721,6 +721,12 @@ static int ad82128b_chip_init(void)
 	MS_DELAY(10);
 	AD_PD_SET(1);			/* PD 拉高,退出掉电 */
 	MS_DELAY(40);	/* fae_ref: PD 拉高后 40ms */
+
+	/* PD 退出掉电后立即置硬件静音(尽力而为,此时 I2C 偶发 NACK 不致命):
+	 * 软复位后 0x02 默认可能为解除静音,若不先静音,后续约 880ms 的寄存器表
+	 * +RAM 下载期间输出级导通,I2S1 上已在跑的环回信号随各级使能溢出,即
+	 * 冷启动首播 "Pu" 声的来源。解静音统一由上层 am_pa_apply_volume 两段式执行。 */
+	ad_i2c_write(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE);
 
 	/* software reset: 先清位,再置位 */
 	if (ad_i2c_update_bits(AD82128B_STATE_CTRL5_REG,
@@ -754,8 +760,7 @@ static int ad82128b_chip_init(void)
 	for (i = 0; i < (int)AD82128B_REGISTER_COUNT; i++) {
 		reg_data = m_reg_tab[i][1];
 
-		if (m_reg_tab[i][0] == 0x02) {	/* State_Control_3:开始时先屏蔽不写,末尾再设 */
-			reg_0x02 = reg_data;
+		if (m_reg_tab[i][0] == 0x02) {	/* State_Control_3:全程不随表写(保持静音) */
 			continue;
 		}
 
@@ -804,10 +809,11 @@ static int ad82128b_chip_init(void)
 	/* RAM 下载完成,恢复错误锁存(见上文 0x4F 说明) */
 	ad_i2c_write(0x4F, 0x00);
 
-	/* reg 0x02(State_Control_3)统一设置:表循环中已屏蔽跳过(避免与
-	 * 批量写混在一起),此处按表值写入(0x00=正常输出/0x40=静音);
-	 * 播放时 pa_start 会再写一次 0x00 确保出声 */
-	ad_i2c_write(AD82128B_STATE_CTRL3_REG, reg_0x02);
+	/* 初始化全程保持硬件静音(0x40):不再按表值(0x00)在此解静音——
+	 * 此刻 I2S1 上已有约 1.4s 的环回信号,提前出声即冷启动首播 "Pu" 声。
+	 * 解静音统一由上层 am_pa_apply_volume 两段式(近 -∞ -> 目标音量)执行;
+	 * 播放稳态 0x02=0x00 的 FAE 口径不变。 */
+	ad_i2c_write(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE);
 
 	g_init_finish = 1;
 	ad_printf("chip init ok (chip_sync=%d)", g_chip_sync);
@@ -852,13 +858,10 @@ int ad82128b_pa_start(void)
 					AD82128B_CHIP_SYNC_EN, 0);
 	}
 
-	/* 播放出声:reg 0x02 写 0x00(0x40=静音)。FAE 确认该位需要
-	 * 主机在播放时写 0x00;直写全字节(该寄存器其余位按初始化表均为 0,
-	 * 芯片可能自动置位 mute,读改写不可靠) */
-	if (ad_i2c_write(AD82128B_STATE_CTRL3_REG, 0x00) != AD_OK) {
-		ad_printf("play unmute write 0x02 fail");
-		return AD_FAIL;
-	}
+	/* 此处不再解静音:写入 0x02=0x40 保持静音,由上层 am_pa_apply_volume 在
+	 * 音量(近 -∞ 起步)就位后统一解除(anti-pop)。播放稳态 0x02=0x00 的
+	 * FAE 口径不变。此后 dump(pa start) 显示 0x02=0x40 属预期。 */
+	ad_i2c_write(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE);
 
 	ad_dump_key_regs("pa start");
 

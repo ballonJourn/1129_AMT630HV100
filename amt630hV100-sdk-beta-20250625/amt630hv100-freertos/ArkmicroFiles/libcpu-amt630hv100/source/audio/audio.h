@@ -178,6 +178,8 @@ int audio_register(struct audio_device *audio);
 void audio_tx_complete(struct audio_device *audio);
 int audio_rx_complete(struct audio_device *audio);
 void audio_rx_done(struct audio_device *audio, uint8_t *pbuf, size_t len);
+///< 回放饿死计数(队列空发零帧的次数,听感断续排查用;id = I2S_ID0/I2S_ID1)
+uint32_t ulAudioGetReplayUnderrun(int id);
 struct audio_device *audio_dev_open(uint32_t oflag);
 int audio_dev_close(struct audio_device *audio, uint32_t oflag);
 size_t audio_dev_read(struct audio_device *audio, void *buffer, size_t size);

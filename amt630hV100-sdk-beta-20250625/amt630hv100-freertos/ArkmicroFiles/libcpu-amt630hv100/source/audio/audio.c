@@ -18,6 +18,18 @@ struct audio_queue_data
 
 struct audio_device *audio_dev[I2S_NUMS] = {NULL, NULL};
 
+/* 回放饿死计数(每设备):队列空时硬件发零帧(听感断续),该事件默认无日志,
+ * 用计数器暴露给调试接口排查断续问题 */
+static volatile uint32_t s_replay_underrun[I2S_NUMS] = {0};
+
+uint32_t ulAudioGetReplayUnderrun(int id)
+{
+    if ((id < 0) || (id >= I2S_NUMS)) {
+        return 0;
+    }
+    return s_replay_underrun[id];
+}
+
 static int audio_send_replay_frame(struct audio_device *audio)
 {
     int result = 0;
@@ -43,6 +55,16 @@ static int audio_send_replay_frame(struct audio_device *audio)
 			return 0;
         }
 
+        /* 设备已停(audio_replay_stop 完成,activated=false):不再发零帧/
+         * transmit——transmit 会重新武装 guard 定时器,形成 timeout->
+         * tx_complete->零帧->transmit 自激循环(timeout 200ms 一次刷屏,
+         * 直到下次起播才被真实 DMA 完成打断)。正常播放(activated=true)
+         * 的饿死零帧路径不受影响;起播首帧走队列非空的真实数据路径。 */
+        if (audio->replay->activated != true) {
+            return 0;
+        }
+
+        s_replay_underrun[audio->id]++;     ///< 饿死:本次块发零帧(静音),听感即断续
         /* send zero frames */
         memset(&buf_info->buffer[audio->replay->pos], 0, dst_size);
 
@@ -212,7 +234,7 @@ static int audio_replay_stop(struct audio_device *audio)
 
         /* waiting for the remaining data transfer to complete */
 		xQueueReset(audio->replay->cmp);
-		xQueueReceive(audio->replay->cmp, NULL, pdMS_TO_TICKS(2000));
+		xQueueReceive(audio->replay->cmp, NULL, pdMS_TO_TICKS(200)); /* 兜底 200ms:先断数据源后关回放时,排空通知毫秒级即到达 */
         audio->replay->event &= ~REPLAY_EVT_STOP;
 
         /* stop playback hardware device */

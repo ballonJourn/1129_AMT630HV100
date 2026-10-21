@@ -1,4 +1,7 @@
 // src/view/home_view/ac_view.c — 空调右面板视图：模式行/风量/内外循环
+// 纯状态驱动（MVVM）：订阅 ac_vm emitter，选中高亮只随 model 快照（usr_param
+// 轮询镜像）刷新——点击仅发 CAN 意图（ac_vm_send_*），设置不成功状态不变、
+// UI 不变色。初值按当前快照（上电 CAN 侧自行恢复并发送）。
 #include "ac_view.h"
 #include "awtk.h"
 #include "MVVM/viewModel/ac_vm.h"
@@ -6,17 +9,17 @@
 
 typedef struct {
     const char* name;
-    ac_mode_e   mode;
+    uint8_t     key;   /* HCN_PARAM_AC_MODE 参数值（注意与旧 ac_mode_e 序不同） */
     const char* icon_n;
     const char* icon_p;
 } ac_row_t;
 
 static const ac_row_t s_rows[] = {
-    { "rp_ac_off",     AC_MODE_OFF,     "btn_fan_off_n", "btn_fan_off_p" },
-    { "rp_ac_vent",    AC_MODE_VENT,    "btn_fan_n",     "btn_fan_p" },
-    { "rp_ac_cool",    AC_MODE_COOL,    "btn_ac_n",      "btn_ac_p" },
-    { "rp_ac_heat",    AC_MODE_HEAT,    "btn_warm_n",    "btn_warm_p" },
-    { "rp_ac_defrost", AC_MODE_DEFROST, "btn_defrost_front_n", "btn_defrost_front_p" },
+    { "rp_ac_off",     0, "btn_fan_off_n",      "btn_fan_off_p" },
+    { "rp_ac_vent",    5, "btn_fan_n",          "btn_fan_p" },   /* 通风 */
+    { "rp_ac_cool",    1, "btn_ac_n",           "btn_ac_p" },    /* 制冷 */
+    { "rp_ac_heat",    2, "btn_warm_n",         "btn_warm_p" },  /* 制热 */
+    { "rp_ac_demist",  4, "btn_defrost_front_n", "btn_defrost_front_p" }, /* 除雾 */
 };
 
 static widget_t* s_row_widgets[5];
@@ -31,23 +34,24 @@ static void refresh_rows(void) {
     const char* fan_p[] = { "icon_wind_1_p", "icon_wind_2_p", "icon_wind_3_p" };
     const char* fan_n[] = { "icon_wind_1_n", "icon_wind_2_n", "icon_wind_3_n" };
 
+    if (m == NULL) return;
+
     for (i = 0; i < 5; i++) {
         widget_t* w = s_row_widgets[i];
         bool_t on = FALSE;
         if (w == NULL) continue;
-        on = (m->mode == s_rows[i].mode);
+        on = (m->mode == s_rows[i].key);
         widget_set_prop_str(w, WIDGET_PROP_STYLE, on ? "mode_row_on" : "mode_row");
         widget_set_style_str(w, "normal:bg_image", on ? s_rows[i].icon_p : s_rows[i].icon_n);
     }
-    // 风量
+    /* 风量：0:Off 1~3，直值刷新 */
     for (j = 0; j < 3; j++) {
         bool_t on = FALSE;
         if (s_fan[j] == NULL) continue;
-        on = (m->fan_level == (j + 1)) && m->mode != AC_MODE_OFF;
+        on = (m->fan_level == (uint8_t)(j + 1));
         widget_set_style_str(s_fan[j], "normal:icon", on ? fan_p[j] : fan_n[j]);
-        // widget_set_visible(s_fan[j], m->mode != AC_MODE_OFF, FALSE);
     }
-    // 内外循环
+    /* 内外循环：选中侧亮 _p 图 */
     if (s_air_ext != NULL) {
         widget_set_style_str(s_air_ext, "normal:icon",
                              m->air_internal ? "icon_air_external_n" : "icon_air_external_p");
@@ -58,32 +62,24 @@ static void refresh_rows(void) {
     }
 }
 
+/* 点击 = 仅发 CAN 意图：不直接刷新，状态实际变化由 model 轮询 emit 驱动 */
 static ret_t on_row_clicked(void* ctx, event_t* e) {
     (void)e;
-    return ac_vm_set_mode((ac_mode_e)(intptr_t)ctx);
+    return ac_vm_send_ac_mode((uint8_t)(intptr_t)ctx);
 }
 
 static ret_t on_fan_clicked(void* ctx, event_t* e) {
-    int level = (int)(intptr_t)ctx;
-    int dir = 0;
-    const ac_model_t* m = NULL;
     (void)e;
-    m = ac_vm_get_data();
-    dir = level > (int)m->fan_level ? 1 : -1;
-    // 直接点选目标档位：步进到目标；
-    while ((int)ac_vm_get_data()->fan_level != level) {
-        ac_vm_step_fan(dir);
-    }
-    return RET_OK;
+    return ac_vm_send_blower_level((uint8_t)(intptr_t)ctx);   /* 1~3（矩阵 0 被拒，UI 不发 0） */
 }
-
 
 static ret_t on_air_clicked(void* ctx, event_t* e) {
     bool_t want_internal = (ctx != NULL);
     const ac_model_t* m = ac_vm_get_data();
     (void)e;
+    /* 已是目标态不重复发（保持原交互） */
     if ((m->air_internal ? TRUE : FALSE) != want_internal) {
-        return ac_vm_toggle_air_cycle();
+        return ac_vm_send_intake_air(want_internal ? 1 : 0);
     }
     return RET_OK;
 }
@@ -101,7 +97,7 @@ ret_t ac_view_init(widget_t* win) {
     for (i = 0; i < 5; i++) {
         s_row_widgets[i] = widget_lookup(win, s_rows[i].name, TRUE);
         if (s_row_widgets[i] != NULL) {
-            MVVM_BIND_CLICK(s_row_widgets[i], on_row_clicked, (void*)(intptr_t)s_rows[i].mode);
+            MVVM_BIND_CLICK(s_row_widgets[i], on_row_clicked, (void*)(intptr_t)s_rows[i].key);
         }
     }
     s_fan[0] = widget_lookup(win, "rp_fan_1", TRUE);

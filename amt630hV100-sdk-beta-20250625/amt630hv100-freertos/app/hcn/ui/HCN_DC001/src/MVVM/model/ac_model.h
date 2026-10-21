@@ -1,4 +1,7 @@
-// src/MVVM/model/ac_model.h — 空调数据域（模拟数据，接真数据只改本层）
+// src/MVVM/model/ac_model.h — 空调状态域（usr_param 掉电记忆的轮询镜像）
+// 状态源 = usr_param（CAN 0x348 请求的持久化副本，can_tx_set_xxx 写入时由 mw
+// 同步落盘）；model 500ms 轮询镜像 + diff emit。UI 不直写 model：点击经 ac_vm
+// 只发 CAN 意图，状态实际变化（设置不成功则参数不变、UI 不变色）经轮询反映。
 #ifndef AC_MODEL_H
 #define AC_MODEL_H
 
@@ -6,41 +9,27 @@
 
 BEGIN_C_DECLS
 
-// 风量档位数：档位取值 1..AC_FAN_LEVELS
+// 风量档位：1..AC_FAN_LEVELS（0=Off 亦为合法状态值，来自参数直读）
 #define AC_FAN_LEVELS 3
-
-typedef enum {
-    AC_MODE_OFF = 0,
-    AC_MODE_VENT,     // 通风
-    AC_MODE_COOL,     // 制冷
-    AC_MODE_HEAT,     // 制热
-    AC_MODE_DEFROST,  // 除雾
-    AC_MODE_MAX,
-} ac_mode_e;
 
 // 变更字段标识，由 VM 层 diff 后转发给视图。
 typedef enum {
     AC_FIELD_MODE = 0,
-    AC_FIELD_FAN,        // 风量 1..AC_FAN_LEVELS
+    AC_FIELD_FAN,        // 风量 0:Off 1..AC_FAN_LEVELS
     AC_FIELD_AIR_CYCLE,  // TRUE=内循环
     AC_FIELD_MAX,
 } ac_field_e;
 
 typedef struct {
-    ac_mode_e mode;
-    uint8_t   fan_level;    // 1..AC_FAN_LEVELS
-    bool_t    air_internal; // TRUE=内循环
+    uint8_t mode;         /* HCN_PARAM_AC_MODE：0:关 1:制冷 2:制热 3:除霜 4:除雾 5:通风 */
+    uint8_t fan_level;    /* HCN_PARAM_BLOWER_LEVEL_STATE：0:Off 1..AC_FAN_LEVELS */
+    bool_t  air_internal; /* HCN_PARAM_INTAKE_AIR_STATE==1（内循环） */
 } ac_model_t;
 
-ret_t              ac_model_init(void);
-mvvm_emitter_t*    ac_model_get_emitter(void);
+ret_t              ac_model_init(void);   /* 幂等；启动 500ms 轮询 */
+void               ac_model_deinit(void);
+mvvm_emitter_t*    ac_model_get_emitter(void);   /* emit 载荷 = const ac_model_t* 快照指针 */
 const ac_model_t*  ac_model_get_data(void);
-ret_t              ac_model_set(ac_field_e field, const void* value);
-
-// 领域动作：页面/VM 不直接改内部状态，统一走这些接口。
-ret_t ac_model_set_mode(ac_mode_e mode);
-ret_t ac_model_step_fan(int dir);            // 风量 1..AC_FAN_LEVELS 环形步进
-ret_t ac_model_toggle_air_cycle(void);
 
 END_C_DECLS
 #endif

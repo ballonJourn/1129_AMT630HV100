@@ -3,6 +3,7 @@
 #include "vehicle_data.h"
 #include "view/home_view/common.h"
 #include "vehicle_param/vehicle_param.h"
+#include "storage_param1/hcn_usr_param.h"
 
 #if !ON_PC_CACLE
 #include "common/version/hcn_version.h"
@@ -163,6 +164,38 @@ int32_t vehicle_get_data_endurance()
 #endif
 
     return 0 ;
+}
+
+/* ===== 空调状态读取（掉电记忆 usr_param；can_tx_set_xxx 写入时同步持久化） ===== */
+
+uint8_t vehicle_get_param_ac_mode(void)
+{
+    uint8_t value = 0;
+#if !ON_PC_CACLE
+    if (get_hcn_usr_param(HCN_PARAM_AC_MODE, &value))
+        return value;
+#endif
+    return 0;   /* PC 桩默认关闭 */
+}
+
+uint8_t vehicle_get_param_blower_level(void)
+{
+    uint8_t value = 0;
+#if !ON_PC_CACLE
+    if (get_hcn_usr_param(HCN_PARAM_BLOWER_LEVEL_STATE, &value))
+        return value;
+#endif
+    return 0;   /* PC 桩默认 Off */
+}
+
+uint8_t vehicle_get_param_intake_air(void)
+{
+    uint8_t value = 0;
+#if !ON_PC_CACLE
+    if (get_hcn_usr_param(HCN_PARAM_INTAKE_AIR_STATE, &value))
+        return value;
+#endif
+    return 0;   /* PC 桩默认外循环 */
 }
 
 //mode  0：day 1:night

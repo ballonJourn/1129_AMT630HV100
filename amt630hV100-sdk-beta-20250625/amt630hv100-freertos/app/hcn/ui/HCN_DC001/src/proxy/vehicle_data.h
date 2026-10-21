@@ -92,4 +92,9 @@ const char* veicle_get_data_mcu_ver();
 
 void vehicle_set_ota_page_state(int32_t state);
 
+/* ===== 空调状态（掉电记忆 usr_param，对应 CAN 0x348 请求；PC 桩返回默认值） ===== */
+uint8_t vehicle_get_param_ac_mode(void);       /* 0:关闭 1:制冷 2:制热 3:除霜 4:除雾 5:通风 */
+uint8_t vehicle_get_param_blower_level(void);  /* 风机等级 0:Off 1~3:Level1~3 */
+uint8_t vehicle_get_param_intake_air(void);    /* 进气循环 0:Fresh外循环 1:Recirc内循环 */
+
 #endif

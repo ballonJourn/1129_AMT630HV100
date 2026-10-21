@@ -1,7 +1,25 @@
-// src/MVVM/viewModel/ac_vm.c
+// src/MVVM/viewModel/ac_vm.c — 空调 VM：diff 转发 model 状态 + CAN 意图发送。
+// 动作只发 CAN（mw 内部同步持久化参数），不写 model；UI 刷新由 model 轮询参数
+// 实际变化驱动——设置不成功参数不变，UI 不变色。
 #include "ac_vm.h"
 #include "awtk.h"
 #include "MVVM/model/ac_model.h"
+#include "proxy/vehicle_data.h"   /* ON_PC_CACLE（PC 默认 1，目标机工程定义 0） */
+
+/* ===== 空调控制 CAN 发送 =====
+ * 值定义见 mw/can_module/hcn_can_tx.h：ac_mode 0~5（5=通风映射发 AcKeyState=0，
+ * 仅风机工作）、blower 0:Off 1~3（通风模式下仅 1~3，0 被拒）、
+ * intake 0:Fresh外循环 1:Recirc内循环。
+ * hcn_can_tx.h 带 FreeRTOS 依赖（semphr.h/can.h），PC 桩环境无此头不可 include：
+ * 本地声明原型，链接期解析——目标机 → mw/can_module 实现；PC → 本文件桩实现 */
+extern void can_tx_set_ac_mode(uint8_t mode);
+extern void can_tx_set_blower_level(uint8_t val);
+extern void can_tx_set_intake_air(uint8_t val);
+#if ON_PC_CACLE
+void can_tx_set_ac_mode(uint8_t mode) { (void)mode; }
+void can_tx_set_blower_level(uint8_t val) { (void)val; }
+void can_tx_set_intake_air(uint8_t val) { (void)val; }
+#endif
 
 static bool_t g_is_init = FALSE;
 
@@ -53,11 +71,17 @@ mvvm_emitter_t* ac_vm_get_emitter(void) { return &g_emitter; }
 
 const ac_model_t* ac_vm_get_data(void) { return ac_model_get_data(); }
 
-ret_t ac_vm_set_mode(ac_mode_e mode) {
-    return_value_if_fail(mode < AC_MODE_MAX, RET_BAD_PARAMS);
-    return ac_model_set_mode(mode);
+ret_t ac_vm_send_ac_mode(uint8_t val) {
+    can_tx_set_ac_mode(val);
+    return RET_OK;
 }
 
-ret_t ac_vm_step_fan(int dir) { return ac_model_step_fan(dir); }
+ret_t ac_vm_send_blower_level(uint8_t val) {
+    can_tx_set_blower_level(val);
+    return RET_OK;
+}
 
-ret_t ac_vm_toggle_air_cycle(void) { return ac_model_toggle_air_cycle(); }
+ret_t ac_vm_send_intake_air(uint8_t val) {
+    can_tx_set_intake_air(val);
+    return RET_OK;
+}

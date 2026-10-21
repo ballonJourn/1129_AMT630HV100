@@ -37,10 +37,10 @@ static const char* s_left_panel_names[] = {
 };//FOCUS_SCOPE_LEFT_PANEL
 
 static const char* s_right_panel_names[] = {
-    "rp_ac_off",  "rp_ac_vent", "rp_ac_cool",  "rp_ac_heat",  "rp_ac_defrost",  
+    "rp_ac_off",  "rp_ac_vent", "rp_ac_cool",  "rp_ac_heat",  "rp_ac_demist",
      "rp_fan_1",  "rp_fan_2",  "rp_fan_3", 
     "rp_air_external", "rp_air_internal",
-    "rp_lt_auto", "rp_lt_low", "rp_lt_position", "rp_lt_big",
+    "rp_lt_auto", "rp_lt_low", "rp_lt_position", "rp_lt_close",
 };//FOCUS_SCOPE_RIGHT_PANEL
 
 static const char* s_settings_menu_names[] = {

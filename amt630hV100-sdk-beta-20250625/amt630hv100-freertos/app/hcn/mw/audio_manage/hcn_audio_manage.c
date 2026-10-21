@@ -41,6 +41,8 @@
 #include "fsc_bt.h"
 #include "fscbt_interface.h"
 #include "audio_manage/hcn_audio_manage.h"
+#include "audio_manage/hcn_audio_priority.h"
+#include "carlink_cb/hcn_carlink_cb.h"
 #include "romfile.h"
 #if defined(HCN_NOR_FLASH_PARAM_ENABLE)
 #include "storage_param1/hcn_usr_param.h"
@@ -149,6 +151,7 @@ static struct audio_device *g_play_audio = NULL; ///< I2S1 播放设备(->AD8212
 static audio_format_t      g_cur_fmt = {0};
 static uint8_t             g_volume = 0;
 static uint8_t             g_mute = 0;
+static bool                g_pa_muted = true;          ///< PA 硬件静音跟踪(anti-pop:解静音两段式,初始=静音)
 static int                 g_pa_ref = 0;          ///< 功放引用计数(仅下行计入)
 
 /* 音量掉电记忆:set_volume 只改 RAM 并打脏标记,由 audio_manage_param_poll()
@@ -250,6 +253,7 @@ static void am_pa_close(void)
         g_pa_ref = 0;
         vTaskDelay(pdMS_TO_TICKS(20));  /* 参照 hcn_bt_parse.c stop_audio:停前留缓冲排空 */
         AM_PA_STOP();
+        g_pa_muted = true;  /* pa_stop 已写硬件静音 */
     }
 }
 
@@ -257,15 +261,19 @@ static void am_pa_apply_volume(void)
 {
     /* AD82128B 音量寄存器(0x03 主音量 / 0x04~0x09 通道音量)是"衰减型"
      * (datasheet Rev1.6 p42):0x00 = +12.0dB(最大),每 +1 = -0.5dB,
-     * 0x18 = 0.0dB,0xE7~0xFF = -∞dB(静音)。与"音量 0-100"方向相反,
-     * 故反向映射,并只取 0x00(+12dB)~0x40(-20dB) 这段可用区间:
-     *   音量 100 -> 0x00(+12dB) / 50 -> 0x20(-4dB,同参考驱动默认) / 0 -> 0x40(-20dB)。
-     * 注意:旧实现按"0x00 最小"正向映射,音量 50 会写成 0x7F = -51.5dB(听不见)。
+     * 0x18 = 0.0dB,0xE7~0xFF = -∞dB(静音)。与"音量 0-100"方向相反。
+     * 2026-10-21 重映射:原 0x00(+12dB)~0x40(-20dB) 行程太浅,低音量档压不住
+     * (音量 5 落在 0x3C = -18dB,听感仍很响)。改为只取 0x18(0dB)~0x90(-60dB)
+     * 区间,100 档约 0.57dB/档:
+     *   音量 100 -> 0x18(0dB,满幅不削波) / 50 -> 0x51(-28.5dB) /
+     *   音量 5   -> 0x84(-54dB) / 0 -> 0xFF(静音)。
+     * 上限收至 0x18 避免 +12dB 满幅削波;-60dB 行程与最终上限待台架
+     * 1kHz 0dBFS 正弦实测定案(见音量定案记录)。
      * AW88082 方向相反(0 等效静音),维持原正向映射。 */
 #if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
     uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
     if (!g_mute && g_volume > 0) {
-        reg = ((uint32_t)(100 - g_volume) * 0x40) / 100;
+        reg = 0x18 + (((uint32_t)(100 - g_volume) * (0x90 - 0x18)) / 100);
     }
 #else
     uint32_t reg = 0;                                      /* AW88082:0 等效静音 */
@@ -273,9 +281,25 @@ static void am_pa_apply_volume(void)
         reg = ((uint32_t)g_volume * 0xFF) / 100;
     }
 #endif
-    /* AD82128B 走硬件静音寄存器;AW88082 回退类型靠 reg=0 静音 */
+#if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
+    /* anti-pop 解静音两段式:PA 全程静音(chip_init/pa_start/pa_stop 均写 0x40),
+     * 唯一解静音点在此——先写近 -∞ 音量再解除硬件静音,最后落目标音量
+     * (芯片音量变化自带 fade),消除冷启动首播 "Pu" 声。
+     * 播放中的音量调节(g_pa_muted=false)只写 0x03,不碰 0x02。 */
+    if (g_mute) {
+        AM_PA_MUTE(1);
+        g_pa_muted = true;
+    } else if (g_pa_muted) {
+        AM_PA_VOL(0xE7);        /* 近 -∞,解除静音瞬间无激励 */
+        AM_PA_MUTE(0);
+        g_pa_muted = false;
+    }
+    AM_PA_VOL(reg);
+#else
+    /* AW88082 回退类型:无独立硬件静音接口,靠 reg=0 静音 */
     AM_PA_MUTE(g_mute ? 1 : 0);
     AM_PA_VOL(reg);
+#endif
 }
 #endif /* AM_REPLAY_EN */
 
@@ -407,6 +431,63 @@ static void am_ulink_reset_buffers(void)
  * - MIC  :fscbt_push_mic_data() 推给蓝牙通话上行;
  * - 收音 :环回写 I2S1 播放设备(经功放出声)。
  * 处理完把缓冲下标退回空闲队列,供 DMA 复用。 */
+/* MIC 上行数字增益(Q15 定点):对端(手机)感知响度偏小时调节用。
+ * 默认系数 = AM_MIC_UPLINK_GAIN_Q15 / 32768(1.3 倍 = 42598);运行时可用
+ * audio_manage_mic_gain() / CLI `audio micgain <0.1-4.0>` 在线修改,断电后
+ * 回到宏默认(调好效果后把数值固化到此宏)。语音与底噪等比放大(SNR 不变);
+ * 超峰值由软限幅兜底。收音环回不经过此处理。 */
+#define AM_MIC_UPLINK_GAIN_Q15   42598   ///< 默认 1.3 * 32768(固化入口)
+
+/* 软限幅参数:knee 以下纯线性增益(零失真),以上用二次曲线平滑压回 0dBFS 内,
+ * 替代硬饱和(硬削波在峰值处把波形削平,产生可闻的爆裂失真)。
+ * KNEE=24576(0.75FS);增益后峰值上限 gmax=(32767*gain)>>15 运行时计算,
+ * 全部映射进 (KNEE, 32767]。曲线连续,语音大峰值仅轻微压缩,听感为"压限"。
+ * 增益系数运行时可调(audio_manage_mic_gain / CLI: audio micgain),默认取宏。 */
+#define AM_MIC_GAIN_KNEE        24576
+
+static uint32_t g_mic_gain_q15 = AM_MIC_UPLINK_GAIN_Q15;   ///< MIC 上行增益(Q15),默认取宏
+
+/* 查询/设置 MIC 上行数字增益(Q15 定点,运行时即时生效,无需重启/重编译)。
+ * q15:32768=1.0 倍,42598=1.3 倍;允许范围 3277(0.1)~131072(4.0);
+ * 传 -1 只查询。增益 <=1.0 时软限幅自动旁路(不可能超幅)。
+ * @return 当前增益 Q15 值;参数非法返回 -1。 */
+int audio_manage_mic_gain(int q15)
+{
+    if (q15 >= 0) {
+        if ((q15 < 3277) || (q15 > 131072)) {
+            return -1;
+        }
+        g_mic_gain_q15 = (uint32_t)q15;
+    }
+    return (int)g_mic_gain_q15;
+}
+
+static void am_mic_gain_apply(uint8_t *buf, uint32_t bytes)
+{
+    int16_t *s = (int16_t *)(void *)buf;
+    uint32_t n = bytes / sizeof(int16_t);
+    uint32_t i;
+    int32_t gain = (int32_t)g_mic_gain_q15;
+    int32_t gmax = ((int32_t)32767 * gain) >> 15;   /* 增益后峰值上限 */
+
+    for (i = 0; i < n; i++) {
+        int32_t v = ((int32_t)s[i] * gain) >> 15;
+        int32_t a = (v >= 0) ? v : -v;
+
+        if ((gmax > 32767) && (a > AM_MIC_GAIN_KNEE)) {
+            /* 超出 knee:归一化超出量 t∈[0,32768],二次曲线压回
+             * (仅增益 >1.0 时可达;增益 <=1.0 不会超幅,不进此分支) */
+            int32_t t = (int32_t)(((int64_t)(a - AM_MIC_GAIN_KNEE) << 15) /
+                                  (gmax - AM_MIC_GAIN_KNEE));
+            int32_t soft = (int32_t)(((int64_t)t * t) >> 15);
+            int32_t out = AM_MIC_GAIN_KNEE +
+                          (int32_t)(((int64_t)(32767 - AM_MIC_GAIN_KNEE) * soft) >> 15);
+            v = (v >= 0) ? out : -out;
+        }
+        s[i] = (int16_t)v;
+    }
+}
+
 static void am_uplink_thread(void *param)
 {
     int idx;
@@ -431,7 +512,9 @@ static void am_uplink_thread(void *param)
                                 (unsigned short)g_ulink_frame_size);
 #endif
         } else if (g_uplink_src == UPLINK_SRC_MIC) {
-            /* 通话 MIC:推给蓝牙上行(源已停时 g_uplink_src=NONE,丢弃在途帧) */
+            /* 通话 MIC:推给蓝牙上行(源已停时 g_uplink_src=NONE,丢弃在途帧);
+             * 推送前做数字增益(块归属本任务,DMA 不会并发访问) */
+            am_mic_gain_apply(g_ulink_buf[idx], g_ulink_frame_size);
             fscbt_push_mic_data(g_ulink_buf[idx], (unsigned short)g_ulink_frame_size);
         }
         g_ulink_busy = 0;
@@ -565,6 +648,15 @@ static int am_stop_locked(audio_src_e src)
         return 0;
     }
 
+#if AM_RECORD_EN
+    if (src == AUDIO_SRC_RADIO) {
+        /* 收音停:先释放上行环回采集,断掉回放队列的数据源——
+         * 队列排空后关回放设备时 audio_replay_stop 的完成通知立即到达;
+         * 若后关,环回自喂会让其 xQueueReceive(cmp, 2000) 每次吃满超时 */
+        am_uplink_close();
+    }
+#endif
+
 #if AM_REPLAY_EN
     if (g_play_audio) {
         audio_dev_close(g_play_audio, AUDIO_FLAG_REPLAY);
@@ -573,9 +665,8 @@ static int am_stop_locked(audio_src_e src)
 #endif
 
     if (src == AUDIO_SRC_RADIO) {
-        /* 收音停:释放上行环回采集,切换器恢复默认 MIC */
+        /* 切换器恢复默认 MIC */
 #if AM_RECORD_EN
-        am_uplink_close();
         am_adc_mux_default();
 #endif
     }
@@ -591,18 +682,34 @@ static int am_stop_locked(audio_src_e src)
 
 static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
 {
-    /* 优先级: 通话 > 报警 > 音乐/收音。
-     * 通话进行中: 收音/报警不允许启动(通话下行独占 I2S1) */
-    if ((src == AUDIO_SRC_RADIO || src == AUDIO_SRC_ALARM)
-        && g_active_src == AUDIO_SRC_BT_CALL) {
-        hcn_log_warn("src=%d start rejected: bt call active", src);
+    /* 幂等:同源已在播,直接成功——避免 CLI/UI 重复触发把当前源
+     * stop+restart 一轮(收音环回场景 audio_replay_stop 等队列排空,
+     * 听感即"播 2s、停 1s、再重播") */
+    /* 幂等:同源且格式一致直接成功。同源但格式不同(如 UI 以标称 44.1k
+     * 起播蓝牙音乐、栈回调上报真实 48k)则放行,走停旧起新重配格式 */
+    if (g_active_src == src &&
+        fmt->samplerate == g_cur_fmt.samplerate &&
+        fmt->channels == g_cur_fmt.channels &&
+        fmt->samplebits == g_cur_fmt.samplebits) {
+        return 0;
+    }
+
+    /* 音源优先级(策略表见 hcn_audio_priority.c,源:《音源优先级(更新版).xlsx》):
+     * 多媒体×多媒体=后输入优先(FM↔蓝牙音乐互打);电话/报警进行中忽略多媒体;
+     * 报警/蓝牙电话抢占多媒体。同源重复启动已由上方幂等保护先行返回。 */
+    if (audio_priority_check(src) != AUDIO_PRIORITY_SWITCH) {
+        hcn_log_warn("src=%d start ignored by audio priority (active=%d)",
+                     src, g_active_src);
         return -1;
     }
-    /* 报警播放中: 音乐/收音不允许启动(避免起播吃掉报警音) */
-    if ((src == AUDIO_SRC_BT_MUSIC || src == AUDIO_SRC_RADIO)
-        && g_active_src == AUDIO_SRC_ALARM) {
-        hcn_log_warn("src=%d start rejected: alarm tone active", src);
-        return -1;
+
+    /* 离开蓝牙音乐前通知模组/手机暂停(AVRCP AT+PAUSE):否则切源后
+     * A2DP 音频流与歌词/进度持续上报——本机靠 g_active_src 门控静音丢弃,
+     * 但手机仍在播放,听感/UI 都像"还在播"。模组仅在状态变化时上报,
+     * 对已暂停手机 PAUSE 是 no-op,不会形成上报回路;同源格式重配
+     * (src==BT_MUSIC)不暂停,否则重配后无人恢复播放。 */
+    if (g_active_src == AUDIO_SRC_BT_MUSIC && src != AUDIO_SRC_BT_MUSIC) {
+        hcn_send_music_cmd(BT_MUSIC_CMD_PAUSE);
     }
 
     /* 互斥:停旧源(收音被停时其上行采集与 mux 一并释放) */
@@ -668,7 +775,8 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
         /* 通知功放采样率(AD82128B: 88.2/96k 需置双速位) */
         AM_PA_SR(fmt->samplerate);
     }
-   am_pa_apply_volume();
+    g_pa_muted = true;  /* pa_start 后芯片保持静音(0x40),解静音交给 apply_volume */
+    am_pa_apply_volume();
 #endif /* AM_REPLAY_EN */
 
     hcn_log_info("start src=%d sr=%d ch=%d", src, fmt->samplerate, fmt->channels);
@@ -688,8 +796,9 @@ static int am_bt_play_state_cb(BT_PLAY_STATE_E state, unsigned short samplerate,
 
     switch (state) {
     case BT_A2DP_PLAY_START:
-        /* 音乐起播:am_start_locked 内部先停旧源(含收音,mux 回 MIC) */
-        audio_manage_start(AUDIO_SRC_BT_MUSIC, &fmt);
+        /* 音乐起播:走音源优先级"多媒体后入优先"切换——FM 播放中自动
+         * 停收音(上行释放/mux 回 MIC)切蓝牙音乐;被电话/报警占用则忽略 */
+        (void)audio_priority_multimedia_switch(AUDIO_SRC_BT_MUSIC, &fmt);
         break;
     case BT_A2DP_PLAY_STOP:
         audio_manage_stop(AUDIO_SRC_BT_MUSIC);
@@ -894,6 +1003,28 @@ audio_src_e audio_manage_get_active_src(void)
  * 旋钮连拧期间零 flash 写入;提交失败保持脏标记,下轮重试。 */
 void audio_manage_param_poll(void)
 {
+#if AM_REPLAY_EN
+    /* 音频丢帧观测(2s 一次,仅活跃源存在时打印):
+     * underrun  = 回放饿死次数(队列空发零帧,听感断续的直接指标);
+     * ulink_drop= 采集侧丢帧(中断里取不到空闲缓冲被丢弃)。 */
+    if (g_active_src != AUDIO_SRC_NONE) {
+        static TickType_t s_obs_tick = 0;
+        TickType_t now = xTaskGetTickCount();
+
+        if ((now - s_obs_tick) >= pdMS_TO_TICKS(2000)) {
+            s_obs_tick = now;
+#if AM_RECORD_EN
+            hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u",
+                         g_active_src,
+                         ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S), g_ulink_drop);
+#else
+            hcn_log_info("[audio obs] src=%d underrun=%u",
+                         g_active_src, ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S));
+#endif
+        }
+    }
+#endif
+
 #if AM_REPLAY_EN && defined(HCN_NOR_FLASH_PARAM_ENABLE)
     if (!g_volume_dirty ||
         (xTaskGetTickCount() - g_volume_dirty_tick) < pdMS_TO_TICKS(AM_VOLUME_SAVE_DELAY_MS) ||
@@ -939,9 +1070,10 @@ void audio_manage_volume_dump(char *buf, int buflen)
         }
     }
 #endif
-    snprintf(buf, buflen, "vol cur=%u mute=%u src=%d dirty=%u stored=%s",
+    snprintf(buf, buflen, "vol cur=%u mute=%u src=%d dirty=%u stored=%s un=%u",
              g_volume, g_mute, (int)g_active_src,
-             g_volume_dirty ? 1 : 0, stored_str);
+             g_volume_dirty ? 1 : 0, stored_str,
+             ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S));
 #else
     snprintf(buf, buflen, "vol n/a (replay disabled)");
 #endif

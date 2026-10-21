@@ -21,6 +21,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "config/hcn_config.h"
 
 /* ========================================================================
  * 整个音频管理模块受 HCN_AUDIO_MANAGE_ENABLE 总开关控制。
@@ -170,6 +171,14 @@ int  audio_manage_uplink_start(audio_uplink_src_e src, const audio_format_t *fmt
  * @return 0:成功 -1:失败
  */
 int  audio_manage_uplink_stop(void);
+
+/**
+ * @brief  查询/设置 MIC 上行数字增益(Q15 定点,运行时即时生效)。
+ *         32768=1.0 倍,42598=1.3 倍;允许范围 3277(0.1)~131072(4.0);
+ *         传 -1 只查询。增益 <=1.0 时软限幅自动旁路。CLI: audio micgain <0.1-4.0>
+ * @return 当前增益 Q15 值;参数非法返回 -1
+ */
+int  audio_manage_mic_gain(int q15);
 
 #ifdef __cplusplus
 }

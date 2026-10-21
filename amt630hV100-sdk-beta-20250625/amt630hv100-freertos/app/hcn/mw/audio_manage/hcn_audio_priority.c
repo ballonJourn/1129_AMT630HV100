@@ -1,0 +1,88 @@
+/**
+ *******************************************************************************
+ * @file    hcn_audio_priority.c
+ * @brief   音源优先级管理实现(策略表源:《音源优先级(更新版).xlsx》)
+ * @author  och
+ *
+ * 策略与执行解耦:本文件只做策略判定(audio_priority_check)与多媒体
+ * 互切调度(audio_priority_multimedia_switch),实际的停旧源/起新源/
+ * 功放/mux/ES7243E 时序全部在 hcn_audio_manage.c。
+ * 优先级矩阵见 hcn_audio_priority.h 文件头。
+ *******************************************************************************
+ */
+#include "audio_manage/hcn_audio_priority.h"
+
+#if defined(HCN_AUDIO_MANAGE_ENABLE)
+
+#include "log/hcn_log.h"
+
+/**
+ * @brief  查询目的音源相对当前活跃源的处理策略
+ * @note   当前版本实现矩阵中与"多媒体"相关的行/列(本任务范围):
+ *          多媒体×多媒体 = 后输入优先(SWITCH)
+ *          蓝牙电话进行中 = 多媒体/报警忽略(IGNORE)
+ *          报警进行中     = 多媒体忽略(IGNORE)
+ *          多媒体进行中   = 报警/蓝牙电话抢占(SWITCH,由 start 停旧起新)
+ *         其余(混音/暂停恢复/结束后开启)待后续版本扩展。
+ */
+audio_priority_result_e audio_priority_check(audio_src_e incoming)
+{
+    audio_src_e cur = audio_manage_get_active_src();
+    bool cur_mm = (cur == AUDIO_SRC_BT_MUSIC) || (cur == AUDIO_SRC_RADIO);
+    bool in_mm  = (incoming == AUDIO_SRC_BT_MUSIC) ||
+                  (incoming == AUDIO_SRC_RADIO);
+
+    if (cur == AUDIO_SRC_NONE) {
+        return AUDIO_PRIORITY_SWITCH;
+    }
+
+    /* 同源重入(格式变化重配,如蓝牙音乐 44.1k/48k):放行,
+     * 由 am_start_locked 停旧起新完成格式重配 */
+    if (cur == incoming) {
+        return AUDIO_PRIORITY_SWITCH;
+    }
+
+    /* 多媒体 × 多媒体:后输入优先(FM↔蓝牙音乐互打,后起者赢) */
+    if (cur_mm && in_mm) {
+        return AUDIO_PRIORITY_SWITCH;
+    }
+
+    /* 蓝牙电话进行中:多媒体/报警一律忽略(矩阵"蓝牙电话"列;
+     * "多媒体暂停,电话结束后恢复""电话结束后开启报警"等延迟动作待扩展) */
+    if (cur == AUDIO_SRC_BT_CALL) {
+        return AUDIO_PRIORITY_IGNORE;
+    }
+
+    /* 报警提示音进行中:多媒体忽略(报警压多媒体);蓝牙电话保持(暂忽略) */
+    if (cur == AUDIO_SRC_ALARM) {
+        return AUDIO_PRIORITY_IGNORE;
+    }
+
+    /* 多媒体进行中:报警提示音抢占("多媒体音频静音")/蓝牙电话抢占
+     * ("多媒体暂停")——均由 audio_manage_start 停旧起新完成 */
+    return AUDIO_PRIORITY_SWITCH;
+}
+
+/**
+ * @brief  多媒体音源互切(后入者优先):FM↔蓝牙音乐
+ * @note   调用方:蓝牙音乐起播回调(am_bt_play_state_cb)、UI/CLI 切源。
+ *         audio_manage_start 内部:停旧源(收音会释放上行并回 mux 到 MIC)
+ *         → 打开新源(下行设备+功放,收音另含采集环回)。
+ */
+int audio_priority_multimedia_switch(audio_src_e src, const audio_format_t *fmt)
+{
+    if ((src != AUDIO_SRC_BT_MUSIC) && (src != AUDIO_SRC_RADIO)) {
+        hcn_log_warn("multimedia switch: src=%d not multimedia", src);
+        return -1;
+    }
+
+    if (audio_priority_check(src) != AUDIO_PRIORITY_SWITCH) {
+        hcn_log_warn("multimedia switch ignored by priority (incoming=%d active=%d)",
+                     src, audio_manage_get_active_src());
+        return -2;
+    }
+
+    return audio_manage_start(src, fmt);
+}
+
+#endif /* HCN_AUDIO_MANAGE_ENABLE */

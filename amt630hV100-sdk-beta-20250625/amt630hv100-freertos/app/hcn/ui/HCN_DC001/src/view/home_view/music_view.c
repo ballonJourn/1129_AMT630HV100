@@ -64,10 +64,10 @@ static ret_t on_timer(const timer_info_t* timer) {
         widget_set_text_utf8(s_title, (txt != NULL) ? txt : "music_none");
     }
 
-    /* 歌手行 ← album 字段，空则占位 "--" */
+    /* 歌手行 ← lyrics 字段，空则占位 "--" */
     if (s_artist != NULL) {
-        if (info != NULL && info->album[0] != '\0') {
-            widget_set_text_utf8(s_artist, info->album);
+        if (info != NULL && info->lyrics[0] != '\0') {
+            widget_set_text_utf8(s_artist, info->lyrics);
         } else {
             widget_set_text_utf8(s_artist, "--");
         }

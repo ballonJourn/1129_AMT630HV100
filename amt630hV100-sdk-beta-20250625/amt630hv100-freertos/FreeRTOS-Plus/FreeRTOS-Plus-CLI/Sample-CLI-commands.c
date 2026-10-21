@@ -343,9 +343,75 @@ static const CLI_Command_Definition_t xAd82128Command =
 };
 #endif /* HCN_AD82128_DEBUG_ENABLE */
 /*-----------------------------------------------------------*/
+#if defined(AUDIO_CODEC_ADC_IC) && (AUDIO_CODEC_ADC_IC == AUDIO_CODEC_ADC_ES7243E)
+/*
+ * Implements the "es7243e" command: es7243e gain [0x01-0x1e]
+ * 查询/设置当前实例 ES7243E PGA 模拟增益(reg 0x20/0x21)。
+ * 收音降噪调参:FM 播放中调用,当前实例即收音(0x12);
+ * 注意不能用 i2c 命令直写(16bit 寄存器地址语义,对 8bit 器件是破坏性写)。
+ */
+static BaseType_t prvEs7243eCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+BaseType_t xParamLen = 0;
+const char *pcParam = FreeRTOS_CLIGetParameter( pcCommandString, 1, &xParamLen );
+
+	pcWriteBuffer[ 0 ] = '\0';
+
+	if( ( pcParam != NULL ) && ( xParamLen == 4 ) && ( strncmp( pcParam, "gain", 4 ) == 0 ) )
+	{
+		BaseType_t xValLen = 0;
+		const char *pcVal = FreeRTOS_CLIGetParameter( pcCommandString, 2, &xValLen );
+
+		if( ( pcVal == NULL ) || ( xValLen == 0 ) )
+		{
+			if( es7243e_pgain( -1 ) < 0 )
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[es7243e] gain query fail\r\n" );
+			}
+			return pdFALSE;
+		}
+
+		if( xValLen < 12 )
+		{
+			char cVal[ 12 ];
+			int v;
+
+			memcpy( cVal, pcVal, ( size_t ) xValLen );
+			cVal[ xValLen ] = '\0';
+			v = ( int ) strtol( cVal, NULL, 0 );	/* 接受 0x.. / 十进制 */
+			if( es7243e_pgain( v ) < 0 )
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[es7243e] gain set fail (range 0x01-0x1e)\r\n" );
+			}
+		}
+		else
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[es7243e] gain arg too long\r\n" );
+		}
+		return pdFALSE;
+	}
+
+	snprintf( pcWriteBuffer, xWriteBufferLen,
+		"\r\nUsage: es7243e gain [0x01-0x1e]\r\n"
+		"  Set/query PGA analog gain (reg 0x20/0x21) on current instance\r\n"
+		"  FM tuning: keep radio playing (current instance = radio 0x12)\r\n" );
+	return pdFALSE;
+}
+
+/* Structure that defines the "es7243e" command line command. */
+static const CLI_Command_Definition_t xEs7243eCommand =
+{
+	"es7243e",
+	"\r\nes7243e gain [0x01-0x1e]:\r\n Set/query ES7243E PGA analog gain (current instance)\r\n",
+	prvEs7243eCommand,
+	-1
+};
+#endif /* AUDIO_CODEC_ADC_ES7243E */
+/*-----------------------------------------------------------*/
 
 #if defined(HCN_AUDIO_MANAGE_ENABLE)
 #include "../../app/hcn/mw/audio_manage/hcn_audio_manage.h"
+#include "../../app/hcn/mw/audio_manage/hcn_audio_priority.h"
 /*
  * Implements the "audio" command: audio vol <0-100> / audio src mic|radio|off
  * 功放音量设置 + I2S 上行输入源(mic/收音)切换调试接口。
@@ -368,9 +434,12 @@ char cLine[ 128 ];
 		snprintf( pcWriteBuffer, xWriteBufferLen,
 			"\r\nUsage: audio <subcmd>\r\n"
 			"  vol <0-100>   Set output volume (persist after 3s idle)\r\n"
+			"  radio start   FM loopback full chain start (hear radio/noise)\r\n"
+			"  radio stop    FM loopback stop\r\n"
 			"  src mic       Uplink input -> MIC (16k/1ch/16bit)\r\n"
 			"  src radio     Uplink input -> Radio (44.1k/2ch/16bit)\r\n"
-			"  src off       Stop uplink & restore MIC default\r\n" );
+			"  src off       Stop uplink & restore MIC default\r\n"
+"  micgain <x>   MIC uplink digital gain 0.1-4.0 (default 1.3)\r\n" );
 		return pdFALSE;
 	}
 
@@ -404,6 +473,91 @@ char cLine[ 128 ];
 		}
 		return pdFALSE;
 	}
+
+	/* 收音整链触发:一次调用串起 下行设备+功放 + mux切换 + ES7243E(0x12) + I2S0
+	 * 采集 + 录音帧环回写播放,喇叭直接出收音声(FM 恒有模拟信号,沙沙声即可验证) */
+	if( ( xSubLen == 5 ) && ( strncmp( pcSub, "radio", 5 ) == 0 ) )
+	{
+		audio_format_t fmt;
+
+		fmt.samplerate = 44100; fmt.channels = 2; fmt.samplebits = 16;
+
+		if( strcmp( cArg, "start" ) == 0 )
+		{
+			/* 走音源优先级"多媒体后入优先"切换:蓝牙音乐播放中自动切到 FM;
+			 * 被电话/报警占用(-2)则忽略 */
+			int iRet = audio_priority_multimedia_switch( AUDIO_SRC_RADIO, &fmt );
+			if( iRet == 0 )
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] radio loopback start (mux->radio, capture+replay+PA)\r\n" );
+			}
+			else if( iRet == -2 )
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] radio start ignored by audio priority (call/alarm active)\r\n" );
+			}
+			else
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] radio start fail\r\n" );
+			}
+		}
+		else if( strcmp( cArg, "stop" ) == 0 )
+		{
+			audio_manage_stop( AUDIO_SRC_RADIO );
+			snprintf( pcWriteBuffer, xWriteBufferLen,
+				"\r\n[audio] radio loopback stop, input -> mic(default)\r\n" );
+		}
+		else
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] usage: audio radio start|stop\r\n" );
+		}
+		return pdFALSE;
+	}
+
+	#if defined(AUDIO_RECORD)	/* board.h: 上行采集能力(MIC 数字增益) */
+	if( ( xSubLen == 7 ) && ( strncmp( pcSub, "micgain", 7 ) == 0 ) )
+	{
+		BaseType_t xValLen = 0;
+		const char *pcVal = FreeRTOS_CLIGetParameter( pcCommandString, 2, &xValLen );
+
+		if( ( pcVal == NULL ) || ( xValLen == 0 ) )
+		{
+			int q = audio_manage_mic_gain( -1 );
+
+			snprintf( pcWriteBuffer, xWriteBufferLen,
+				"\r\n[audio] micgain = %d.%02d (q15=%d)\r\n",
+				( int )( q >> 15 ), ( int )( ( ( q & 0x7FFF ) * 100 ) >> 15 ), q );
+		}
+		else if( xValLen < 16 )
+		{
+			char cVal[ 16 ];
+			double f;
+			int q;
+
+			memcpy( cVal, pcVal, ( size_t ) xValLen );
+			cVal[ xValLen ] = '\0';
+			f = strtod( cVal, NULL );	/* 支持 1.3 / 0x.. 形式由 strtod 决定,此处按十进制小数 */
+			q = audio_manage_mic_gain( ( int )( f * 32768.0 + 0.5 ) );
+			if( q < 0 )
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] micgain out of range (0.1-4.0)\r\n" );
+			}
+			else
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] micgain = %d.%02d (q15=%d)\r\n",
+					( int )( q >> 15 ), ( int )( ( ( q & 0x7FFF ) * 100 ) >> 15 ), q );
+			}
+		}
+		else
+		{
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] micgain arg too long\r\n" );
+		}
+		return pdFALSE;
+	}
+	#endif
 
 	#if defined(AUDIO_RECORD)	/* board.h: 上行采集能力(mic/收音切换) */
 	if( ( xSubLen == 3 ) && ( strncmp( pcSub, "src", 3 ) == 0 ) )
@@ -502,6 +656,9 @@ void vRegisterSampleCLICommands( void )
 	FreeRTOS_CLIRegisterCommand( &xIperfCmd);
 #ifdef HCN_AD82128_DEBUG_ENABLE
 	FreeRTOS_CLIRegisterCommand( &xAd82128Command );
+#endif
+#if defined(AUDIO_CODEC_ADC_IC) && (AUDIO_CODEC_ADC_IC == AUDIO_CODEC_ADC_ES7243E)
+	FreeRTOS_CLIRegisterCommand( &xEs7243eCommand );
 #endif
 #if defined(HCN_AUDIO_MANAGE_ENABLE)
 	FreeRTOS_CLIRegisterCommand( &xAudioCommand );

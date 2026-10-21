@@ -118,10 +118,19 @@ static int ark_audio_stop(struct audio_device *audio, int stream)
 
 	ark_i2s_stop(sdev->i2s, stream);
 
-	if(stream == AUDIO_STREAM_REPLAY)
+	if(stream == AUDIO_STREAM_REPLAY) {
 		dma_stop_channel(sdev->i2s->dma_txch);
-	else if(stream == AUDIO_STREAM_RECORD)
+		/* 停流即停 guard 看门狗:否则残留的一次性定时器 200ms 后触发 timeout
+		 * 回调,经 tx_complete->零帧->transmit 重新武装定时器,形成自激循环
+		 * (timeout 每 200ms 刷屏一次,直到下次起播才被真实 DMA 完成打断) */
+		if(sdev->guard_tx_timer)
+			xTimerStop(sdev->guard_tx_timer, 0);
+	}
+	else if(stream == AUDIO_STREAM_RECORD) {
 		dma_stop_channel(sdev->i2s->dma_rxch);
+		if(sdev->guard_rx_timer)
+			xTimerStop(sdev->guard_rx_timer, 0);
+	}
     return 0;
 }
 

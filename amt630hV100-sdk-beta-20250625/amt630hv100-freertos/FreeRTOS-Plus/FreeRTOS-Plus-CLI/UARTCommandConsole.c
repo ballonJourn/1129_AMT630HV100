@@ -144,18 +144,19 @@ xComPortHandle xPort;
 				/* Just to space the output from the input. */
 				vSerialPutString( xPort, ( signed char * ) pcNewLine, ( unsigned short ) strlen( pcNewLine ) );
 
-				/* See if the command is empty, indicating that the last command
-				is to be executed again. */
+				/* 空行不再重执行上一条命令(原模板语义):串口工具行尾为
+				CRLF 时,CR 与 LF 各触发一次行结束,每条命令会被执行两次,
+				radio start 之类的命令会被意外 stop+restart 一轮 */
 				if( ucInputIndex == 0 )
 				{
-					/* Copy the last command back into the input string. */
-					strcpy( cInputString, cLastInputString );
+					cInputString[ 0 ] = '\0';
 				}
 
 				/* Pass the received command to the command interpreter.  The
 				command interpreter is called repeatedly until it returns
 				pdFALSE	(indicating there is no more output) as it might
 				generate more than one string. */
+				if( cInputString[ 0 ] != '\0' )
 				do
 				{
 					/* Get the next output string from the command interpreter. */

@@ -1,6 +1,7 @@
 // src/model/settings_model.c
 #include "MVVM/model/settings_model.h"
 #include "proxy/vehicle_argument.h"
+#include "audio_manage/hcn_audio_manage.h"
 
 // static 变量不能用函数调用初始化（C 不允许 static-storage initializer 含非常量表达式），
 // 所有初值搬到 init() 里从 proxy 读取。
@@ -65,6 +66,9 @@ ret_t settings_model_set(settings_field_e field, const void* value) {
 
 ret_t settings_model_set_volume(uint8_t volume) {
     if (volume > 100) volume = 100;
+    if (audio_manage_set_volume(volume) != RET_OK) {
+        return RET_FAIL;
+    }
     return settings_model_set(SETTINGS_FIELD_VOLUME, &volume);
 }
 

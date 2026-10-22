@@ -90,7 +90,12 @@ uint8_t            settings_vm_get_brightness(void) { return settings_model_get_
 settings_display_e settings_vm_get_display(void)    { return settings_model_get_data()->display; }
 bool_t             settings_vm_get_bluetooth(void)  { return settings_model_get_data()->bluetooth; }
 
-ret_t settings_vm_set_volume(uint8_t volume) { return settings_model_set_volume(volume); }
+ret_t settings_vm_set_volume(uint8_t volume) {
+    /* 写穿功放：audio_manage_set_volume 立即生效并打脏标记，持久化由 mw 层
+     * audio_manage_param_poll(停调 3s)统一落盘 HCN_PARAM_VOLUME（UI 不直接写 flash） */
+    vehicle_set_volume(volume);
+    return settings_model_set_volume(volume);
+}
 ret_t settings_vm_set_alarm(settings_alarm_e alarm) { return settings_model_set_alarm(alarm); }
 
 // ---------------- 增量包装：settings_view 便捷接口 ----------------

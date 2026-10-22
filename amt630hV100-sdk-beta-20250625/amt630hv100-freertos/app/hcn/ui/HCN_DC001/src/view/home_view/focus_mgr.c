@@ -376,7 +376,11 @@ ret_t focus_mgr_enter_scope(focus_scope_e scope) {
     return focus_mgr_enter_scope_at(scope, s_chains[scope].last_index);
 }
 
-/* 触摸同步：焦点位置与当前域跟随命中控件移动，但不压栈/弹栈 */
+/* 触摸同步：焦点位置与当前域跟随命中控件移动，但不压栈/弹栈。
+ * 只更新簿记（域+索引），不置 focused——聚焦边框是按键导航专属视觉，
+ * 触摸点击后不留边框（用户要求）；此前焦点经 clear_current_focus 清除。
+ * 按键链路不受影响：confirm 的点击目标按簿记解析（focus_mgr_focused_widget），
+ * 后续 UP/DOWN 从触摸项的位置继续移动（focus_scope_at 才置 focused）。 */
 ret_t focus_mgr_sync(widget_t* target) {
     widget_t* w = NULL;
     uint32_t i = 0;
@@ -398,13 +402,14 @@ ret_t focus_mgr_sync(widget_t* target) {
         return RET_OK;
     }
 
-    /* 先匹配根域环：命中即把键焦点回到根域对应项（不压栈/弹栈） */
+    /* 先匹配根域环：命中即把键焦点位置回到根域对应项（不压栈/弹栈，不置 focused） */
     for (i = 0; i < FOCUS_ROOT_NUM; i++) {
         if (s_root_names[i] != NULL && tk_str_eq(w->name, s_root_names[i])) {
             clear_current_focus();
             s_scope = FOCUS_SCOPE_ROOT;
             s_root_index = (int32_t)i;
-            set_focused(w, TRUE); /* w 即按名匹配到的控件，免二次 lookup */
+            set_focused(w, FALSE);   /* AWTK 指针按下阶段已给命中控件置焦（widget.c
+                                        pointer_down 路径），抬起后清除——首次点击残留边框即此因 */
             return RET_OK;
         }
     }
@@ -419,7 +424,7 @@ ret_t focus_mgr_sync(widget_t* target) {
                 s_scope = scope;
                 s_scope_index = (int32_t)i;
                 s_chains[scope].last_index = s_scope_index;
-                set_focused(w, TRUE);
+                set_focused(w, FALSE);   /* 同上：清指针按下阶段 AWTK 置的焦 */
                 return RET_OK;
             }
         }

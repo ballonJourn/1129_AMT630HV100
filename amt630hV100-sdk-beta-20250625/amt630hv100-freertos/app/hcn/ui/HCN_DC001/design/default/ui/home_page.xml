@@ -130,7 +130,7 @@
     <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
     <!-- 左环：功率为负（回馈）时显示，从 12 点位逆时针画弧，弧色图 dashboard_regen_n -->
     <progress_circle max="360" name="dash_ring_regen" x="0" y="0" w="418" h="418" start_angle="-90" line_width="80" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_regen_n" counter_clock_wise="true" value="0"/>
-    <label name="dash_gear" x="159" y="68" w="100" h="60" style="dash_gear" style:normal:font_size="50" style:normal:border_width="1" text="D"/>
+    <label name="dash_gear" x="160" y="68" w="100" h="60" style="dash_gear" style:normal:font_size="50" style:normal:border_width="1" text="D"/>
     <image_value name="dash_speed_img" x="89" y="132" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
     <label name="dash_unit" x="149" y="288" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
   </view>
@@ -138,7 +138,7 @@
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
   <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
     <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
-    <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false">
+    <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
       <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>
       <button name="st_menu_sound" w="200" h="56" y="60" style="st_menu_item" focusable="true" tr_text="st_sound"/>
       <button name="st_menu_bt" w="200" h="56" y="120" style="st_menu_item" focusable="true" tr_text="st_bt"/>
@@ -159,6 +159,7 @@
         </view>
         <view name="st_pg_sound" x="0" y="0" w="100%" h="100%">
           <slider min="0" max="100" name="st_volume_slider" x="15" y="90" w="480" h="64" style="volume_slider" vertical="false" focusable="true" style:normal:icon="volume_thumb" dragger_size="20" bar_size="40" style:pressed:icon="volume_thumb" style:focused:icon="volume_thumb" line_cap="round" style:focused:round_radius="20" style:pressed:round_radius="20" style:normal:round_radius="20" style:over:round_radius="20" style:disable:round_radius="20" style:over:icon="volume_thumb" value="50"/>
+          <label name="st_volume_value" x="191" y="139" w="129" h="76" style="panel_text" style:normal:font_size="70" style:normal:text_align_v="top" text="100"/>
         </view>
         <view name="st_pg_bt" x="0" y="0" w="100%" h="100%">
           <label name="st_bt_label" x="10" y="8" w="93" h="44" style="panel_text" tr_text="st_bt"/>

@@ -318,6 +318,14 @@ static void refresh_all(void) {
         widget_set_prop_int(w, WIDGET_PROP_VALUE, (int32_t)m->volume);
     }
 
+    /* 音量数值 label：单向显示 model 值（与 slider 同源同刷新链，不回写） */
+    w = widget_lookup(s_root, "st_volume_value", TRUE);
+    if (w != NULL) {
+        char buf[8] = {0};
+        tk_snprintf(buf, sizeof(buf), "%u", (unsigned)m->volume);
+        widget_set_text_utf8(w, buf);
+    }
+
     /* 蓝牙卡名称区（本机名/对方设备名）：bt_model 快照驱动，见 refresh_bt_names */
     refresh_bt_names();
 }
@@ -443,7 +451,7 @@ ret_t settings_view_init(widget_t* win) {
 
     slider = widget_lookup(s_root, "st_volume_slider", TRUE);
     if (slider != NULL) {
-        widget_on(slider, EVT_VALUE_CHANGED, on_volume_changed, slider);
+        widget_on(slider, EVT_VALUE_CHANGING, on_volume_changed, slider);
     }
 
     refresh_all();
@@ -468,7 +476,10 @@ ret_t settings_view_show_menu(void) {
     s_time_page_active = FALSE;   // 归位菜单页即离开时间卡：恢复外部回填
     overlay_set_active(s_root, TRUE);
     if (s_card_slider != NULL) {
-        slide_view_set_active_ex(s_card_slider, 0, FALSE);   // 归位菜单页：直接切换不出动画
+        /* 对齐到当前页而非硬编码 0：slider 无独立菜单页（菜单是左侧 scroll_view），
+         * 索引 0 即语言卡。首次进设置 s_current_page==slider 值(0)为无操作；
+         * 从内容卡 back 回菜单时卡片停留当前页，不跳回语言页 */
+        slide_view_set_active_ex(s_card_slider, (uint32_t)s_current_page, FALSE);
     }
     /* 菜单项高亮跟随上次停留页 */
     refresh_menu_styles();

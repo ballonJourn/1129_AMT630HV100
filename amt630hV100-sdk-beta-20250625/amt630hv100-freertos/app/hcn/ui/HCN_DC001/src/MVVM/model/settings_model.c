@@ -1,5 +1,6 @@
 // src/model/settings_model.c
 #include "MVVM/model/settings_model.h"
+#include "awtk.h"
 #include "proxy/vehicle_argument.h"
 #include "audio_manage/hcn_audio_manage.h"
 
@@ -8,15 +9,40 @@
 static settings_model_t g_state;
 static mvvm_emitter_t   g_em;
 static bool_t           g_is_init = FALSE;
+static uint32_t         g_param_poll_timer = 0;  // usr_param 就绪轮询定时器（就绪后自移除）
 
-ret_t settings_model_init(void) {
-    if (g_is_init) return RET_OK;
+
+static void load_from_usr_param(void) {
     g_state.lang       = (settings_lang_e)vehicle_get_param_language();
     g_state.unit       = (settings_unit_e)vehicle_get_param_unit();
     g_state.brightness = vehicle_get_param_brightness();
     g_state.display    = (settings_display_e)vehicle_get_param_display();
     g_state.bluetooth  = vehicle_get_param_bluetooth();
     g_state.time_format = vehicle_get_param_time_format();
+    g_state.volume     = vehicle_get_param_volume();  
+}
+
+
+static ret_t on_param_ready_poll(const timer_info_t* timer) {
+    (void)timer;
+    if (!vehicle_get_param_recovery()) return RET_REPEAT;
+    g_param_poll_timer = 0;
+    load_from_usr_param();
+    mvvm_emitter_emit(&g_em, &g_state);
+    return RET_REMOVE;
+}
+
+ret_t settings_model_init(void) {
+    if (g_is_init) return RET_OK;
+
+    if (vehicle_get_param_recovery()) {
+        load_from_usr_param();
+    } else {
+        g_param_poll_timer = timer_add(on_param_ready_poll, NULL, 500);
+        if (g_param_poll_timer == 0) {
+            log_warn("settings_model: param ready poll timer_add failed\n");
+        }
+    }
     mvvm_emitter_init(&g_em, "settings.model");
 
     g_is_init = TRUE;

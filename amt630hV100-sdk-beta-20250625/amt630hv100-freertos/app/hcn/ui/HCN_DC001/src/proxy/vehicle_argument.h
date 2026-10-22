@@ -57,4 +57,10 @@ uint8_t vehicle_get_param_time_format();
 
 void vehicle_set_param_time_format(uint8_t value);
 
+
+//音量等级 0-100(掉电记忆 HCN_PARAM_VOLUME; 开机初值来源,拖动写穿 audio_manage,UI 不直接落 flash)
+uint8_t vehicle_get_param_volume();
+
+void vehicle_set_volume(uint8_t value);
+
 #endif

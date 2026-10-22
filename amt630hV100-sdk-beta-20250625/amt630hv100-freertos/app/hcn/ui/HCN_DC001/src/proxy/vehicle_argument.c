@@ -2,6 +2,11 @@
 #include "vehicle_data.h"
 #include "storage_param1/hcn_usr_param.h"
 #include "backlight/hcn_backlight.h"
+#if !ON_PC_CACLE
+/* PC 构建无 mw 头镜像(见 src/ 下各镜像目录)且 PC 分支不调用 audio_manage,
+ * 条件包含避免 C1083; 板端由 mw 根 include path 解析 */
+#include "audio_manage/hcn_audio_manage.h"
+#endif
 
 ///< false:参数未准备好 true:已准备好
 bool vehicle_get_param_recovery()
@@ -175,6 +180,30 @@ void vehicle_set_param_time_format(uint8_t value)
 {
 #if !ON_PC_CACLE
     set_hcn_usr_param(HCN_PARAM_TIME_FORMAT, (void*)&value) ;
+#endif
+    return ;
+}
+
+//音量等级 0-100: 开机初值读 usr_param(HCN_PARAM_VOLUME,audio_manage_param_poll 停调落盘);
+//读取失败或 PC 返回 30(= HCN_AUDIO_DFL_VOLUME,hcn_config.h 出厂默认)
+uint8_t vehicle_get_param_volume()
+{
+    uint8_t value ;
+#if !ON_PC_CACLE
+    if (get_hcn_usr_param(HCN_PARAM_VOLUME, &value) )
+        return value ;
+#endif
+    return 30 ;
+}
+
+//音量写穿功放: audio_manage_set_volume 立即生效并打脏标记,持久化由
+//audio_manage_param_poll(停调 3s)统一落盘,UI 不直接写 flash
+void vehicle_set_volume(uint8_t value)
+{
+#if !ON_PC_CACLE
+#ifdef HCN_AUDIO_MANAGE_ENABLE
+    audio_manage_set_volume(value);
+#endif
 #endif
     return ;
 }

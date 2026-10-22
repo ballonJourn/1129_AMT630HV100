@@ -23,7 +23,7 @@ typedef enum {
 #define RADIO_AM_MAX     1629    /* 1629 kHz */
 #define RADIO_AM_STEP    9       /* 9 kHz */
 
-#define RADIO_STATION_MAX 30
+#define RADIO_STATION_MAX 18
 
 typedef struct {
     uint16_t freq;  // 单位随频段：FM=0.01MHz，AM=1kHz

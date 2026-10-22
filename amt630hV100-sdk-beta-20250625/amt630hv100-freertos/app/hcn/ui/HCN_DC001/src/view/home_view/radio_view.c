@@ -42,7 +42,7 @@ static ret_t on_play(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     // 播放键语义：播放/停止（本地态切换 + 预留 MCU 串口指令接口 radio_model_mcu_play_cmd，
     // 与自动搜台无关；搜台动作只归 rs_go 的 on_search）
-    printf("Play button pressed\n");
+    printf("Play-Pause button pressed\n");
     return radio_vm_play_toggle();
 }
 static ret_t on_search(void* ctx, event_t* e) { (void)ctx; (void)e; return radio_vm_scan_toggle(); }

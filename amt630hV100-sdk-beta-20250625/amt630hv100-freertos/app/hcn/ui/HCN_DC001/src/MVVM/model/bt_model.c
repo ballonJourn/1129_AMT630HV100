@@ -3,9 +3,13 @@
 #include "awtk.h"
 #include "proxy/bluetooth_data.h"
 #include "proxy/vehicle_argument.h"
+#include "audio_manage/hcn_audio_manage.h"
 #include <string.h>
 
-#define BT_MODEL_POLL_MS 500
+
+extern int audio_priority_multimedia_switch(audio_src_e src, audio_format_t *fmt);
+
+#define BT_MODEL_POLL_MS 200
 
 static bool_t         g_t_init = FALSE;
 static bt_model_t     g_state;
@@ -36,7 +40,9 @@ static ret_t on_bt_poll(const timer_info_t* info) {
     bool_t switch_on = FALSE;
     bool_t incoming = FALSE;
     bool_t in_call = FALSE;
+    bool_t playing = FALSE;
     const bt_call_t* call = NULL;
+    const bt_music_info_t* music = NULL;
 
     if (!g_t_init) return RET_REPEAT;
 
@@ -70,6 +76,18 @@ static ret_t on_bt_poll(const timer_info_t* info) {
 
     sync_name(g_state.local_name, vehicle_get_bluetooth_name(), &changed);
     sync_name(g_state.phone_name, vehicle_get_phone_name(), &changed);
+
+    /* 蓝牙音乐信息采集：
+     * playing = 连接 && play_state == PLAYING；歌名/副行取 artist/lyrics 字段，
+    */
+    music = vehicle_get_music_data();
+    playing = connected && music != NULL && music->play_state == BT_MUSIC_PLAY_STATE_PLAYING;
+    if (playing != g_state.music_playing) {
+        g_state.music_playing = playing;
+        changed = TRUE;
+    }
+    sync_name(g_state.song_title, (music != NULL) ? music->artist : NULL, &changed);
+    sync_name(g_state.song_lyrics, (music != NULL) ? music->lyrics : NULL, &changed);
 
     if (changed) {
         mvvm_emitter_emit(&g_em, &g_state);
@@ -105,6 +123,19 @@ void bt_model_deinit(void) {
 
 mvvm_emitter_t* bt_model_get_emitter(void) {
     return &g_em;
+}
+
+ret_t bt_model_music_play_toggle(void) {
+    audio_format_t fmt = {44100, 2, 16}; /* 蓝牙音乐下行(A2DP, 44100/48000, 2ch, I2S1) */
+    if (g_state.music_playing) {
+        /* 播放中 -> 暂停 */
+        hcn_send_music_cmd(BT_MUSIC_CMD_PAUSE);
+        return RET_OK;
+    }
+    /* 未播放 -> 先抢/切下行源到蓝牙音乐，再让手机起播 */
+    (void)audio_priority_multimedia_switch(AUDIO_SRC_BT_MUSIC, &fmt);
+    hcn_send_music_cmd(BT_MUSIC_CMD_PLAY);
+    return RET_OK;
 }
 
 const bt_model_t* bt_model_get_data(void) {

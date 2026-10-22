@@ -1,11 +1,10 @@
 // src/view/home_view/music_view.c — 左面板音乐页
-// 数据源 proxy/bluetooth_data.h 的 vehicle_get_music_data()（bt_music_info_t 实际字段：
-// play_state/song_art_cover/lyrics/artist/album/music），BT 数据为拉模型，
-// 沿用旧蓝牙轮询策略用 500ms 定时器轮询（win 为宿主，随窗口销毁自动移除）。
+
 // 字段映射沿用旧蓝牙逻辑：artist 字段实为"艺术家/歌曲名"，当歌曲名行显示。
 #include "music_view.h"
 #include "awtk.h"
 #include "proxy/bluetooth_data.h"
+#include "MVVM/model/bt_model.h"
 #include "MVVM/core/binding.h"
 
 static widget_t* s_title = NULL;    // lp_music_title  歌名行(实际取 artist 字段)
@@ -30,8 +29,7 @@ static ret_t on_next(void* ctx, event_t* e) {
 static ret_t on_play(void* ctx, event_t* e) {
     (void)ctx;
     (void)e;
-    vehicle_music_playpause();
-    return RET_OK;
+    return bt_model_music_play_toggle();
 }
 
 /* 播放/暂停图标：normal+pressed+focused 三态一起切（本 SDK pressed 不继承 normal 的内联 icon*/
@@ -42,43 +40,37 @@ static void refresh_play_icon(bool_t playing) {
     widget_set_style_str(s_play, "focused:icon", playing ? "icon_pause_p" : "icon_play_p");
 }
 
-// 500ms 定时刷新（拉模型）
-static ret_t on_timer(const timer_info_t* timer) {
-    const bt_music_info_t* info = vehicle_get_music_data();
-    bool_t connected = vehicle_buluetooth_is_connected();
-    bool_t playing = FALSE;
+/* bt_model 快照变化回调（500ms 轮询 diff 驱动，视图零轮询） */
+static void on_bt_model_change(void* ctx, const void* value) {
+    const bt_model_t* m = (const bt_model_t*)value;
     const char* txt = NULL;
+    (void)ctx;
+    if (m == NULL) return;
 
-    (void)timer;
-
-    playing = connected && info != NULL && info->play_state == BT_MUSIC_PLAY_STATE_PLAYING;
-
-    /* 歌名行 ← artist 字段（旧蓝牙逻辑把 artist 当歌曲名用），空则回退 tr(music_none) */
+    /* 歌名行：song_title(artist 字段当歌名用)，空则回退 tr(music_none) */
     if (s_title != NULL) {
-        txt = NULL;
-        if (info != NULL && info->artist[0] != '\0') {
-            txt = info->artist;
+        if (m->song_title[0] != 0) {
+            txt = m->song_title;
         } else {
             txt = locale_info_tr(locale_info(), "music_none");
         }
         widget_set_text_utf8(s_title, (txt != NULL) ? txt : "music_none");
     }
 
-    /* 歌手行 ← lyrics 字段，空则占位 "--" */
+    /* 歌词：song_lyrics(lyrics 字段)，空则占位 -- */
     if (s_artist != NULL) {
-        if (info != NULL && info->lyrics[0] != '\0') {
-            widget_set_text_utf8(s_artist, info->lyrics);
+        if (m->song_lyrics[0] != 0) {
+            widget_set_text_utf8(s_artist, m->song_lyrics);
         } else {
             widget_set_text_utf8(s_artist, "--");
         }
     }
 
-    refresh_play_icon(playing);
+    refresh_play_icon(m->music_playing);
 
     if (s_cover != NULL) {
-        // widget_set_visible(s_cover, connected, FALSE);
+        // widget_set_visible(s_cover, m->connected, FALSE);
     }
-    return RET_REPEAT;
 }
 
 ret_t music_view_init(widget_t* win) {
@@ -97,7 +89,8 @@ ret_t music_view_init(widget_t* win) {
     MVVM_BIND_CLICK(s_play, on_play, NULL);
     MVVM_BIND_CLICK(next, on_next, NULL);
 
-    widget_add_timer(win, on_timer, 200);
+    MVVM_BIND(win, bt_model_get_emitter(), on_bt_model_change);
+    on_bt_model_change(NULL, bt_model_get_data());
     return RET_OK;
 }
 

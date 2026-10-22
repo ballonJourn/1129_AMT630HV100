@@ -3,7 +3,10 @@
 // MCU 不会主动告知 UI 何时变化，由 radio_vm 定时器驱动 radio_model_poll 轮询
 #include "MVVM/model/radio_model.h"
 #include "proxy/vehicle_radio.h"
+#include "audio_manage/hcn_audio_manage.h"
 #include "awtk.h"
+
+extern int audio_priority_multimedia_switch(audio_src_e src, audio_format_t *fmt);
 
 static radio_model_t g_state;
 static mvvm_emitter_t g_em;
@@ -68,7 +71,7 @@ const radio_model_t* radio_model_get_data(void) { return &g_state; }
 static uint32_t preset_checksum(const uart_radio_info_t* info) {
     uint32_t sum = 0;
     uint8_t i = 0;
-    uint8_t n = UART_RADIO_PRESET_NUM_MAX ;  //info->preset_num;   // 默认18
+    uint8_t n = info->preset_num;   // 协议默认固定18
     if (n > UART_RADIO_PRESET_FREQ_MAX) n = UART_RADIO_PRESET_FREQ_MAX;
     for (i = 0; i < n; i++) {
         sum += info->preset_freq[i];
@@ -81,6 +84,7 @@ ret_t radio_model_poll(void) {
     radio_band_e band;
     uint16_t freq;
     bool_t scanning;
+    bool_t playing;
     uint32_t csum;
     uint8_t i = 0;
     uint8_t n = 0;
@@ -100,11 +104,16 @@ ret_t radio_model_poll(void) {
     radio_model_set(RADIO_FIELD_BAND, &band);
     radio_model_set(RADIO_FIELD_FREQ, &freq);
 
+    // 播放态回流：以音频管理活跃下行源为准（播放键切 audio_manage 源，
+    playing = (audio_manage_get_active_src() == AUDIO_SRC_RADIO) ? TRUE : FALSE;
+    radio_model_set(RADIO_FIELD_PLAYING, &playing);
+    
+    
     // 预设表（0x1802）：数量或任一频点变化才重灌+通知
     csum = preset_checksum(info);
     if (csum != g_list_checksum) {
         g_list_checksum = csum;
-        n = UART_RADIO_PRESET_NUM_MAX ; //info->preset_num;   // 默认18 
+        n = info->preset_num;   // 默认18 
         if (n > RADIO_STATION_MAX) n = RADIO_STATION_MAX;
         g_state.station_count = 0;
         for (i = 0; i < n; i++) {
@@ -174,13 +183,11 @@ ret_t radio_model_mcu_play_cmd(bool_t play) {
 }
 
 ret_t radio_model_play_toggle(void) {
-    bool_t play = !g_state.playing;
-    ret_t ret = radio_model_set(RADIO_FIELD_PLAYING, &play);
-
-    if (ret == RET_OK) {
-        radio_model_mcu_play_cmd(g_state.playing);   // 状态生效后下发（预留串口接口）
+    audio_format_t fmt = {44100, 2, 16};
+    if (g_state.playing) {
+        return (audio_manage_stop(AUDIO_SRC_RADIO) == 0) ? RET_OK : RET_FAIL;
     }
-    return ret;
+    return (audio_priority_multimedia_switch(AUDIO_SRC_RADIO, &fmt) == 0) ? RET_OK : RET_FAIL;
 }
 
 ret_t radio_model_station_select(int8_t index) {

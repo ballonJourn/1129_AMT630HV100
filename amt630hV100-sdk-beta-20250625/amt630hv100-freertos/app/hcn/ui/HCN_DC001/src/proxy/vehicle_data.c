@@ -93,7 +93,7 @@ int32_t vehicle_get_data_speed()
     return speed > SPEED_MAX ? SPEED_MAX : speed;
 #endif
 
-    return 0 ; 
+    return 100 ; 
 }
 
 

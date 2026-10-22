@@ -5,7 +5,7 @@
 #include "awtk.h"
 #include "proxy/vehicle_data.h"
 
-#define AC_MODEL_POLL_MS 500
+#define AC_MODEL_POLL_MS 200
 
 static bool_t         g_is_init = FALSE;
 static ac_model_t     g_state;

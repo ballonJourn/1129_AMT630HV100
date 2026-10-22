@@ -1,6 +1,5 @@
 // src/MVVM/model/bt_model.h — 蓝牙数据模型（本机名/对方设备名/连接态/总开关/通话态）
-// 数据源：proxy/bluetooth_data.h 的 hcn_bt_* 直通 getter，页面初始化时可能未就绪，
-// 由 500ms 轮询持续刷新（快照 diff 有变化才 emit），消费方订阅 emitter 即可，
+
 // 与 dashboard_model 同一套 MVVM 模式。
 #ifndef BT_MODEL_H
 #define BT_MODEL_H
@@ -23,11 +22,16 @@ typedef struct {
     char   phone_name[BT_NAME_LEN];  /* 对方设备名称（vehicle_get_phone_name，未连接为空） */
     char   caller_name[BT_NAME_LEN];    /* 当前通话联系人名称（btCallPerson1，空为未提供） */
     char   caller_number[BT_NAME_LEN];  /* 当前通话号码（btCallNumber1） */
+    bool_t music_playing;      /* 蓝牙音乐播放中：connected && play_state == PLAYING */
+    char   song_title[BT_NAME_LEN];  /* 歌名行（bt_music_info_t.artist 字段*/
+    char   song_lyrics[BT_NAME_LEN];    /* 歌词（bt_music_info_t.lyrics 字段 */
 } bt_model_t;
 
-ret_t bt_model_init(void);     /* 幂等；启动 500ms 轮询 */
+ret_t bt_model_init(void);     
+
+ret_t bt_model_music_play_toggle(void);
 void  bt_model_deinit(void);
-mvvm_emitter_t* bt_model_get_emitter(void);   /* emit 载荷 = const bt_model_t* 快照指针 */
+mvvm_emitter_t* bt_model_get_emitter(void);   
 const bt_model_t* bt_model_get_data(void);
 
 END_C_DECLS

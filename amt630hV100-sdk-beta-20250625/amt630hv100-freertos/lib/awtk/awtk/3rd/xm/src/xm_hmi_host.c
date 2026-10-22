@@ -53,6 +53,14 @@ static unsigned int			win_width;
 static unsigned int			win_height;
 
 static int tp_clicked = 0;
+static int tp_move_cnt = 0;
+static int tp_drop_cnt = 0;
+
+/* Debug trace for the "slider does not follow finger" issue: prints 2~3
+ * lines per touch gesture (DOWN / first converted MOVE / UP with move
+ * count) so the serial log shows whether MOVE events reach AWTK on the
+ * real board. Set to 0 after verification. */
+#define XM_TP_TRACE		1
 
 
 static float dpi_ratio = 1.0;
@@ -63,7 +71,12 @@ static float dpi_ratio = 1.0;
 //		0		?????????????
 int XM_TpEventProc (unsigned int tp_event, unsigned int xPos, unsigned int yPos, unsigned int ticket)
 {
-	int ret;
+	int ret = 0;
+#if XM_TP_TRACE
+	int dbg_down = 0;
+	int dbg_move = 0;
+	int dbg_up = 0;
+#endif
 	if(win_width == 0 || win_height == 0)
 		return 0;
 	
@@ -75,18 +88,38 @@ int XM_TpEventProc (unsigned int tp_event, unsigned int xPos, unsigned int yPos,
 		if( ((eventEPos + 1) & MAX_BUFFER_SIZE) == (eventBPos & MAX_BUFFER_SIZE) )
 		{
 			ret = 0;
+#if XM_TP_TRACE
+			/* repeated-DOWN drag sample dropped because the queue is full */
+			if (tp_clicked && tp_event == XM_EVENT_TOUCHDOWN)
+				tp_drop_cnt++;
+#endif
 		}
 		else
 		{
-			XM_EVENT *event;	
+			XM_EVENT *event;
 			if (tp_event == XM_EVENT_TOUCHDOWN)
 			{
 				if (tp_clicked)
 				{
-					// TOUCHUP????, ?????
-					break;
+					/* Touch IC drivers report TOUCHDOWN on every sample while
+					 * dragging. Convert the repeated DOWN into a MOVE so that
+					 * AWTK widgets (e.g. slider) can track the finger, instead
+					 * of dropping it here. */
+					tp_event = XM_EVENT_TOUCHMOVE;
+#if XM_TP_TRACE
+					dbg_move = (tp_move_cnt == 0);
+					tp_move_cnt++;
+#endif
 				}
-				tp_clicked = 1;
+				else
+				{
+					tp_clicked = 1;
+					tp_move_cnt = 0;
+					tp_drop_cnt = 0;
+#if XM_TP_TRACE
+					dbg_down = 1;
+#endif
+				}
 			}
 			else if(tp_event == XM_EVENT_TOUCHUP)
 			{
@@ -94,7 +127,28 @@ int XM_TpEventProc (unsigned int tp_event, unsigned int xPos, unsigned int yPos,
 				if(tp_clicked == 0)
 					break;
 				tp_clicked = 0;
+#if XM_TP_TRACE
+				dbg_up = 1;
+#endif
 			}
+			/* Coalesce drag moves: if the last queued event is a MOVE too,
+			 * overwrite it with the newest position instead of queueing
+			 * another event. The main loop renders slower than the touch IC
+			 * samples (~90Hz); without coalescing the ring buffer overflows,
+			 * samples get dropped and the slider lags/jumps behind the
+			 * finger. No new entry is queued here, so the event semaphore
+			 * count stays balanced with the queued entries. */
+			event = eventBuffer + ((eventEPos - 1) & MAX_BUFFER_SIZE);
+			if (tp_event == XM_EVENT_TOUCHMOVE && eventEPos != eventBPos &&
+				event->type == XM_EVENT_TOUCHMOVE)
+			{
+				event->tp.timestamp = ticket;
+				event->tp.x = xPos;
+				event->tp.y = yPos;
+				ret = 1;
+				break;
+			}
+
 			// ??????????????
 			event = eventBuffer + (eventEPos & MAX_BUFFER_SIZE);
 			memset (event, 0, sizeof(XM_TouchEvent));
@@ -114,6 +168,17 @@ int XM_TpEventProc (unsigned int tp_event, unsigned int xPos, unsigned int yPos,
 	} while (0);
 	
 	LeaveCriticalSection (&event_critical_section);
+
+#if XM_TP_TRACE
+	/* print outside the critical section: printf may block */
+	if (dbg_down)
+		printf("[TP] DOWN %u,%u\n", xPos, yPos);
+	if (dbg_move)
+		printf("[TP] MOVE %u,%u (first move of gesture)\n", xPos, yPos);
+	if (dbg_up)
+		printf("[TP] UP %u,%u moves=%d drop=%d\n", xPos, yPos, tp_move_cnt, tp_drop_cnt);
+#endif
+
 	return ret;
 }
 

@@ -139,7 +139,6 @@ static void check_sensor_level(void) {
     
     check_display_mode();
     check_auto_backlight_level();
-    check_auto_healight();
 }
 
 static void check_light_sensor(void) {

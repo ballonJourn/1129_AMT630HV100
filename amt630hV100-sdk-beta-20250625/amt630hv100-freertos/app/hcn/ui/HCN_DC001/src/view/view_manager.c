@@ -207,6 +207,13 @@ void deal_key_set_short_press()
 
 void deal_key_back_short_press()
 {
+    widget_t* top_win_ = window_manager_get_top_window(window_manager());
+
+    /* 隐藏功能页：纯触摸页，仅响应 BACK 回主页（up/down/set 不分发） */
+    if (top_win_ != NULL && tk_str_eq(top_win_->name, HIDDEN_PAGE)) {
+        navigator_switch_to(HOME_PAGE, TREUE);
+        return;
+    }
 
     if (vehicle_buluetooth_is_calling())
         vehicle_calling_hung_up();

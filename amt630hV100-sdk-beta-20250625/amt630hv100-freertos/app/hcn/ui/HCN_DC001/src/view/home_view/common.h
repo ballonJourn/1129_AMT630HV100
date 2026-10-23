@@ -43,6 +43,7 @@ static inline const char* electri_bar_color(int32_t pct) {
 #define HOME_PAGE    "home_page"
 #define DEVICE_PAGE  "device_page"
 #define UPDATE_PAGE  "update_page"
+#define HIDDEN_PAGE  "hidden_page"
 
 
 typedef enum {

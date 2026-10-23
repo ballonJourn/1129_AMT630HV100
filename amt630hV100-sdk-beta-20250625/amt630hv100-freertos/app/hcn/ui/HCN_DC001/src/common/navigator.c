@@ -6,6 +6,7 @@ extern ret_t alarm_popup_init(widget_t* win, void* ctx);
 extern ret_t home_page_init(widget_t* win, void* ctx);
 extern ret_t update_page_init(widget_t* win, void* ctx);
 extern ret_t device_page_init(widget_t* win, void* ctx);
+extern ret_t hidden_page_init(widget_t* win, void* ctx);
 
 static ret_t navigator_window_init(const char* name, widget_t* win, void* ctx) {
     if (tk_str_eq(name, "alarm_popup")) {
@@ -16,6 +17,8 @@ static ret_t navigator_window_init(const char* name, widget_t* win, void* ctx) {
         return update_page_init(win, ctx);
     }else if (tk_str_eq(name, "device_page")) {
         return device_page_init(win, ctx);
+    }else if (tk_str_eq(name, "hidden_page")) {
+        return hidden_page_init(win, ctx);
     }
 
   return RET_OK;

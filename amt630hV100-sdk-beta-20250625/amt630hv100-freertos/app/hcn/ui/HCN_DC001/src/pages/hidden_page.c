@@ -1,0 +1,191 @@
+// src/pages/hidden_page.c — 隐藏功能页（全屏，无顶栏）
+
+#include "awtk.h"
+#include "../common/navigator.h"
+#include "view/home_view/common.h"
+#include "slide_view/slide_view.h"
+
+/* 功能解锁密码（按钮点击设计图示值） */
+#define PASSWORD "888888"
+
+/* 输入缓冲上限 10 字符 */
+#define HIDDEN_INPUT_MAX 10
+
+static char s_input[HIDDEN_INPUT_MAX + 1];
+static uint32_t s_input_len = 0;
+
+/* 车速可选档位（km/h）与当前选中下标：固定四项列表*/
+static const uint8_t s_speeds[4] = {20, 25, 40, 45};
+static const char* const s_speed_names[4] = {
+    "hd_speed_20", "hd_speed_25", "hd_speed_40", "hd_speed_45",
+};
+static int32_t s_cur_speed = 0;
+
+static widget_t* s_body = NULL;       /* hd_body slide_view */
+static widget_t* s_pwd_show = NULL;   /* hd_pwd_show 输入显示框 */
+static widget_t* s_speed_btns[4] = {0}; /* hd_speed_20/25/40/45 */
+
+/* ---------------- 密码页 ---------------- */
+
+static void input_refresh(void) {
+    if (s_pwd_show != NULL) {
+        widget_set_text_utf8(s_pwd_show, s_input);
+    }
+}
+
+static void input_append(const char* ch) {
+    if (s_input_len >= HIDDEN_INPUT_MAX) return; /* 达到上限，继续点击忽略 */
+    s_input[s_input_len++] = ch[0];
+    s_input[s_input_len] = '\0';
+    input_refresh();
+}
+
+static ret_t on_digit(void* ctx, event_t* e) {
+    (void)e;
+    input_append((const char*)ctx);
+    return RET_OK;
+}
+
+static ret_t on_del(void* ctx, event_t* e) {
+    (void)ctx;
+    (void)e;
+    if (s_input_len > 0) {
+        s_input[--s_input_len] = '\0';
+        input_refresh();
+    }
+    return RET_OK;
+}
+
+static ret_t on_clear(void* ctx, event_t* e) {
+    (void)ctx;
+    (void)e;
+    s_input_len = 0;
+    s_input[0] = '\0';
+    input_refresh();
+    return RET_OK;
+}
+
+/* # / * 键：作为输入字符参与比对（密码本身仍为纯数字时，输入含星号井号必不匹配） */
+static ret_t on_symbol(void* ctx, event_t* e) {
+    input_append((const char*)ctx);
+    return RET_OK;
+}
+
+static ret_t on_confirm(void* ctx, event_t* e) {
+    (void)ctx;
+    (void)e;
+    if (tk_str_eq(s_input, PASSWORD)) {
+        /* 匹配成功：切车速设置页并复位输入 */
+        s_input_len = 0;
+        s_input[0] = '\0';
+        input_refresh();
+        slide_view_set_active_ex(s_body, 1, FALSE);
+    } else {
+        /* 不匹配：清空重新输入 */
+        s_input_len = 0;
+        s_input[0] = '\0';
+        input_refresh();
+    }
+    return RET_OK;
+}
+
+/* ---------------- 车速设置页 ---------------- */
+
+/* 预留接口：车速档位下发（TODO 对接外发/存储） */
+static ret_t hidden_page_apply_speed(uint8_t speed) {
+    log_debug("hidden_page: apply speed %u km/h (TODO)\n", (unsigned)speed);
+    return RET_OK;
+}
+
+/* 档位刷新：顶部胶囊=当前值，固定四项列表当前项高亮（列表不重排） */
+static void speed_refresh(void) {
+    char buf[16];
+    int32_t i = 0;
+    for (i = 0; i < 4; i++) {
+        if (s_speed_btns[i] != NULL) {
+            widget_set_prop_str(s_speed_btns[i], WIDGET_PROP_STYLE,
+                                (i == s_cur_speed) ? "opt_pill_on" : "opt_pill");
+        }
+    }
+}
+
+/* 点击固定列表项：切选中高亮并走预留接口（列表顺序不变） */
+static ret_t on_speed_pick(void* ctx, event_t* e) {
+    (void)e;
+    s_cur_speed = (int32_t)(intptr_t)ctx;
+    speed_refresh();
+    return hidden_page_apply_speed(s_speeds[s_cur_speed]);
+}
+
+/* ---------------- 窗口初始化（navigator 自动调用） ---------------- */
+
+static ret_t visit_init_child(void* ctx, const void* iter) {
+    (void)ctx;
+    widget_t* widget = WIDGET(iter);
+    const char* name = widget->name;
+
+    if (name != NULL && *name != '\0') {
+        if (tk_str_eq(name, "hd_pwd_show")) {
+            s_pwd_show = widget;
+        } else if (tk_str_eq(name, "hd_body")) {
+            s_body = widget;
+        } else if (tk_str_eq(name, "hd_speed_20")) {
+            s_speed_btns[0] = widget;
+        } else if (tk_str_eq(name, "hd_speed_25")) {
+            s_speed_btns[1] = widget;
+        } else if (tk_str_eq(name, "hd_speed_40")) {
+            s_speed_btns[2] = widget;
+        } else if (tk_str_eq(name, "hd_speed_45")) {
+            s_speed_btns[3] = widget;
+        }
+    }
+
+    return RET_OK;
+}
+
+ret_t hidden_page_init(widget_t* win, void* ctx) {
+    static const char* digits[] = {
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+    };
+    char name[32];
+    uint32_t i = 0;
+    return_value_if_fail(win != NULL, RET_BAD_PARAMS);
+
+    s_input_len = 0;
+    s_input[0] = '\0';
+    s_cur_speed = 0;
+
+    widget_foreach(win, visit_init_child, win);
+
+    /* 数字键 1-9/0 统一回调，ctx=键面字符 */
+    for (i = 0; i < 10; i++) {
+        widget_t* w = NULL;
+        tk_snprintf(name, sizeof(name), "hd_key_%c", (i == 9) ? '0' : (char)('1' + i));
+        w = widget_lookup(win, name, TRUE);
+        if (w != NULL) {
+            widget_on(w, EVT_CLICK, on_digit, (void*)digits[i]);
+        }
+    }
+    tk_snprintf(name, sizeof(name), "hd_key_hash");
+    widget_on(widget_lookup(win, name, TRUE), EVT_CLICK, on_symbol, (void*)"#");
+    tk_snprintf(name, sizeof(name), "hd_key_star");
+    widget_on(widget_lookup(win, name, TRUE), EVT_CLICK, on_symbol, (void*)"*");
+    widget_on(widget_lookup(win, "hd_key_del", TRUE), EVT_CLICK, on_del, NULL);
+    widget_on(widget_lookup(win, "hd_key_clr", TRUE), EVT_CLICK, on_clear, NULL);
+    widget_on(widget_lookup(win, "hd_key_ok", TRUE), EVT_CLICK, on_confirm, NULL);
+    /* 固定四项列表：点击只切选中（ctx=档位下标），列表不重排 */
+    for (i = 0; i < 4; i++) {
+        widget_t* w = widget_lookup(win, s_speed_names[i], TRUE);
+        if (w != NULL) {
+            widget_on(w, EVT_CLICK, on_speed_pick, (void*)(intptr_t)i);
+        }
+    }
+
+    /* 每次打开归位密码页（s_body 查到后切回），显示框清空 */
+    input_refresh();
+    if (s_body != NULL) {
+        slide_view_set_active_ex(s_body, 0, FALSE);
+    }
+    speed_refresh();
+    return RET_OK;
+}

@@ -11,6 +11,7 @@
 #include "MVVM/model/bt_model.h"
 #include "view/home_view/focus_mgr.h"
 #include "MVVM/core/binding.h"
+#include "common/navigator.h"
 
 // ------------------------------------------------------------------
 // 文件级常量表（C89：全部静态初始化，不用 designated initializer）
@@ -342,6 +343,26 @@ static ret_t on_menu_item(void* ctx, event_t* e) {
     return settings_view_open_page((st_page_e)(intptr_t)ctx);
 }
 
+/* 系统页透明按钮（st_sys_hidden，视觉不可见）：5s 内连点 10 次进隐藏功能页。
+ * 首击起算时间窗，超窗从当前重新计数；达成即切页并复位计数 */
+static ret_t on_sys_hidden(void* ctx, event_t* e) {
+    static uint32_t count = 0;
+    static uint64_t first_tick = 0;
+    uint64_t now = time_now_ms();
+    (void)ctx;
+    (void)e;
+    if (now - first_tick > 5000) {
+        count = 0;
+        first_tick = now;
+    }
+    if (++count >= 10) {
+        count = 0;
+        log_debug("settings: hidden page triggered\n");
+        return navigator_switch_to(HIDDEN_PAGE, FALSE);
+    }
+    return RET_OK;
+}
+
 /* 时间滚轮滚动（触摸）→ 实际小时：
  *   24h：V 即小时（0-23）；
  *   12h：实际小时 = V + (raw>=12 ? 12 : 0)——滚轮只编辑半天内的小时（0-11），
@@ -400,6 +421,7 @@ ret_t settings_view_init(widget_t* win) {
     uint32_t i = 0;
     uint32_t n = 0;
     widget_t* slider = NULL;
+    widget_t* hidden_btn = NULL;
 
     return_value_if_fail(win != NULL, RET_BAD_PARAMS);
 
@@ -452,6 +474,12 @@ ret_t settings_view_init(widget_t* win) {
     slider = widget_lookup(s_root, "st_volume_slider", TRUE);
     if (slider != NULL) {
         widget_on(slider, EVT_VALUE_CHANGING, on_volume_changed, slider);
+    }
+
+    /* 系统页透明隐藏入口（纯触摸，不进焦点链） */
+    hidden_btn = widget_lookup(s_root, "st_sys_hidden", TRUE);
+    if (hidden_btn != NULL) {
+        widget_on(hidden_btn, EVT_CLICK, on_sys_hidden, NULL);
     }
 
     refresh_all();

@@ -106,11 +106,14 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_CC_CONNECT_STATUS, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R4 充电提醒 (SOC 1..20% 触发; 无效标记 VEH_SOC_INVALID 与合法 0 均
-     * 不触发, 屏蔽开机/0x31C 断链误报; TODO: 拆 <=20 黄 / <=10 红+闪 两档) */
+    /* R4 充电提醒 (SOC==20% 触发(2026-10-23 需求:精确等于 20 才报,
+     * 非 <=20); SOC 离开 20(19/21)条件即假,报警自动清除; 无效标记
+     * VEH_SOC_INVALID 与合法 0 均不触发, 屏蔽开机/0x31C 断链误报;
+     * 注意: 若 SOC 上报步距 >1(如 21 直跳 19)会跳过 20 漏报;
+     * TODO: 拆 20 黄 / <=10 红+闪 两档) */
     { .id=4, .mode_mask=ALARM_MODE_2_4,
-      .cond={ .sig=VEH_TRAM_REMAIN_BATTARY, .cmp=ALARM_CMP_RANGE,
-              .trigger_val=1, .cancel_val=20 },
+      .cond={ .sig=VEH_TRAM_REMAIN_BATTARY, .cmp=ALARM_CMP_EQ,
+              .trigger_val=20 },
       .lamp={ .lamp_id=VEH_TRAM_REMAIN_BATTARY, .action=ALARM_LAMP_FLASH,
               .on_ms=500, .off_ms=500, .color=ALARM_COLOR_RED },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=1, .max_ms=DUR_600_1 }, .level=5,

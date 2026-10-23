@@ -368,6 +368,15 @@ static void ark_i2s_dma_tx_timeout_callback(TimerHandle_t timer)
     configASSERT(sdev->i2s != NULL);
 
 	if(sdev->audio.flag & AUDIO_FLAG_REPLAY == AUDIO_FLAG_REPLAY) {
+		/* 回放已停(activated=false)后残留的超时不再喂 tx_complete:
+		 * 否则 零帧->transmit->重新武装 guard 形成自激循环(200ms 刷屏)。
+		 * 停机排空等待期间(audio_replay_stop 内,activated 仍为 true)
+		 * 保持强制完成,保证 stop 时序正常返回。 */
+		if(sdev->audio.replay == NULL || sdev->audio.replay->activated != true) {
+			if(sdev->guard_tx_timer)
+				xTimerStopFromISR(sdev->guard_tx_timer, 0);
+			return;
+		}
 		printf("i2s%d dma tx timeout.\n", sdev->i2s->id);
 		if(sdev->guard_tx_timer)
 			xTimerStopFromISR(sdev->guard_tx_timer, 0);

@@ -170,10 +170,11 @@ int32_t vehicle_get_data_endurance()
 
 uint8_t vehicle_get_param_ac_mode(void)
 {
-    uint8_t value = 0;
+    veh_ac_work_e  mode = VEH_AC_WORK_OFF;
+
 #if !ON_PC_CACLE
-    if (get_hcn_usr_param(HCN_PARAM_AC_MODE, &value))
-        return value;
+    mode = vehicle_get_ac_work_mode();
+    return (uint8_t)mode;
 #endif
     return 0;   /* PC 桩默认关闭 */
 }
@@ -182,18 +183,18 @@ uint8_t vehicle_get_param_blower_level(void)
 {
     uint8_t value = 0;
 #if !ON_PC_CACLE
-    if (get_hcn_usr_param(HCN_PARAM_BLOWER_LEVEL_STATE, &value))
-        return value;
+    value = (uint8_t)vehicle_get_data(VEH_AC_BLOWER_LEVEL);
+    return value;   /* PC 桩默认 Off */
 #endif
     return 0;   /* PC 桩默认 Off */
 }
 
-uint8_t vehicle_get_param_intake_air(void)
+uint8_t  vehicle_get_param_intake_air(void)
 {
     uint8_t value = 0;
 #if !ON_PC_CACLE
-    if (get_hcn_usr_param(HCN_PARAM_INTAKE_AIR_STATE, &value))
-        return value;
+    value = (uint8_t)vehicle_get_data(VEH_AC_INTAKE_AIR);
+    return value;   /* PC 桩默认 Off */
 #endif
     return 0;   /* PC 桩默认外循环 */
 }

@@ -47,7 +47,7 @@ int32_t vehicle_get_data(veh_data_e id) {
  */
 veh_ac_work_e vehicle_get_ac_work_mode(void) {
     if (vehicle_get_data(VEH_AC_DEMIST) != 0) {
-        return VEH_AC_WORK_DEFROST;
+        return VEH_AC_WORK_DEMIST;
     }
     if (vehicle_get_data(VEH_AC_WARM) != 0) {
         return VEH_AC_WORK_HEATING;

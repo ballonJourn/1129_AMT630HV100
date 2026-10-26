@@ -578,3 +578,11 @@ to use CarPlay</language>
   <language name="zh_CN">驻车制动已启动。</language>
   <language name="en_US">Parking brake applied.</language>
 </string>
+<string name="mcu_update">
+  <language name="zh_CN">MCU升级</language>
+  <language name="en_US">MCU update</language>
+</string>
+<string name="soc_update">
+  <language name="zh_CN">系统升级</language>
+  <language name="en_US">SOC update</language>
+</string>

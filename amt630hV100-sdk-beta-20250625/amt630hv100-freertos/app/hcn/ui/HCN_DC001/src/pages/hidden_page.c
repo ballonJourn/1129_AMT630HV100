@@ -117,6 +117,26 @@ static ret_t on_speed_pick(void* ctx, event_t* e) {
     return hidden_page_apply_speed(s_speeds[s_cur_speed]);
 }
 
+static ret_t on_soc_btn_click(void* ctx, event_t* e) {
+  pointer_event_t* evt = pointer_event_cast(e);
+  // TODO: 在此添加控件事件处理程序代码
+    printf("on_soc_btn_click\n");
+  return RET_OK;
+}
+
+static ret_t on_mcu_btn_click(void* ctx, event_t* e) {
+  pointer_event_t* evt = pointer_event_cast(e);
+  // TODO: 在此添加控件事件处理程序代码
+    printf("on_mcu_btn_click\n");
+  return RET_OK;
+}
+
+static ret_t on_hidden_page_window_close(void* ctx, event_t* e) {
+  // TODO: 在此添加控件事件处理程序代码
+    printf("on_hidden_page_window_close\n");
+  return RET_OK;
+}
+
 /* ---------------- 窗口初始化（navigator 自动调用） ---------------- */
 
 static ret_t visit_init_child(void* ctx, const void* iter) {
@@ -137,7 +157,14 @@ static ret_t visit_init_child(void* ctx, const void* iter) {
             s_speed_btns[2] = widget;
         } else if (tk_str_eq(name, "hd_speed_45")) {
             s_speed_btns[3] = widget;
-        }
+        } else if (tk_str_eq(name, "soc_btn")) {
+            /* visit_init_child 的 ctx 即 win（widget_foreach(win, visit_init_child, win)） */
+            widget_on(widget, EVT_CLICK, on_soc_btn_click, ctx);
+        } else if (tk_str_eq(name, "mcu_btn")) {
+            widget_on(widget, EVT_CLICK, on_mcu_btn_click, ctx);
+        } else if (tk_str_eq(name, "hidden_page")) {
+            widget_on(widget, EVT_WINDOW_CLOSE, on_hidden_page_window_close, ctx);
+    }
     }
 
     return RET_OK;

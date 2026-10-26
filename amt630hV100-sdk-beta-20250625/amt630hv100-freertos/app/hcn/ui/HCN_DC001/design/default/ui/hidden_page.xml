@@ -29,6 +29,8 @@
       <button name="hd_speed_25" x="262" y="154" w="501" h="76" style="opt_pill" style:normal:font_size="50" style:pressed:font_size="50" style:focused:font_size="50" text="25 km/h"/>
       <button name="hd_speed_40" x="262" y="240" w="501" h="76" style="opt_pill" style:normal:font_size="50" style:pressed:font_size="50" style:focused:font_size="50" text="40 km/h"/>
       <button name="hd_speed_45" x="262" y="326" w="501" h="76" style="opt_pill" style:normal:font_size="50" style:pressed:font_size="50" style:focused:font_size="50" text="45 km/h"/>
+      <button name="soc_btn" x="44" y="164" w="132" h="52" style="st_seg_on" tr_text="soc_update"/>
+      <button name="mcu_btn" x="51" y="294" w="125" h="48" style="st_seg_on" tr_text="mcu_update"/>
     </view>
   </slide_view>
 </window>

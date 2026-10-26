@@ -33,7 +33,8 @@
 static ret_t on_home_page_destroy(void* ctx, event_t* e) {
     (void)ctx;
     (void)e;
-    top_bar_view_deinit();
+    /* top_bar 已抽取为全局常驻 overlay 窗口（单例，生命周期=整机），
+     * 不随 home 销毁清理，也不再在此全清 */
     bottom_bar_view_deinit();
     dash_view_deinit();
     dock_view_deinit();
@@ -56,6 +57,20 @@ static ret_t on_home_page_destroy(void* ctx, event_t* e) {
 /**
  * 初始化窗口
  */
+/* idle 回调：home 完全打开后（主循环空闲）再打开常驻顶栏窗口并初始化其视图。
+ * 嵌套在 home_page_init（home 打开流程中）里 window_open 会失败（实测返回 NULL） */
+static ret_t open_top_bar_on_idle(const idle_info_t* info) {
+  widget_t* tb = NULL;
+  (void)info;
+  if (widget_child(window_manager(), "top_bar") != NULL) {
+    return RET_REMOVE;   /* 已打开（主题切换等重复场景），幂等 */
+  }
+  tb = window_open("top_bar");
+  return_value_if_fail(tb != NULL, RET_REMOVE);
+  top_bar_view_init(tb);
+  return RET_REMOVE;
+}
+
 ret_t home_page_init(widget_t* win, void* ctx) {
   (void)ctx;
   return_value_if_fail(win != NULL, RET_BAD_PARAMS);
@@ -73,7 +88,13 @@ ret_t home_page_init(widget_t* win, void* ctx) {
   bt_model_init();  /* 蓝牙快照 500ms 轮询：settings_view 订阅其 emitter，须先于其 init */
   lamp_flash_init();  /* 须先于视图 init（alarm_view 防御查询可能直接 register） */
 
-  top_bar_view_init(win);
+  /* 顶栏为全局常驻 overlay 窗口（所有页面共享单例，见 top_bar.xml/top_bar_view.c）。
+     不能在此处直接 window_open：home 自身的打开流程尚未完成（嵌套打开会失败，
+     实测返回 NULL）——延迟到 idle（主循环空闲、home 完全就绪后）再打开。
+     重复执行由"widget_child 判存在"保证幂等 */
+  if (widget_child(window_manager(), "top_bar") == NULL) {
+    idle_add(open_top_bar_on_idle, NULL);
+  }
   bottom_bar_view_init(win);
   dash_view_init(win);
   dock_view_init(win);

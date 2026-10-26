@@ -69,8 +69,19 @@ static const int drvModeMaps[] = {
 };
 
 
+#if ON_PC_CACLE
+/* PC 模拟信号寄存器：vehicle_sim_set_signal 注入，signal_lamp 优先返回非 0 模拟值（演示/测试用） */
+static int32_t s_sim_signals[SIG_SIGNAL_MAX];
+#endif
+
 int32_t vehicle_get_data_signal_lamp(veh_signal_e lamp)
 {
+#if ON_PC_CACLE
+    if (lamp >= 0 && lamp < SIG_SIGNAL_MAX && s_sim_signals[lamp] != 0) {
+        return s_sim_signals[lamp];
+    }
+#endif
+
     int count = sizeof(signalMaps) / sizeof(Signal_Lamp_Mapping_t) ;
     for (size_t i = 0; i < count; i++){
         if (signalMaps[i].signal_lamp == lamp){
@@ -84,6 +95,16 @@ int32_t vehicle_get_data_signal_lamp(veh_signal_e lamp)
     }
     return VEH_INVALID_VALUE;
 }
+
+#if ON_PC_CACLE
+/* PC 模拟信号注入（演示/测试）：置 0 恢复默认灭态 */
+void vehicle_sim_set_signal(veh_signal_e sig, int32_t v)
+{
+    if (sig >= 0 && sig < SIG_SIGNAL_MAX) {
+        s_sim_signals[sig] = v;
+    }
+}
+#endif
 
 
 int32_t vehicle_get_data_speed()

@@ -26,7 +26,7 @@ static bool ready_press = true ;
  * 只看焦点域不够：触摸打开弹层/设置时焦点可能仍留在原域，故同时查 ui_state 覆盖层 */
 static bool_t is_home_root_idle(void)
 {
-    widget_t* top_win_ = window_manager_get_top_window(window_manager());
+    widget_t* top_win_ = window_manager_get_top_main_window(window_manager());
     const ui_state_model_t* m = ui_state_vm_get_data();
 
     if (top_win_ == NULL || !tk_str_eq(top_win_->name, HOME_PAGE))
@@ -42,16 +42,13 @@ static bool_t is_home_root_idle(void)
 }
 
 #define HCN_KEY_DISPATCH(keyType)      do {                                                           \
-            widget_t* top_win_ = window_manager_get_top_window(window_manager());                     \
-            widget_t* top_main_ = window_manager_get_top_main_window(window_manager());               \
-            const char* top_win_name = (top_win_ != NULL) ? top_win_->name : NULL;                    \
-            const char* main_name = (top_main_ != NULL) ? top_main_->name : NULL;                     \
-            if (top_win_ == NULL) return;                                                             \
+            widget_t* top_mian_win_ = window_manager_get_top_main_window(window_manager());           \
+            const char* top_win_name = (top_mian_win_ != NULL) ? top_mian_win_->name : NULL;          \
+            if (top_win_name == NULL) return;                                                         \
             if (tk_str_eq(top_win_name, HOME_PAGE) ||                                                 \
-                (tk_str_eq(top_win_name, "alarm_popup") && main_name && tk_str_eq(main_name, HOME_PAGE))) {   \
+                tk_str_eq(top_win_name, "alarm_popup")) {                                             \
                 home_page_deal_key_##keyType();                                                       \
-            } else if (tk_str_eq(top_win_name, DEVICE_PAGE) ||                                        \
-                       (tk_str_eq(top_win_name, "alarm_popup") && main_name && tk_str_eq(main_name, DEVICE_PAGE))) { \
+            } else if (tk_str_eq(top_win_name, DEVICE_PAGE)) {                                        \
                 device_page_deal_key_##keyType();                                                     \
             }                                                                                         \
         } while(0);
@@ -207,11 +204,15 @@ void deal_key_set_short_press()
 
 void deal_key_back_short_press()
 {
-    widget_t* top_win_ = window_manager_get_top_window(window_manager());
+    widget_t* top_win_ = window_manager_get_top_main_window(window_manager());
 
-    /* 隐藏功能页：纯触摸页，仅响应 BACK 回主页（up/down/set 不分发） */
+    /* 隐藏功能页：BACK 请求关闭隐藏页，home 自然回到前台。
+     * 不用 navigator_switch_to(HOME_PAGE, TRUE)：常驻顶栏 top_bar 被 restack
+     * 轮询保持最顶，switch_to 取"当前窗口"会选中顶栏并把它当当前页关掉
+     * （close_current=TRUE 经 window_manager_switch_to 强制关闭 curr_win）。
+     * 关闭式返回不改变窗口层序，顶栏全程不受影响 */
     if (top_win_ != NULL && tk_str_eq(top_win_->name, HIDDEN_PAGE)) {
-        navigator_switch_to(HOME_PAGE, TREUE);
+        navigator_request_close(HIDDEN_PAGE);
         return;
     }
 

@@ -18,6 +18,7 @@ typedef struct {
 
 static top_bar_time_t s_tb_time;
 static bool_t s_inited = FALSE;
+static widget_t* s_top_bar_win = NULL;   /* top_bar 常驻窗口（popup 生命周期=整机） */
 
 /* ── 灯态：eval 返回值 ── */
 typedef enum {
@@ -200,6 +201,24 @@ static void on_dash_changed(void* ctx, const void* value) {
     }
 }
 
+/* 常驻顶层轮询：top_bar 窗口不在 wm children 末尾（最顶）时 restack 回去。
+ * 不用 WINDOW_OPEN/TO_FOREGROUND 事件钩子——wm 上的监听收不到其他窗口的事件
+ * （window_manager_dispatch_window_event 只向目标窗口子树内传播） */
+static ret_t on_zorder_poll(const timer_info_t* timer) {
+    if (s_top_bar_win != NULL && s_top_bar_win->parent != NULL) {
+        uint32_t nr = widget_count_children(s_top_bar_win->parent);
+        uint32_t idx = widget_index_of(s_top_bar_win);
+        if (idx != nr - 1) {
+            log_debug("top_bar zorder: idx=%u nr=%u -> restack\n", idx, nr);
+            widget_restack(s_top_bar_win, 0xffffff);
+            /* widget_restack 只挪 children 顺序、不触发重绘：被上层页面盖过的区域
+             * 保持脏像素（如时间只剩会自刷新的闪烁冒号），回到顶层后强制整窗重绘 */
+            widget_invalidate_force(s_top_bar_win, NULL);
+        }
+    }
+    return RET_REPEAT;
+}
+
 ret_t top_bar_view_init(widget_t* win) {
     uint32_t i = 0;
     int32_t hour = 0;
@@ -216,6 +235,7 @@ ret_t top_bar_view_init(widget_t* win) {
         s_lamp_widgets[i] = widget_lookup(win, s_lamps[i].widget, TRUE);
     }
     s_pack_bar = widget_lookup(win, "tb_pack_low", TRUE);
+    s_top_bar_win = win;
 
     // 初始快照
     // 灯态首帧由自检扫动的 dashboard_model_set(SPEED) 触发 apply（boot 约 1s 处）；XML 故障灯默认 visible= 上电短暂全亮属自检观感，勿改为 init 显式全灭（改变上电观感需产品确认）
@@ -225,6 +245,11 @@ ret_t top_bar_view_init(widget_t* win) {
 
     MVVM_BIND(win, time_vm_get_time_emitter(), on_time_changed);
     MVVM_BIND(win, dashboard_vm_emitter(), on_dash_changed);
+
+    /* 常驻顶层轮询：wm 事件派发为窗口子树内向传播，wm 上的监听收不到其他
+     * 窗口的 OPEN/TO_FOREGROUND，故用 200ms 轮询兜底——top_bar 不在 wm children
+     * 末尾（最顶）即 restack 回去，任何页面打开/切换后最多 200ms 恢复顶栏 */
+    timer_add(on_zorder_poll, NULL, 200);
     s_inited = TRUE;
     return RET_OK;
 }
@@ -234,6 +259,7 @@ ret_t top_bar_view_deinit(void) {
     memset(&s_tb_time, 0x00, sizeof(s_tb_time));
     memset(s_lamp_widgets, 0x00, sizeof(s_lamp_widgets));
     s_pack_bar = NULL;
+    s_top_bar_win = NULL;
     s_inited = FALSE;
     return RET_OK;
 }

@@ -1,32 +1,6 @@
-<?xml ruler_x="759"?>
+<?xml ruler_x="759" ruler_y="250"?>
 <window name="home_page" style:normal:bg_image="wallpaper">
-  <!-- ===== 顶栏 ===== -->
-  <view name="top_bar" x="0" y="0" w="100%" h="118">
-    <label name="tb_time_h" x="12" y="2" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <label name="tb_colon" x="56" y="0" w="14" h="54" style="tb_text" text=":"/>
-    <label name="tb_time_m" x="70" y="2" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
-    <progress_bar max="100" name="tb_pack_low" x="118" y="15" w="52" h="22" style="batt_bar" show_text="true" style:normal:margin="0" style:normal:margin_top="0" style:normal:border_width="2" format="%d%%" value="100"/>
-    <image name="tb_bt" x="174" y="2" w="52" h="52" image="icon_bluetooth"/>
-    <image name="tb_highbeam" x="230" y="2" w="52" h="52" image="icon_highbeam"/>
-    <image name="tb_lowbeam" x="230" y="2" w="52" h="52" image="icon_lowbeam" visible="false"/>
-    <image name="tb_auto" x="286" y="2" w="52" h="52" image="icon_auto_light"/>
-    <image name="tb_hazard" x="342" y="2" w="52" h="52" image="icon_hazard"/>
-    <image name="tb_arrow_l" x="400" y="5" w="44" h="46" image="icon_left"/>
-    <image name="tb_ready" x="450" y="2" w="130" h="52" image="icon_ready_n"/>
-    <image name="tb_arrow_r" x="586" y="5" w="44" h="46" image="icon_right"/>
-    <image name="tb_charge" x="640" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>
-    <image name="tb_hv" x="709" y="2" w="52" h="52" image="icon_hv_fault" visible="true"/>
-    <image name="tb_brake" x="771" y="2" w="52" h="52" image="icon_brake_fault" visible="true"/>
-    <image name="tb_epb_on2" x="837" y="2" w="52" h="52" image="icon_epb_on_2" visible="true"/>
-    <image name="tb_epb" x="901" y="2" w="52" h="52" image="icon_epb_on"/>
-    <image name="tb_vehicle" x="962" y="2" w="52" h="52" image="icon_vehicle_fault" visible="true"/>
-    <image name="tb_eps_red" x="744" y="60" w="52" h="52" image="icon_eps_fault_red" visible="true"/>
-    <image name="tb_eps" x="744" y="60" w="52" h="52" image="icon_eps_fault" visible="true"/>
-    <image name="tb_seatbelt" x="798" y="60" w="52" h="52" image="icon_seatbelt" visible="true"/>
-    <image name="tb_battery" x="852" y="60" w="52" h="52" image="icon_battery_n" visible="true"/>
-    <image name="tb_limp" x="906" y="60" w="52" h="52" image="icon_limp" visible="true"/>
-    <image name="tb_overheat" x="960" y="60" w="52" h="52" image="icon_pack_overheat" visible="true"/>
-  </view>
+  <!-- ===== 顶栏：已抽取为全局常驻 overlay 窗口 design/default/ui/top_bar.xml（所有页面共享） ===== -->
   <!-- ===== 底栏 ===== -->
   <view name="bottom_bar" x="0" y="548" w="100%" h="52">
     <image name="image" x="236" y="0" w="568" h="52" draw_type="default" image="bb_bg"/>
@@ -137,7 +111,7 @@
   </view>
   <!-- ===== 右面板（右列按钮驱动） ===== -->
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
     <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
       <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>

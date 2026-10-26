@@ -157,6 +157,7 @@ ret_t hidden_page_init(widget_t* win, void* ctx) {
 
     widget_foreach(win, visit_init_child, win);
 
+
     /* 数字键 1-9/0 统一回调，ctx=键面字符 */
     for (i = 0; i < 10; i++) {
         widget_t* w = NULL;

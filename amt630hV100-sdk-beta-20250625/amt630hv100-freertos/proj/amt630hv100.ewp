@@ -4799,6 +4799,9 @@
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\device_page.c</name>
                             </file>
                             <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\hidden_page.c</name>
+                            </file>
+                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\home_page.c</name>
                             </file>
                             <file>

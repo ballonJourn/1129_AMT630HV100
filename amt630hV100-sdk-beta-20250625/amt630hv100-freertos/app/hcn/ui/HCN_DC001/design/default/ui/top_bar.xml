@@ -1,3 +1,4 @@
+<?xml parent="{&quot;x&quot;:&quot;0&quot;,&quot;y&quot;:&quot;0&quot;,&quot;w&quot;:&quot;100%&quot;,&quot;h&quot;:&quot;100%&quot;,&quot;name&quot;:&quot;top_bar&quot;}"?>
 <!-- 全局常驻顶栏（top_bar）：单例 overlay 窗口，home_page/hidden_page 及后续页面共享。
      穿透：sensitive=false 全窗穿透（纯展示无交互，触摸落下层页面）；
      常驻顶层：页面打开时 OPEN/TO_FOREGROUND 事件不会投递给 overlay（wm 激活链跳过 overlay），
@@ -13,7 +14,18 @@
   <image name="tb_auto" x="286" y="2" w="52" h="52" image="icon_auto_light"/>
   <image name="tb_hazard" x="342" y="2" w="52" h="52" image="icon_hazard"/>
   <image name="tb_arrow_l" x="400" y="5" w="44" h="46" image="icon_left"/>
-  <image name="tb_ready" x="450" y="2" w="130" h="52" image="icon_ready_n"/>
+  <!-- 正常态：单独 READY 图标（tb_ready 显隐由灯态循环驱动，同原行为） -->
+  <view name="tb_ready_normal" x="450" y="2" w="130" h="52" visible="true">
+    <image name="tb_ready" x="0" y="0" w="100%" h="100%" image="icon_ready_n"/>
+  </view>
+  <!-- 覆盖层模式（settings/电台搜索/其他页面打开）：边框图+READY小图+档位字母，
+       数据刷新对两套并行（tb_gear 始终跟随 model），此处只控整组显隐，
+       切换逻辑见 top_bar_view.c tb_ready_sync -->
+  <view name="tb_ready_overlay" x="450" y="2" w="130" h="52" visible="false">
+    <image name="tb_ready_frame" x="0" y="0" w="100%" h="100%" image="icon_outline_n"/>
+    <image name="tb_ready_small" x="14" y="20" w="49" h="12" image="icon_ready_small"/>
+    <label name="tb_gear" x="63" y="-3" w="57" h="52" style="dash_gear" style:normal:font_size="52" text="--"/>
+  </view>
   <image name="tb_arrow_r" x="586" y="5" w="44" h="46" image="icon_right"/>
   <image name="tb_charge" x="640" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>
   <image name="tb_hv" x="709" y="2" w="52" h="52" image="icon_hv_fault" visible="true"/>

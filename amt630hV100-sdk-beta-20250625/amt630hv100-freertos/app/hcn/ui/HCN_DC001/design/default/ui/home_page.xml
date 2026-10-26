@@ -1,4 +1,3 @@
-<?xml ruler_x="759" ruler_y="250"?>
 <window name="home_page" style:normal:bg_image="wallpaper">
   <!-- ===== 顶栏：已抽取为全局常驻 overlay 窗口 design/default/ui/top_bar.xml（所有页面共享） ===== -->
   <!-- ===== 底栏 ===== -->

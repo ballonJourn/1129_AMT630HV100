@@ -4,6 +4,7 @@
 #include "MVVM/viewModel/time_vm.h"
 #include "MVVM/viewModel/dashboard_vm.h"
 #include "MVVM/model/dashboard_model.h"
+#include "MVVM/viewModel/ui_state_vm.h"
 #include "MVVM/core/binding.h"
 #include "proxy/vehicle_data.h"
 #include "view/home_view/lamp_flash.h"
@@ -19,6 +20,42 @@ typedef struct {
 static top_bar_time_t s_tb_time;
 static bool_t s_inited = FALSE;
 static widget_t* s_top_bar_win = NULL;   /* top_bar 常驻窗口（popup 生命周期=整机） */
+
+
+static widget_t* s_tb_ready_normal = NULL;   /* 正常态 view（单独 READY 图标） */
+static widget_t* s_tb_ready_overlay = NULL;  /* 覆盖层模式 view（边框+READY小图+档位） */
+static widget_t* s_tb_gear = NULL;           /* 覆盖层模式的档位字母 */
+static bool_t s_tb_overlay = FALSE;          /* 当前覆盖层模式（去抖，防重复切显隐） */
+
+/* 档位文本映射与 dash_view.c 的 gear_text 一致（P/N/D/R，无效 --） */
+static const char* tb_gear_text(dashboard_gear_e g) {
+    switch (g) {
+    case DASHBOARD_GEAR_PARK:    return "P";
+    case DASHBOARD_GEAR_NEUTRAL: return "N";
+    case DASHBOARD_GEAR_DRIVE:   return "D";
+    case DASHBOARD_GEAR_REVERSE: return "R";
+    default: return "--";
+    }
+}
+
+/* 覆盖层模式判定：settings/电台搜索打开，或顶层主窗口非 home（其他页面打开） */
+static bool_t tb_overlay_active(void) {
+    widget_t* top = window_manager_get_top_main_window(window_manager());
+    const ui_state_model_t* m = ui_state_vm_get_data();
+    if (top == NULL || !tk_str_eq(top->name, HOME_PAGE)) return TRUE;
+    if (m != NULL && (m->settings_mode || m->radio_search)) return TRUE;
+    return FALSE;
+}
+
+/* 两套 view 整体显隐切换：数据刷新（tb_gear 文本/灯态）对两套并行生效，此处只控显隐 */
+static void tb_ready_sync(void) {
+    bool_t overlay = tb_overlay_active();
+    if (s_tb_ready_normal == NULL || s_tb_ready_overlay == NULL) return;
+    if (overlay == s_tb_overlay) return;
+    s_tb_overlay = overlay;
+    widget_set_visible(s_tb_ready_normal, !overlay, FALSE);
+    widget_set_visible(s_tb_ready_overlay, overlay, FALSE);
+}
 
 /* ── 灯态：eval 返回值 ── */
 typedef enum {
@@ -102,8 +139,9 @@ static const tb_lamp_desc_t s_lamps[] = {
     { "tb_auto",      SIG_BCM_AutoHeadlight,                  eval_on1       },
     { "tb_hazard",    SIG_BCM_PositionLight,                  eval_on1       }, 
     /* 行1：READY 簇 */
-    { "tb_arrow_l",   SIG_BCM_TurnIndicatorLeft,              eval_on1       }, 
+    { "tb_arrow_l",   SIG_BCM_TurnIndicatorLeft,              eval_on1       },
     { "tb_ready",     SIG_MCU_ReadyLight,                     eval_on1       },
+    { "tb_ready_small", SIG_MCU_ReadyLight,                   eval_on1       },  /* 覆盖层 view 的 READY 小图，与 tb_ready 同灯态刷新 */
     { "tb_arrow_r",   SIG_BCM_TurnIndicatorRight,             eval_on1       },
     /* 行1：故障簇 */
     { "tb_charge",    SIG_BCU_CC_Connect,                     eval_on1       }, 
@@ -162,13 +200,22 @@ static void on_dash_changed(void* ctx, const void* value) {
     /* SIGNALS=灯态源；SPEED=安全带闪/车门类条件；BATTERY=电量条 */
     if (ch->field != DASHBOARD_FIELD_SIGNALS &&
         ch->field != DASHBOARD_FIELD_SPEED    &&
-        ch->field != DASHBOARD_FIELD_BATTERY) return;
+        ch->field != DASHBOARD_FIELD_BATTERY  &&
+        ch->field != DASHBOARD_FIELD_GEAR) return;
 
     // 回读 model 取同刻一致快照（不直接用 ch->value）
     m = dashboard_model_get_data();
 
     if (ch->field == DASHBOARD_FIELD_BATTERY) {
         tb_render_pack((int32_t)m->battery);
+        return;
+    }
+
+    if (ch->field == DASHBOARD_FIELD_GEAR) {
+        /* 仅更新字母；显隐由 tb_ready_sync 按 READY 灯态+覆盖层模式统一控制 */
+        if (s_tb_gear != NULL) {
+            widget_set_text_utf8(s_tb_gear, tb_gear_text(m->gear));
+        }
         return;
     }
 
@@ -201,6 +248,12 @@ static void on_dash_changed(void* ctx, const void* value) {
     }
 }
 
+static void on_tb_ui_state(void* ctx, const void* value) {
+    (void)ctx;
+    (void)value;
+    tb_ready_sync();
+}
+
 /* 常驻顶层轮询：top_bar 窗口不在 wm children 末尾（最顶）时 restack 回去。
  * 不用 WINDOW_OPEN/TO_FOREGROUND 事件钩子——wm 上的监听收不到其他窗口的事件
  * （window_manager_dispatch_window_event 只向目标窗口子树内传播） */
@@ -215,6 +268,8 @@ static ret_t on_zorder_poll(const timer_info_t* timer) {
              * 保持脏像素（如时间只剩会自刷新的闪烁冒号），回到顶层后强制整窗重绘 */
             widget_invalidate_force(s_top_bar_win, NULL);
         }
+        /* 顶层主窗口变化（页面开/关）→ 覆盖层模式可能切换（sync 内部去抖） */
+        tb_ready_sync();
     }
     return RET_REPEAT;
 }
@@ -235,6 +290,9 @@ ret_t top_bar_view_init(widget_t* win) {
         s_lamp_widgets[i] = widget_lookup(win, s_lamps[i].widget, TRUE);
     }
     s_pack_bar = widget_lookup(win, "tb_pack_low", TRUE);
+    s_tb_ready_normal = widget_lookup(win, "tb_ready_normal", TRUE);
+    s_tb_ready_overlay = widget_lookup(win, "tb_ready_overlay", TRUE);
+    s_tb_gear = widget_lookup(win, "tb_gear", TRUE);
     s_top_bar_win = win;
 
     // 初始快照
@@ -242,9 +300,16 @@ ret_t top_bar_view_init(widget_t* win) {
     time_vm_get_current(&hour, &minute);
     tb_apply_time(hour, minute, TRUE);
     tb_render_pack((int32_t)dashboard_model_get_data()->battery);   // 电量条初值+分档色
+    if (s_tb_gear != NULL) {
+        widget_set_text_utf8(s_tb_gear, tb_gear_text(dashboard_model_get_data()->gear));
+    }
+    s_tb_overlay = !tb_overlay_active();  /* 取反强制首次 tb_ready_sync 生效 */
+    tb_ready_sync();
 
     MVVM_BIND(win, time_vm_get_time_emitter(), on_time_changed);
     MVVM_BIND(win, dashboard_vm_emitter(), on_dash_changed);
+    /* ui_state_vm_init 在 home_page_init 中先于本视图执行（idle 晚于同步 init），订阅安全 */
+    MVVM_BIND(win, ui_state_vm_get_emitter(), on_tb_ui_state);
 
     /* 常驻顶层轮询：wm 事件派发为窗口子树内向传播，wm 上的监听收不到其他
      * 窗口的 OPEN/TO_FOREGROUND，故用 200ms 轮询兜底——top_bar 不在 wm children
@@ -259,6 +324,10 @@ ret_t top_bar_view_deinit(void) {
     memset(&s_tb_time, 0x00, sizeof(s_tb_time));
     memset(s_lamp_widgets, 0x00, sizeof(s_lamp_widgets));
     s_pack_bar = NULL;
+    s_tb_ready_normal = NULL;
+    s_tb_ready_overlay = NULL;
+    s_tb_gear = NULL;
+    s_tb_overlay = FALSE;
     s_top_bar_win = NULL;
     s_inited = FALSE;
     return RET_OK;

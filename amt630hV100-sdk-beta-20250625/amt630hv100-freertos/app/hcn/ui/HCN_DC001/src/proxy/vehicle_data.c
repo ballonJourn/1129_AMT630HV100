@@ -4,7 +4,7 @@
 #include "view/home_view/common.h"
 #include "vehicle_param/vehicle_param.h"
 #include "storage_param1/hcn_usr_param.h"
-
+#include "carlink_cb/hcn_carlink_cb.h"
 #if !ON_PC_CACLE
 #include "common/version/hcn_version.h"
 #include "uart_communicate/hcn_uart_parse_cmd.h"
@@ -191,9 +191,11 @@ int32_t vehicle_get_data_endurance()
 
 uint8_t vehicle_get_param_ac_mode(void)
 {
+#if !ON_PC_CACLE
+    /* veh_ac_work_e/VEH_AC_WORK_OFF 仅板码头文件可 declaring，PC 桩环境无此类型，
+     * 声明必须置于本保护内（否则 PC 编译 C2065） */
     veh_ac_work_e  mode = VEH_AC_WORK_OFF;
 
-#if !ON_PC_CACLE
     mode = vehicle_get_ac_work_mode();
     return (uint8_t)mode;
 #endif
@@ -238,6 +240,14 @@ const char* veicle_get_data_version()
     return get_soc_version();
 #endif
     return " ";
+}
+
+const char* veicle_get_data_sn()
+{
+#if !ON_PC_CACLE
+    return hcn_bt_get_mac_addr();
+#endif
+    return "V1.0.0";
 }
 
 const char* veicle_get_data_mcu_ver()

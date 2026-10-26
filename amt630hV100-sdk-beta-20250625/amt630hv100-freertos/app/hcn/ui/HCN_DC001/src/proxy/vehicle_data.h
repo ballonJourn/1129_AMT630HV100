@@ -86,9 +86,10 @@ int32_t vehicle_get_data_current_display() ;
 
 int32_t vehicle_get_ota_state() ;
 
+const char* veicle_get_data_sn();  //暂时用蓝牙mac地址代替，后续可改为硬件版本号
 const char* veicle_get_data_version();
-
 const char* veicle_get_data_mcu_ver();
+
 
 void vehicle_set_ota_page_state(int32_t state);
 

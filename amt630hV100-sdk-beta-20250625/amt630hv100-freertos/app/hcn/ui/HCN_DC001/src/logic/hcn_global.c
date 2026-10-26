@@ -104,6 +104,8 @@ ret_t global_data_init(const timer_info_t *info)
         // 旧 home_refresh_gear/home_refresh_drv_mode 已随 speed_view 删除
 
         settings_view_refresh_ver(veicle_get_data_version());
+        settings_view_refresh_sn(veicle_get_data_sn());
+        settings_view_refresh_mcu(veicle_get_data_mcu_ver());
 
         is_init_usr_param = true ; 
 

@@ -7,11 +7,11 @@
     <label name="bb_trip_label" x="7" y="11" w="55" h="38" style="bb_label" style:normal:text_align_h="left" text="TRIP"/>
     <label name="bb_trip_value" x="64" y="4" w="80" h="46" style="bb_value" style:normal:text_align_h="right" style:normal:font_size="45" text="0"/>
     <label name="bb_trip_unit" x="151" y="8" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
-    <label name="bb_batt_pct" x="324" y="8" w="68" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
-    <label name="bb_batt_unit" x="393" y="8" w="38" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
-    <progress_bar max="100" name="bb_batt_bar" x="430" y="22" w="180" h="12" style="batt_bar" style:normal:border_color="#00000000" value="100"/>
-    <label name="bb_range_value" x="616" y="8" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="199"/>
-    <label name="bb_range_unit" x="684" y="8" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_batt_pct" x="620" y="6" w="57" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
+    <label name="bb_batt_unit" x="683" y="7" w="32" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
+    <progress_bar max="100" name="bb_batt_bar" x="338" y="22" w="268" h="12" style="batt_bar" style:normal:border_color="#00000000" style:normal:bg_color="#FFFFFF" value="50"/>
+    <label name="bb_range_value" x="616" y="8" w="62" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" visible="false" enable="false" disg:lock="true" text="0"/>
+    <label name="bb_range_unit" x="684" y="8" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" visible="false" enable="false" disg:lock="true" text="km"/>
     <label name="bb_odo_value" x="795" y="5" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
     <label name="bb_odo_unit" x="909" y="9" w="49" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
     <label name="bb_odo_label" x="968" y="12" w="50" h="38" style="bb_label" text="ODO"/>

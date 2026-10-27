@@ -12,6 +12,7 @@ BEGIN_C_DECLS
 typedef enum {
     SETTINGS_LANG_ZH = 0,
     SETTINGS_LANG_EN,
+    SETTINGS_LANG_JA,
     SETTINGS_LANG_MAX,
 } settings_lang_e;
 

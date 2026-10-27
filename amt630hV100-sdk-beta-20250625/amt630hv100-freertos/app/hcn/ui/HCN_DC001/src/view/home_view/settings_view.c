@@ -32,24 +32,24 @@ static const char* const s_page_titles[ST_PAGE_MAX] = {
 };
 
 /* 互斥选项组：高亮 = opt_pill/opt_pill_on 样式切换 */
-static const char* const s_lang_opts[] = { "st_lang_zh", "st_lang_en" };
+static const char* const s_lang_opts[] = { "st_lang_zh", "st_lang_en", "st_lang_ja" };
 static const char* const s_disp_opts[] = { "st_disp_day", "st_disp_night" };
 static const char* const s_alarm_opts[] = { "st_alarm_off", "st_alarm_low", "st_alarm_high" };
 static const char* const s_brt_opts[] = { "st_brt_1", "st_brt_2", "st_brt_3" };
 static const char* const s_regen_opts[] = { "st_regen_1", "st_regen_2" };
 
 /* 卡页首索引 → focus_mgr 卡域链(s_settings_card_names)的下标，链序为：
- * 0 st_lang_zh, 1 st_lang_en, 2 st_volume_slider, 3 st_bt_switch,
- * 4 st_disp_day, 5 st_disp_night,
- * 6 st_time_12h, 7 st_time_24h,
- * 8 st_alarm_off, 9 st_alarm_low, 10 st_alarm_high,
- * 11 st_brt_1, 12 st_brt_2, 13 st_brt_3,
- * 14 st_regen_1, 15 st_regen_2。
+ * 0 st_lang_zh, 1 st_lang_en, 2 st_lang_ja, 3 st_volume_slider, 4 st_bt_switch,
+ * 5 st_disp_day, 6 st_disp_night,
+ * 7 st_time_12h, 8 st_time_24h,
+ * 9 st_alarm_off, 10 st_alarm_low, 11 st_alarm_high,
+ * 12 st_brt_1, 13 st_brt_2, 14 st_brt_3,
+ * 15 st_regen_1, 16 st_regen_2。
  * 蓝牙页只留开关可聚焦（当前连接名 st_bt_dev 仅展示，无焦点）；
  * 时间页滚轮不设 focusable（SET 对 text_selector 无动作，避免按键死端，
  * 同收音机调频页取舍；调时靠触摸滚动，按键可切 12h/24h）。
  * -1 = 系统页只有 label，卡内无可聚焦控件，开卡不进卡域（焦点留在菜单域）。 */
-static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 2, 3, 4, -1, 6, 8, 11, 14 };
+static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 15 };
 
 typedef struct {
     const char* name;
@@ -64,6 +64,10 @@ static ret_t on_lang_zh(void* ctx, event_t* e) {
 static ret_t on_lang_en(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     return settings_vm_set_lang(SETTINGS_LANG_EN);
+}
+static ret_t on_lang_ja(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_set_lang(SETTINGS_LANG_JA);
 }
 static ret_t on_bt_toggle(void* ctx, event_t* e) {
     bool_t next = FALSE;
@@ -125,6 +129,7 @@ static ret_t on_time_24h(void* ctx, event_t* e) {
 static const st_click_map_t s_clicks[] = {
     { "st_lang_zh",    on_lang_zh    },
     { "st_lang_en",    on_lang_en    },
+    { "st_lang_ja",    on_lang_ja    },
     { "st_bt_switch",  on_bt_toggle  },
     { "st_disp_day",   on_disp_day   },
     { "st_disp_night", on_disp_night },
@@ -284,7 +289,7 @@ static void refresh_all(void) {
                              locale_info_tr(locale_info(), s_page_titles[s_current_page]));
     }
 
-    /* 语言高亮：LANG_ZH=0/LANG_EN=1，枚举值即组内下标 */
+    /* 语言高亮：LANG_ZH=0/LANG_EN=1/LANG_JA=2，枚举值即组内下标 */
     pill_group(s_lang_opts, (uint32_t)(sizeof(s_lang_opts) / sizeof(s_lang_opts[0])),
                (uint32_t)m->lang);
     /* 显示高亮：本 UI 只提供日/夜两项，NIGHT 落第 1 项，DAY/AUTO 兜底落第 0 项 */

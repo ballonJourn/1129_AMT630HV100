@@ -1,330 +1,414 @@
 <string name="tmps">
   <language name="zh_CN">胎压检测</language>
   <language name="en_US">Tmps</language>
+  <language name="ja_JP">タイヤ空気圧</language>
 </string>
 <string name="ride_ele">
   <language name="zh_CN">骑行能耗</language>
   <language name="en_US">Energy</language>
+  <language name="ja_JP">走行エネルギー</language>
 </string>
 <string name="connect">
   <language name="zh_CN">连接手机</language>
   <language name="en_US">Connect</language>
+  <language name="ja_JP">スマホ接続</language>
 </string>
 <string name="language">
   <language name="zh_CN">语言</language>
   <language name="en_US">Language</language>
+  <language name="ja_JP">言語</language>
 </string>
 <string name="brightness">
   <language name="zh_CN">亮度</language>
   <language name="en_US">Brightness</language>
+  <language name="ja_JP">輝度</language>
 </string>
 <string name="unit">
   <language name="zh_CN">单位</language>
   <language name="en_US">Unit</language>
+  <language name="ja_JP">単位</language>
 </string>
 <string name="clock">
   <language name="zh_CN">时间</language>
   <language name="en_US">Time</language>
+  <language name="ja_JP">時間</language>
 </string>
 <string name="display">
   <language name="zh_CN">显示设置</language>
   <language name="en_US">Display</language>
+  <language name="ja_JP">表示設定</language>
 </string>
 <string name="device">
   <language name="zh_CN">设备信息</language>
   <language name="en_US">Device</language>
+  <language name="ja_JP">デバイス情報</language>
 </string>
 <string name="power">
   <language name="en_US">power consumption (Wh/hm)</language>
   <language name="zh_CN">电耗 (Wh/hm)</language>
+  <language name="ja_JP">消費電力 (Wh/hm)</language>
 </string>
 <string name="last_ride">
   <language name="zh_CN">上次骑行</language>
   <language name="en_US">Last Ride</language>
+  <language name="ja_JP">前回の走行</language>
 </string>
 <string name="near_5km">
   <language name="zh_CN">近5km</language>
   <language name="en_US">Nearly 5</language>
+  <language name="ja_JP">直近5km</language>
 </string>
 <string name="near_20km">
   <language name="zh_CN">近20km</language>
   <language name="en_US">Nearly 20</language>
+  <language name="ja_JP">直近20km</language>
 </string>
 <string name="Last_electricity">
   <language name="en_US">Last energy</language>
   <language name="zh_CN">上次骑行电耗</language>
+  <language name="ja_JP">前回走行消費電力</language>
 </string>
 <string name="Single_energy">
   <language name="zh_CN">单次电耗</language>
   <language name="en_US">Single energy</language>
+  <language name="ja_JP">単走行消費電力</language>
 </string>
 <string name="average_power">
   <language name="zh_CN">平均电耗</language>
   <language name="en_US">Average energy</language>
+  <language name="ja_JP">平均消費電力</language>
 </string>
 <string name="bt">
   <language name="zh_CN">蓝牙</language>
   <language name="en_US">Bluetooth</language>
+  <language name="ja_JP">Bluetooth</language>
 </string>
 <string name="bt_open">
   <language name="zh_CN">开</language>
   <language name="en_US">Open</language>
+  <language name="ja_JP">オン</language>
 </string>
 <string name="bt_close">
   <language name="zh_CN">关</language>
   <language name="en_US">Close</language>
+  <language name="ja_JP">オフ</language>
 </string>
 <string name="auto">
   <language name="zh_CN">自动</language>
   <language name="en_US">Atuo</language>
+  <language name="ja_JP">自動</language>
 </string>
 <string name="kilometer">
   <language name="zh_CN">公制</language>
   <language name="en_US">Kilometer</language>
+  <language name="ja_JP">メートル法</language>
 </string>
 <string name="mile">
   <language name="zh_CN">英制</language>
   <language name="en_US">Mile</language>
+  <language name="ja_JP">マイル法</language>
 </string>
 <string name="day">
   <language name="zh_CN">白天</language>
   <language name="en_US">Day</language>
+  <language name="ja_JP">昼間</language>
 </string>
 <string name="night">
   <language name="zh_CN">黑夜</language>
   <language name="en_US">Night</language>
+  <language name="ja_JP">夜間</language>
 </string>
 <string name="sn">
   <language name="zh_CN">序列号</language>
   <language name="en_US">SN</language>
+  <language name="ja_JP">シリアル番号</language>
 </string>
 <string name="version">
   <language name="zh_CN">版本号</language>
   <language name="en_US">Version</language>
+  <language name="ja_JP">バージョン</language>
 </string>
 <string name="incoming_tips">
   <language name="zh_CN">短按&lt;font color="#FFB459"&gt;确认键&lt;/font&gt;接听
 &lt;font color="#FFB459"&gt;返回键&lt;/font&gt;挂断</language>
   <language name="en_US">Press&lt;font color="#FFB459"&gt;Confirm&lt;/font&gt;Answer
 &lt;font color="#FFB459"&gt;Back&lt;/font&gt;Hang up</language>
+  <language name="ja_JP">短押し&lt;font color="#FFB459"&gt;確認キー&lt;/font&gt;で応答
+&lt;font color="#FFB459"&gt;戻るキー&lt;/font&gt;で終話</language>
 </string>
 <string name="outgoing_tips">
   <language name="zh_CN">短按&lt;font color="#FFB459"&gt;返回键&lt;/font&gt;挂断</language>
   <language name="en_US">Press&lt;font color="#FFB459"&gt;Back&lt;/font&gt;Hang up</language>
+  <language name="ja_JP">短押し&lt;font color="#FFB459"&gt;戻るキー&lt;/font&gt;で終話</language>
 </string>
 <string name="calling_tips">
   <language name="zh_CN">接听中
 短按&lt;font color="#FFB459"&gt;返回键&lt;/font&gt;挂断</language>
   <language name="en_US">On The Call
 Press&lt;font color="#FFB459"&gt;Back&lt;/font&gt;Hang up</language>
+  <language name="ja_JP">応答中
+短押し&lt;font color="#FFB459"&gt;戻るキー&lt;/font&gt;で終話</language>
 </string>
 <string name="scan_qr">
   <language name="zh_CN">扫码连接</language>
   <language name="en_US">Scan To Connect</language>
+  <language name="ja_JP">QRコードで接続</language>
 </string>
 <string name="press_up_down">
   <language name="zh_CN">确认后按上下键切换</language>
   <language name="en_US">UP or Down Switch</language>
+  <language name="ja_JP">確定後、上下キーで切り替え</language>
 </string>
 <string name="no_music">
   <language name="zh_CN">暂无曲目</language>
   <language name="en_US">No Tracks</language>
+  <language name="ja_JP">曲なし</language>
 </string>
 <string name="Enter the call page to view details">
   <language name="en_US">Enter the call page to view details</language>
   <language name="zh_CN">电话页面查看详情</language>
+  <language name="ja_JP">通話ページで詳細を表示</language>
 </string>
 <string name="navi_connect">
   <language name="zh_CN">未发起导航
 点击确认键进入地图</language>
   <language name="en_US">Click confirm  
 Enter the map without navigation</language>
+  <language name="ja_JP">ナビ未起動
+確認キーで地図へ</language>
 </string>
 <string name="call_pop_incoming">
   <language name="zh_CN">来电中 确认接听 返回挂断</language>
   <language name="en_US">IncomingCall Enter-Answer Back-Hang up</language>
+  <language name="ja_JP">着信中 確認で応答 戻るで終話</language>
 </string>
 <string name="call_pop_output">
   <language name="zh_CN">去电中 返回挂断</language>
   <language name="en_US">OutgoingCall Enter-Answer Back-Hang up</language>
+  <language name="ja_JP">発信中 戻るで終話</language>
 </string>
 <string name="call_pop_answing">
   <language name="zh_CN">通话中 返回挂断</language>
   <language name="en_US">Answering Back-Hang up</language>
+  <language name="ja_JP">通話中 戻るで終話</language>
 </string>
 <string name="updating">
   <language name="zh_CN">升级中...</language>
   <language name="en_US">Upgrading...</language>
+  <language name="ja_JP">アップデート中...</language>
 </string>
 <string name="update_success">
   <language name="zh_CN">更新成功</language>
   <language name="en_US">Update Successful</language>
+  <language name="ja_JP">更新成功</language>
 </string>
 <string name="update_error">
   <language name="zh_CN">更新失败</language>
   <language name="en_US">Update Failed</language>
+  <language name="ja_JP">更新失敗</language>
 </string>
 <string name="update_timeout">
   <language name="zh_CN">更新超时</language>
   <language name="en_US">Update Timeout</language>
+  <language name="ja_JP">更新タイムアウト</language>
 </string>
 <string name="error_crc">
   <language name="zh_CN">CRC校验错误</language>
   <language name="en_US">Error : CRC check </language>
+  <language name="ja_JP">CRCチェックエラー</language>
 </string>
 <string name="error_flash">
   <language name="zh_CN">Flash写入错误</language>
   <language name="en_US">Error : Flash write </language>
+  <language name="ja_JP">Flash書き込みエラー</language>
 </string>
 <string name="error_file_type">
   <language name="zh_CN">文件类型错误</language>
   <language name="en_US">Error : File type </language>
+  <language name="ja_JP">ファイル形式エラー</language>
 </string>
 <string name="null">
   <language name="zh_CN"> </language>
   <language name="en_US"> </language>
+  <language name="ja_JP"> </language>
 </string>
 <string name="Bluetooth Name：">
   <language name="zh_CN">蓝牙名称：</language>
   <language name="en_US">Bluetooth Name：</language>
+  <language name="ja_JP">Bluetooth名：</language>
 </string>
 <string name="SN：">
   <language name="zh_CN">设备系列号：</language>
   <language name="en_US">SN：</language>
+  <language name="ja_JP">シリアル番号：</language>
 </string>
 <string name="Version：">
   <language name="zh_CN">版本信息：</language>
   <language name="en_US">Version：</language>
+  <language name="ja_JP">バージョン情報：</language>
 </string>
 <string name="CarBit：">
   <language name="zh_CN">亿连骑行：</language>
   <language name="en_US">CarBit：</language>
+  <language name="ja_JP">CarBit：</language>
 </string>
 <string name="Bluetooth Ver:">
   <language name="zh_CN">蓝牙版本：</language>
   <language name="en_US">Bluetooth Ver:</language>
+  <language name="ja_JP">Bluetooth Ver:</language>
 </string>
 <string name="Inactive">
   <language name="zh_CN">未激活</language>
   <language name="en_US">Inactive</language>
+  <language name="ja_JP">未認証</language>
 </string>
 <string name="Activated">
   <language name="zh_CN">已激活</language>
   <language name="en_US">Activated</language>
+  <language name="ja_JP">認証済み</language>
 </string>
 <string name="OTA_state">
   <language name="zh_CN">OTA状态：</language>
   <language name="en_US">OTA State</language>
+  <language name="ja_JP">OTA状態：</language>
 </string>
 <string name="OTA_no_start">
   <language name="zh_CN">关闭</language>
   <language name="en_US">Close</language>
+  <language name="ja_JP">未開始</language>
 </string>
 <string name="OTA_starting">
   <language name="zh_CN">启动中</language>
   <language name="en_US">Starting</language>
+  <language name="ja_JP">起動中</language>
 </string>
 <string name="OTA_started">
   <language name="zh_CN">启动成功</language>
   <language name="en_US">Startup Successful</language>
+  <language name="ja_JP">起動成功</language>
 </string>
 <string name="dvr_front_video">
   <language name="zh_CN">前摄视频</language>
   <language name="en_US">Front Video</language>
+  <language name="ja_JP">フロント動画</language>
 </string>
 <string name="dvr_rear_video">
   <language name="zh_CN">后摄视频</language>
   <language name="en_US">Rear Video</language>
+  <language name="ja_JP">リア動画</language>
 </string>
 <string name="dvr_front_photo">
   <language name="zh_CN">前摄照片</language>
   <language name="en_US">Front Photo</language>
+  <language name="ja_JP">フロント写真</language>
 </string>
 <string name="dvr_rear_photo">
   <language name="zh_CN">后摄照片</language>
   <language name="en_US">Rear Photo</language>
+  <language name="ja_JP">リア写真</language>
 </string>
 <string name="dvr_camera">
   <language name="zh_CN">摄像头</language>
   <language name="en_US">Camera</language>
+  <language name="ja_JP">カメラ</language>
 </string>
 <string name="dvr_on">
   <language name="zh_CN">开</language>
   <language name="en_US">ON</language>
+  <language name="ja_JP">ON</language>
 </string>
 <string name="dvr_off">
   <language name="zh_CN">关</language>
   <language name="en_US">OFF</language>
+  <language name="ja_JP">OFF</language>
 </string>
 <string name="dvr_loop_time">
   <language name="zh_CN">循环时间</language>
   <language name="en_US">Loop Time</language>
+  <language name="ja_JP">ループ時間</language>
 </string>
 <string name="dvr_format">
   <language name="zh_CN">格式化</language>
   <language name="en_US">Format</language>
+  <language name="ja_JP">フォーマット</language>
 </string>
 <string name="dvr_quick_format">
   <language name="zh_CN">快速格式化</language>
   <language name="en_US">Quick Format</language>
+  <language name="ja_JP">クイックフォーマット</language>
 </string>
 <string name="dvr_about">
   <language name="zh_CN">关于</language>
   <language name="en_US">About</language>
+  <language name="ja_JP">情報</language>
 </string>
 <string name="dvr_confirm_delete">
   <language name="zh_CN">确定删除？</language>
   <language name="en_US">Confirm Delete?</language>
+  <language name="ja_JP">削除しますか？</language>
 </string>
 <string name="dvr_confirm">
   <language name="zh_CN">确认</language>
   <language name="en_US">Confirm</language>
+  <language name="ja_JP">確定</language>
 </string>
 <string name="dvr_cancel">
   <language name="zh_CN">取消</language>
   <language name="en_US">Cancel</language>
+  <language name="ja_JP">キャンセル</language>
 </string>
 <string name="radar">
   <language name="zh_CN">毫米波雷达</language>
   <language name="en_US">Radar</language>
+  <language name="ja_JP">ミリ波レーダー</language>
 </string>
 <string name="radar_on">
   <language name="zh_CN">开</language>
   <language name="en_US">ON</language>
+  <language name="ja_JP">ON</language>
 </string>
 <string name="radar_off">
   <language name="zh_CN">关</language>
   <language name="en_US">OFF</language>
+  <language name="ja_JP">OFF</language>
 </string>
 <string name="carlink_mode">
   <language name="zh_CN">投屏方式</language>
   <language name="en_US">Link Mode</language>
+  <language name="ja_JP">ミラーリング方式</language>
 </string>
 <string name="carlink_ey">
   <language name="zh_CN">亿连</language>
   <language name="en_US">EasyConn</language>
+  <language name="ja_JP">EasyConn</language>
 </string>
 <string name="carlink_reboot_tip">
   <language name="zh_CN">确认后将重启生效
 取消则保持当前连接方式</language>
   <language name="en_US">Confirm to reboot
 Cancel to keep current</language>
+  <language name="ja_JP">確定で再起動して反映
+キャンセルで現在の接続方式を維持</language>
 </string>
 <string name="adjust_time">
   <language name="zh_CN">调整时间</language>
   <language name="en_US">Adjust Time</language>
+  <language name="ja_JP">時刻調整</language>
 </string>
 <string name="adjust_format">
   <language name="zh_CN">调整制式</language>
   <language name="en_US">Time Format</language>
+  <language name="ja_JP">時刻形式変更</language>
 </string>
 <string name="clock_24h">
   <language name="zh_CN">24小时制</language>
   <language name="en_US">24-Hour</language>
+  <language name="ja_JP">24時間制</language>
 </string>
 <string name="clock_12h">
   <language name="zh_CN">12小时制</language>
   <language name="en_US">12-Hour</language>
+  <language name="ja_JP">12時間制</language>
 </string>
 <string name="cp_connect_tip">
   <language name="zh_CN">请通过蓝牙连接
@@ -333,264 +417,332 @@ Cancel to keep current</language>
   <language name="en_US">Connect via Bluetooth
 %s
 to use CarPlay</language>
+  <language name="ja_JP">Bluetoothで接続してください
+%s
+CarPlay利用のため</language>
 </string>
 <string name="ac_off">
   <language name="zh_CN">关闭</language>
   <language name="en_US">Off</language>
+  <language name="ja_JP">オフ</language>
 </string>
 <string name="ac_vent">
   <language name="zh_CN">通风</language>
   <language name="en_US">Vent</language>
+  <language name="ja_JP">送風</language>
 </string>
 <string name="ac_cool">
   <language name="zh_CN">制冷</language>
   <language name="en_US">Cool</language>
+  <language name="ja_JP">冷房</language>
 </string>
 <string name="ac_heat">
   <language name="zh_CN">制热</language>
   <language name="en_US">Heat</language>
+  <language name="ja_JP">暖房</language>
 </string>
 <string name="ac_defrost">
   <language name="zh_CN">除雾</language>
   <language name="en_US">Demist</language>
+  <language name="ja_JP">霧除け</language>
 </string>
 <string name="ac_tip">
   <language name="zh_CN">开启空调将降低可行驶里程</language>
   <language name="en_US">AC reduces driving range</language>
+  <language name="ja_JP">エアコンは行距離を減らす</language>
 </string>
 <string name="light_auto">
   <language name="zh_CN">自动</language>
   <language name="en_US">Auto</language>
+  <language name="ja_JP">オート</language>
 </string>
 <string name="light_low">
   <language name="zh_CN">近光灯</language>
   <language name="en_US">Headlight</language>
+  <language name="ja_JP">ロービーム</language>
 </string>
 <string name="light_position">
   <language name="zh_CN">示廓灯</language>
   <language name="en_US">Sidelight</language>
+  <language name="ja_JP">デイライト</language>
 </string>
 <string name="light_tip">
   <language name="zh_CN">建议开启自动灯光</language>
   <language name="en_US">Auto light recommended</language>
+  <language name="ja_JP">オートライト推奨</language>
 </string>
 <string name="st_lang">
   <language name="zh_CN">语言</language>
   <language name="en_US">Language</language>
+  <language name="ja_JP">言語</language>
 </string>
 <string name="st_sound">
   <language name="zh_CN">声音</language>
   <language name="en_US">Sound</language>
+  <language name="ja_JP">サウンド</language>
 </string>
 <string name="st_bt">
   <language name="zh_CN">蓝牙</language>
   <language name="en_US">Bluetooth</language>
+  <language name="ja_JP">ブルートゥース</language>
 </string>
 <string name="st_display">
   <language name="zh_CN">显示</language>
   <language name="en_US">Display</language>
+  <language name="ja_JP">テーマ</language>
 </string>
 <string name="st_system">
   <language name="zh_CN">系统</language>
   <language name="en_US">System</language>
+  <language name="ja_JP">システム</language>
 </string>
 <string name="st_time">
   <language name="zh_CN">时间</language>
   <language name="en_US">Time</language>
+  <language name="ja_JP">時刻</language>
 </string>
 <string name="st_alarm">
   <language name="zh_CN">防盗报警器</language>
   <language name="en_US">Alarm</language>
+  <language name="ja_JP">盗難警報器</language>
 </string>
 <string name="st_bright">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>
+  <language name="ja_JP">輝度調整</language>
 </string>
 <string name="st_regen">
   <language name="zh_CN">能量回馈</language>
   <language name="en_US">Regen</language>
+  <language name="ja_JP">エネルギー回生</language>
 </string>
 <string name="st_lang_title">
   <language name="zh_CN">语言设置</language>
   <language name="en_US">Language</language>
+  <language name="ja_JP">言語設定</language>
 </string>
 <string name="st_sound_title">
   <language name="zh_CN">声音调节</language>
   <language name="en_US">Sound</language>
+  <language name="ja_JP">サウンド設定</language>
 </string>
 <string name="st_bt_title">
   <language name="zh_CN">蓝牙</language>
   <language name="en_US">Bluetooth</language>
+  <language name="ja_JP">ブルートゥース</language>
 </string>
 <string name="st_display_title">
   <language name="zh_CN">显示设置</language>
   <language name="en_US">Display</language>
+  <language name="ja_JP">テーマ設定</language>
 </string>
 <string name="st_system_title">
   <language name="zh_CN">系统</language>
   <language name="en_US">System</language>
+  <language name="ja_JP">システム</language>
 </string>
 <string name="st_alarm_title">
   <language name="zh_CN">防盗报警器</language>
   <language name="en_US">Alarm</language>
+  <language name="ja_JP">盗難警報器</language>
 </string>
 <string name="st_bright_title">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>
+  <language name="ja_JP">輝度調整</language>
 </string>
 <string name="st_regen_title">
   <language name="zh_CN">能量回馈等级设置</language>
   <language name="en_US">Regen Level</language>
+  <language name="ja_JP">エネルギー回生レベル設定</language>
 </string>
 <string name="st_time_title">
   <language name="zh_CN">时间设置</language>
   <language name="en_US">Time</language>
+  <language name="ja_JP">時刻設定</language>
 </string>
 <string name="st_time_mode">
   <language name="zh_CN">时间模式</language>
   <language name="en_US">Time Format</language>
+  <language name="ja_JP">時刻形式</language>
 </string>
 <string name="st_day">
   <language name="zh_CN">日间</language>
   <language name="en_US">Day</language>
+  <language name="ja_JP">昼間</language>
 </string>
 <string name="st_night">
   <language name="zh_CN">夜间</language>
   <language name="en_US">Night</language>
+  <language name="ja_JP">夜間</language>
 </string>
 <string name="st_connected">
   <language name="zh_CN">已连接</language>
   <language name="en_US">Connected</language>
+  <language name="ja_JP">接続済み</language>
 </string>
 <string name="st_disconnected">
   <language name="zh_CN">未连接</language>
   <language name="en_US">Disconnected</language>
+  <language name="ja_JP">未接続</language>
 </string>
 <string name="st_low">
   <language name="zh_CN">低</language>
   <language name="en_US">Low</language>
+  <language name="ja_JP">低</language>
 </string>
 <string name="st_high">
   <language name="zh_CN">高</language>
   <language name="en_US">High</language>
+  <language name="ja_JP">高</language>
 </string>
 <string name="st_sn">
   <language name="zh_CN">序列号</language>
   <language name="en_US">SN</language>
+  <language name="ja_JP">シリアル番号</language>
 </string>
 <string name="st_mcu_ver">
   <language name="zh_CN">MCU版本</language>
   <language name="en_US">MCU</language>
+  <language name="ja_JP">MCUバージョン</language>
 </string>
 <string name="st_sw_ver">
   <language name="zh_CN">软件版本</language>
   <language name="en_US">Version</language>
+  <language name="ja_JP">ソフトウェアバージョン</language>
 </string>
 <string name="rs_search">
   <language name="zh_CN">搜索</language>
   <language name="en_US">Search</language>
+  <language name="ja_JP">検索</language>
 </string>
 <string name="phone_idle">
   <language name="zh_CN">未连接</language>
   <language name="en_US">No device</language>
+  <language name="ja_JP">未接続</language>
 </string>
 <string name="phone_calling_tip">
   <language name="zh_CN">通话中</language>
   <language name="en_US">Calling</language>
+  <language name="ja_JP">通話中</language>
 </string>
 <string name="phone_connected">
   <language name="zh_CN">已连接</language>
   <language name="en_US">Connected</language>
+  <language name="ja_JP">接続済み</language>
 </string>
 <string name="phone_unknown">
   <language name="zh_CN">未知</language>
   <language name="en_US">Unknown</language>
+  <language name="ja_JP">不明</language>
 </string>
 <string name="music_none">
   <language name="zh_CN">未连接</language>
   <language name="en_US">No device</language>
+  <language name="ja_JP">未接続</language>
 </string>
 <string name="radio_fm">
   <language name="zh_CN">FM</language>
   <language name="en_US">FM</language>
+  <language name="ja_JP">FM</language>
 </string>
 <string name="alarm_pull_over">
   <language name="zh_CN">请立即靠边停车，并联系售后。</language>
   <language name="en_US">Please pull over immediately and contact after-sales service.</language>
+  <language name="ja_JP">ただちに路肩に停車し、販売店にご連絡ください。</language>
 </string>
 <string name="alarm_sys_fault">
   <language name="zh_CN">系统故障，请尽快维修。</language>
   <language name="en_US">System fault. Please have it serviced as soon as possible.</language>
+  <language name="ja_JP">システム異常です。速やかに点検を受けてください。</language>
 </string>
 <string name="alarm_charge_low">
   <language name="zh_CN">动力电池电量低，请及时充电。</language>
   <language name="en_US">Low battery, please charge in time.</language>
+  <language name="ja_JP">駆動用バッテリー残量が少なくなっています。充電してください。</language>
 </string>
 <string name="alarm_lowbatt">
   <language name="zh_CN">蓄电池故障，请尽快维修。</language>
   <language name="en_US">Battery fault. Please have it serviced as soon as possible.</language>
+  <language name="ja_JP">補機バッテリー異常です。速やかに点検を受けてください。</language>
 </string>
 <string name="alarm_eps">
   <language name="zh_CN">EPS系统故障，请尽快维修。</language>
   <language name="en_US">EPS fault. Please have it serviced as soon as possible.</language>
+  <language name="ja_JP">EPSシステム異常です。速やかに点検を受けてください。</language>
 </string>
 <string name="alarm_sun_sensor">
   <language name="zh_CN">自动大灯故障，请通过[设置]功能控制车灯。</language>
   <language name="en_US">Auto headlamp fault. Please control the lights via [Settings].</language>
+  <language name="ja_JP">オートライト異常です。［設定］からライトを操作してください。</language>
 </string>
 <string name="alarm_brake_fluid">
   <language name="zh_CN">制动液不足，请及时补充。</language>
   <language name="en_US">Low brake fluid, please refill in time.</language>
+  <language name="ja_JP">ブレーキ液が不足しています。補充してください。</language>
 </string>
 <string name="alarm_door_l">
   <language name="zh_CN">请关闭左侧车门。</language>
   <language name="en_US">Please close the left door.</language>
+  <language name="ja_JP">左側のドアを閉めてください。</language>
 </string>
 <string name="alarm_door_r">
   <language name="zh_CN">请关闭右侧车门。</language>
   <language name="en_US">Please close the right door.</language>
+  <language name="ja_JP">右側のドアを閉めてください。</language>
 </string>
 <string name="alarm_door_trunk">
   <language name="zh_CN">请关闭后背门。</language>
   <language name="en_US">Please close the trunk.</language>
+  <language name="ja_JP">バックドアを閉めてください。</language>
 </string>
 <string name="alarm_rke_lowbatt">
   <language name="zh_CN">钥匙电量低，请及时更换电池</language>
   <language name="en_US">Key battery low, please replace it soon</language>
+  <language name="ja_JP">キーの電池残量が少なくなっています。電池を交換してください</language>
 </string>
 <string name="alarm_immo">
   <language name="zh_CN">请将钥匙放置到储物盒右侧附近启动</language>
   <language name="en_US">Place the key near the right side of the storage box to start</language>
+  <language name="ja_JP">キーをグローブボックス右側付近に置いてエンジンを始動してください</language>
 </string>
 <string name="alarm_no_key">
   <language name="zh_CN">车内未检测到智能钥匙，无法启动</language>
   <language name="en_US">No smart key detected in the vehicle, unable to start</language>
+  <language name="ja_JP">スマートキーが車内に検出されず、始動できません</language>
 </string>
 <string name="alarm_key_in_car">
   <language name="zh_CN">车内有钥匙，请取走后再锁车</language>
   <language name="en_US">Key inside the vehicle, please take it out before locking</language>
+  <language name="ja_JP">キーが車内にあります。取り出してからロックしてください</language>
 </string>
 <string name="alarm_lock_tip">
   <language name="zh_CN">车门开启离开车辆后请及时使用钥匙锁闭车门</language>
   <language name="en_US">After leaving the vehicle with a door open, please lock it with the key in time</language>
+  <language name="ja_JP">ドアを開けたまま車を離れる場合は、必ずキーでロックしてください</language>
 </string>
 <string name="alarm_key_left">
   <language name="zh_CN">钥匙已不在车内，请注意</language>
   <language name="en_US">The key is no longer in the vehicle, please be aware</language>
+  <language name="ja_JP">キーが車内にありません。ご注意ください</language>
 </string>
 <string name="alarm_long_press_p">
   <language name="zh_CN">请长按P档驻车</language>
   <language name="en_US">Press and hold P to park</language>
+  <language name="ja_JP">Pレンジを長押しして駐車してください</language>
 </string>
 <string name="alarm_park_on">
   <language name="zh_CN">驻车制动已启动。</language>
   <language name="en_US">Parking brake applied.</language>
+  <language name="ja_JP">パーキングブレーキが作動中です。</language>
 </string>
 <string name="mcu_update">
   <language name="zh_CN">MCU升级</language>
   <language name="en_US">MCU update</language>
+  <language name="ja_JP">MCUアップデート</language>
 </string>
 <string name="soc_update">
   <language name="zh_CN">系统升级</language>
   <language name="en_US">SOC update</language>
+  <language name="ja_JP">システムアップデート</language>
 </string>

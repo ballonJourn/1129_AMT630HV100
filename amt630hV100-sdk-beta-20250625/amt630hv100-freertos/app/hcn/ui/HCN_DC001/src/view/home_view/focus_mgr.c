@@ -50,7 +50,7 @@ static const char* s_settings_menu_names[] = {
 };//FOCUS_SCOPE_SETTINGS_MENU
 
 static const char* s_settings_card_names[] = {
-    "st_lang_zh", "st_lang_en",
+    "st_lang_zh", "st_lang_en", "st_lang_ja",
     "st_volume_slider",
     "st_bt_switch",
     "st_disp_day", "st_disp_night",

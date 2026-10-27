@@ -17,11 +17,11 @@ extern ret_t stb_load_image(int32_t subtype, const uint8_t* buff, uint32_t buff_
                             bool_t require_bgra, bool_t enable_bgr565, bool_t enable_rgb565         ) ;
 
 /* 语言选项数（旧 set_view_interface.h 已删，本文件自用，与 vehicle_get_param_language
- * 的取值 0/1 对应：0=zh_CN 1=en_US） */
-#define LANGUAGE_OPTION_MAX (2)
+ * 的取值对应：0=zh_CN 1=en_US 2=ja_JP） */
+#define LANGUAGE_OPTION_MAX (3)
 
 static const char* country_language_str[LANGUAGE_OPTION_MAX] = {
-    "zh_CN" , "en_US" 
+    "zh_CN" , "en_US" , "ja_JP"
 };
 
 ret_t global_refresh_unit(uint8_t unit)

@@ -20,7 +20,7 @@
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
-      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" style:normal:font_name="default_2" text="歌曲名称过长如何显示"/>
+      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" style:normal:font_name="default_2" sensitive="false" style:normal:font_size="25" text="歌曲名称过长如何显示"/>
       <label name="lp_music_artist" x="97" y="166" w="179" h="56" style="panel_tip" line_wrap="true" word_wrap="true" style:normal:font_name="default_2" text="我爱你中国，我爱你中国，我爱你中国，"/>
       <button name="lp_music_prev" x="85" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p" focusable="true"/>
       <button name="lp_music_play" x="156" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p" focusable="true"/>
@@ -130,7 +130,8 @@
       <slide_view name="st_card_slider" x="40" y="92" w="510" h="286" vertical="false" animating_time="300" auto_play="0" drag_threshold="1000000">
         <view name="st_pg_language" x="0" y="0" w="100%" h="100%">
           <button name="st_lang_zh" x="15" y="20" w="480" h="72" style="opt_pill_on" focusable="true" style:pressed:font_size="32" text="中文"/>
-          <button name="st_lang_en" x="15" y="120" w="480" h="72" style="opt_pill" focusable="true" text="English"/>
+          <button name="st_lang_en" x="15" y="110" w="480" h="72" style="opt_pill" focusable="true" text="English"/>
+          <button name="st_lang_ja" x="15" y="200" w="480" h="72" style="opt_pill" focusable="true" text="日本語"/>
         </view>
         <view name="st_pg_sound" x="0" y="0" w="100%" h="100%">
           <slider min="0" max="100" name="st_volume_slider" x="15" y="90" w="480" h="64" style="volume_slider" vertical="false" focusable="true" style:normal:icon="volume_thumb" dragger_size="20" bar_size="40" style:pressed:icon="volume_thumb" style:focused:icon="volume_thumb" line_cap="round" style:focused:round_radius="20" style:pressed:round_radius="20" style:normal:round_radius="20" style:over:round_radius="20" style:disable:round_radius="20" style:over:icon="volume_thumb" value="50"/>

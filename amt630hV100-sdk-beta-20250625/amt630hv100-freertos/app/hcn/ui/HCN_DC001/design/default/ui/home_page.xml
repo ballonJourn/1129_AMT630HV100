@@ -1,3 +1,4 @@
+<?xml ruler_x="92"?>
 <window name="home_page" style:normal:bg_image="wallpaper">
   <!-- ===== 顶栏：已抽取为全局常驻 overlay 窗口 design/default/ui/top_bar.xml（所有页面共享） ===== -->
   <!-- ===== 底栏 ===== -->
@@ -20,11 +21,12 @@
     <!-- 音乐页 -->
     <view name="lp_music_page" x="0" y="0" w="100%" h="100%">
       <image name="lp_music_cover" x="146" y="26" w="80" h="80" draw_type="default" image="icon_music_cover_n"/>
-      <hscroll_label name="lp_music_title" x="97" y="126" w="171" h="40" style="panel_text" only_focus="true" ellipses="true" loop="true" style:normal:font_name="default_2" sensitive="false" style:normal:font_size="25" text="歌曲名称过长如何显示"/>
-      <label name="lp_music_artist" x="97" y="166" w="179" h="56" style="panel_tip" line_wrap="true" word_wrap="true" style:normal:font_name="default_2" text="我爱你中国，我爱你中国，我爱你中国，"/>
-      <button name="lp_music_prev" x="85" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p" focusable="true"/>
-      <button name="lp_music_play" x="156" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p" focusable="true"/>
-      <button name="lp_music_next" x="227" y="222" w="60" h="56" style="icon_btn" style:normal:icon="icon_next_n" style:pressed:icon="icon_next_p" style:focused:icon="icon_next_p" focusable="true"/>
+      <hscroll_label name="lp_music_title" x="101" y="122" w="171" h="34" style="panel_text" only_focus="true" ellipses="true" loop="false" style:normal:font_name="default_2" sensitive="false" style:normal:font_size="25" tr_text="music_none"/>
+      <hscroll_label name="lp_music_artist" x="101" y="163" w="171" h="34" style="panel_text" only_focus="true" ellipses="true" loop="false" style:normal:font_name="default_2" sensitive="false" style:normal:font_size="22" style:normal:text_color="#7E7E7E" text="我爱你中国，我爱你中国，我爱你中国，"/>
+      <button name="lp_music_prev" x="89" y="230" w="60" h="56" style="icon_btn" style:normal:icon="icon_pre_n" style:pressed:icon="icon_pre_p" style:focused:icon="icon_pre_p" focusable="true"/>
+      <button name="lp_music_play" x="157" y="230" w="60" h="56" style="icon_btn" style:normal:icon="icon_play_n" style:pressed:icon="icon_play_p" style:focused:icon="icon_play_p" focusable="true"/>
+      <button name="lp_music_next" x="226" y="230" w="60" h="56" style="icon_btn" style:normal:icon="icon_next_n" style:pressed:icon="icon_next_p" style:focused:icon="icon_next_p" focusable="true"/>
+      <progress_bar name="lp_music_bar" x="107" y="212" w="158" h="8" style="music_bar" value="40"/>
     </view>
     <!-- 收音机页 -->
     <view name="lp_radio_page" x="0" y="0" w="100%" h="100%">

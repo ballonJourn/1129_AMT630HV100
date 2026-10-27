@@ -25,6 +25,8 @@ typedef struct {
     bool_t music_playing;      /* 蓝牙音乐播放中：connected && play_state == PLAYING */
     char   song_title[BT_NAME_LEN];  /* 歌名行（bt_music_info_t.artist 字段*/
     char   song_lyrics[BT_NAME_LEN];    /* 歌词（bt_music_info_t.lyrics 字段 */
+    uint16_t song_elapsed_s;   /* 音乐已播秒数（bt_music_info_t.music.cur_time_music_play） */
+    uint16_t song_total_s;     /* 音乐总时长秒（bt_music_info_t.music.music_total_time） */
 } bt_model_t;
 
 ret_t bt_model_init(void);     

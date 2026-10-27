@@ -41,6 +41,8 @@ static ret_t on_bt_poll(const timer_info_t* info) {
     bool_t incoming = FALSE;
     bool_t in_call = FALSE;
     bool_t playing = FALSE;
+    uint16_t elapsed = 0;
+    uint16_t total = 0;
     const bt_call_t* call = NULL;
     const bt_music_info_t* music = NULL;
 
@@ -79,6 +81,7 @@ static ret_t on_bt_poll(const timer_info_t* info) {
 
     /* 蓝牙音乐信息采集：
      * playing = 连接 && play_state == PLAYING；歌名/副行取 artist/lyrics 字段，
+     * 进度取 music.cur_time_music_play/music_total_time（秒，未连接清零）
     */
     music = vehicle_get_music_data();
     playing = connected && music != NULL && music->play_state == BT_MUSIC_PLAY_STATE_PLAYING;
@@ -88,6 +91,17 @@ static ret_t on_bt_poll(const timer_info_t* info) {
     }
     sync_name(g_state.song_title, (music != NULL) ? music->artist : NULL, &changed);
     sync_name(g_state.song_lyrics, (music != NULL) ? music->lyrics : NULL, &changed);
+
+    elapsed = (connected && music != NULL) ? music->music.cur_time_music_play : 0;
+    total = (connected && music != NULL) ? music->music.music_total_time : 0;
+    if (elapsed != g_state.song_elapsed_s) {
+        g_state.song_elapsed_s = elapsed;
+        changed = TRUE;
+    }
+    if (total != g_state.song_total_s) {
+        g_state.song_total_s = total;
+        changed = TRUE;
+    }
 
     if (changed) {
         mvvm_emitter_emit(&g_em, &g_state);

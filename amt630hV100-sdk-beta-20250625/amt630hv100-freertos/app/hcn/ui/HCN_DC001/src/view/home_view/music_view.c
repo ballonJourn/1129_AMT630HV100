@@ -11,6 +11,7 @@ static widget_t* s_title = NULL;    // lp_music_title  歌名行(实际取 artis
 static widget_t* s_artist = NULL;   // lp_music_artist 歌手行(实际取 album 字段)
 static widget_t* s_cover = NULL;    // lp_music_cover  封面图(可见性跟连接态)
 static widget_t* s_play = NULL;     // lp_music_play   播放/暂停图标
+static widget_t* s_bar = NULL;      // lp_music_bar    音乐进度条(0-100，按播放秒数换算)
 
 static ret_t on_prev(void* ctx, event_t* e) {
     (void)ctx;
@@ -68,6 +69,20 @@ static void on_bt_model_change(void* ctx, const void* value) {
 
     refresh_play_icon(m->music_playing);
 
+    /* 进度条：elapsed/total 换算百分比（total=0 或越界按 0 处理；total 兜底防除零）。
+     * 播放中 elapsed 每秒递增 → bt_model 1Hz diff emit 驱动本回调走格 */
+    if (s_bar != NULL) {
+        uint32_t percent = 0;
+        if (m->song_total_s > 0 && m->song_elapsed_s > 0) {
+            uint32_t e = (m->song_elapsed_s <= m->song_total_s) ? m->song_elapsed_s
+                                                                : m->song_total_s;
+            percent = (e * 100) / m->song_total_s;
+        }
+        if ((int32_t)percent != (int32_t)widget_get_value(s_bar)) {
+            widget_set_prop_int(s_bar, WIDGET_PROP_VALUE, (int32_t)percent);
+        }
+    }
+
     if (s_cover != NULL) {
         // widget_set_visible(s_cover, m->connected, FALSE);
     }
@@ -82,6 +97,7 @@ ret_t music_view_init(widget_t* win) {
     s_artist = widget_lookup(win, "lp_music_artist", TRUE);
     s_cover = widget_lookup(win, "lp_music_cover", TRUE);
     s_play = widget_lookup(win, "lp_music_play", TRUE);
+    s_bar = widget_lookup(win, "lp_music_bar", TRUE);
 
     prev = widget_lookup(win, "lp_music_prev", TRUE);
     next = widget_lookup(win, "lp_music_next", TRUE);
@@ -100,5 +116,6 @@ ret_t music_view_deinit(void) {
     s_artist = NULL;
     s_cover = NULL;
     s_play = NULL;
+    s_bar = NULL;
     return RET_OK;
 }

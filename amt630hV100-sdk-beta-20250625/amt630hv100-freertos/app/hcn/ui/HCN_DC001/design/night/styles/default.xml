@@ -410,6 +410,9 @@
   <style name="batt_bar">
     <normal bg_color="#34344A" border_color="#BFBFBF" border_width="2" fg_color="#22C55E" round_radius="6" text_color="#FFFFFF"/>
   </style>
+  <style name="music_bar">
+    <normal bg_color="#E6E4EA" border_color="#00000000" fg_color="#8E70FF" round_radius="6" text_color="#444444"/>
+  </style>
 </progress_bar>
 <progress_circle>
   <style name="default">

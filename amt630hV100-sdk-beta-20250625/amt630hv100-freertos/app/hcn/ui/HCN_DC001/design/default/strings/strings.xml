@@ -406,6 +406,10 @@ to use CarPlay</language>
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>
 </string>
+<string name="st_regen">
+  <language name="zh_CN">能量回馈</language>
+  <language name="en_US">Regen</language>
+</string>
 <string name="st_lang_title">
   <language name="zh_CN">语言设置</language>
   <language name="en_US">Language</language>
@@ -433,6 +437,10 @@ to use CarPlay</language>
 <string name="st_bright_title">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>
+</string>
+<string name="st_regen_title">
+  <language name="zh_CN">能量回馈等级设置</language>
+  <language name="en_US">Regen Level</language>
 </string>
 <string name="st_time_title">
   <language name="zh_CN">时间设置</language>

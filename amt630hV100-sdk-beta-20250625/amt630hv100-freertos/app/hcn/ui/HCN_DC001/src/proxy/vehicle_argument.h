@@ -63,4 +63,9 @@ uint8_t vehicle_get_param_volume();
 
 void vehicle_set_volume(uint8_t value);
 
+//能量回馈等级 1:一档 2:二档(调用接口预留,持久化由底层接入)
+uint8_t vehicle_get_param_regen_level();
+
+void vehicle_set_param_regen_level(uint8_t value);
+
 #endif

@@ -56,6 +56,10 @@ static void on_settings_model_changed(void* ctx, const void* value) {
         g_last_seen.time_format = cur->time_format;
         emit_field(SETTINGS_FIELD_TIME_FORMAT, &cur->time_format);
     }
+    if (cur->regen_level != g_last_seen.regen_level) {
+        g_last_seen.regen_level = cur->regen_level;
+        emit_field(SETTINGS_FIELD_REGEN, &cur->regen_level);
+    }
 }
 
 ret_t settings_vm_init(void) {
@@ -146,4 +150,9 @@ ret_t settings_vm_set_bluetooth(bool_t on) {
 ret_t settings_vm_set_time_format(uint8_t fmt) {
     // proxy 写穿在 model 层完成（settings_model_set_time_format）；此处仅转发
     return settings_model_set_time_format(fmt);
+}
+
+ret_t settings_vm_set_regen_level(uint8_t level) {
+    // proxy 写穿在 model 层完成（settings_model_set_regen_level）；此处仅转发
+    return settings_model_set_regen_level(level);
 }

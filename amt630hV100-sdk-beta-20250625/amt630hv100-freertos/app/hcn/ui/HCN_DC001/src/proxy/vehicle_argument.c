@@ -207,3 +207,22 @@ void vehicle_set_volume(uint8_t value)
 #endif
     return ;
 }
+
+//能量回馈等级 1:一档 2:二档(调用接口预留:持久化由底层接入,未接入前
+//读恒返回默认1档,写为空操作,仅 model 内存值驱动 UI)
+uint8_t vehicle_get_param_regen_level()
+{
+#if !ON_PC_CACLE
+    /* TODO(底层): 接入 usr_param 后从 HCN_PARAM_REGEN_LEVEL 读取 */
+#endif
+    return 1 ; ///< 默认1档
+}
+
+void vehicle_set_param_regen_level(uint8_t value)
+{
+#if !ON_PC_CACLE
+    /* TODO(底层): 接入 usr_param 后写 HCN_PARAM_REGEN_LEVEL */
+    (void)value ;
+#endif
+    return ;
+}

@@ -23,7 +23,8 @@ static void load_from_usr_param(void) {
     g_state.display    = (settings_display_e)vehicle_get_param_display();
     g_state.bluetooth  = vehicle_get_param_bluetooth();
     g_state.time_format = vehicle_get_param_time_format();
-    g_state.volume     = vehicle_get_param_volume();  
+    g_state.volume     = vehicle_get_param_volume();
+    g_state.regen_level = vehicle_get_param_regen_level();
 }
 
 
@@ -67,6 +68,7 @@ static bool_t field_changed(settings_field_e f, const void* v) {
     case SETTINGS_FIELD_VOLUME:     return *(uint8_t*)v            != g_state.volume;
     case SETTINGS_FIELD_ALARM:      return *(settings_alarm_e*)v   != g_state.alarm;
     case SETTINGS_FIELD_TIME_FORMAT: return *(uint8_t*)v           != g_state.time_format;
+    case SETTINGS_FIELD_REGEN:      return *(uint8_t*)v            != g_state.regen_level;
     default:                        return FALSE;
     }
 }
@@ -81,6 +83,7 @@ static void apply_field(settings_field_e f, const void* v) {
     case SETTINGS_FIELD_VOLUME:     g_state.volume     = *(uint8_t*)v;            break;
     case SETTINGS_FIELD_ALARM:      g_state.alarm      = *(settings_alarm_e*)v; break;
     case SETTINGS_FIELD_TIME_FORMAT: g_state.time_format = *(uint8_t*)v;         break;
+    case SETTINGS_FIELD_REGEN:      g_state.regen_level = *(uint8_t*)v;          break;
     default:                        break;
     }
 }
@@ -110,4 +113,13 @@ ret_t settings_model_set_time_format(uint8_t fmt) {
     if (fmt > 1) fmt = 1;
     vehicle_set_param_time_format(fmt);
     return settings_model_set(SETTINGS_FIELD_TIME_FORMAT, &fmt);
+}
+
+ret_t settings_model_set_regen_level(uint8_t level) {
+    // 写穿到车辆参数：调用接口预留（vehicle_set_param_regen_level 内部持久化
+    // 由底层接入），未接入前仅更新 model 内存值驱动 UI
+    if (level < 1) level = 1;
+    if (level > 2) level = 2;
+    vehicle_set_param_regen_level(level);
+    return settings_model_set(SETTINGS_FIELD_REGEN, &level);
 }

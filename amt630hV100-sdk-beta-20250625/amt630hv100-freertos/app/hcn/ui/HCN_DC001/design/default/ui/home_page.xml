@@ -55,7 +55,7 @@
       </view>
     </view>
   </slide_view>
-  <view name="dock_view" x="-3" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
+  <view name="dock_view" x="-4" y="139" w="92" h="339" children_layout="default(r=0,c=1,s=4)">
     <button name="dk_music" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_music_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_music_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_music_n" style:normal:bg_image_draw_type="center"/>
     <button name="dk_radio" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_radio_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_radio_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_radio_n" style:normal:bg_image_draw_type="center"/>
     <button name="dk_phone" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_phone_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_phone_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_phone_n" style:normal:bg_image_draw_type="center"/>
@@ -121,6 +121,7 @@
       <button name="st_menu_time" w="200" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_time"/>
       <button name="st_menu_alarm" w="200" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_alarm"/>
       <button name="st_menu_bright" w="200" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_bright"/>
+      <button name="st_menu_regen" w="200" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_regen"/>
     </scroll_view>
     <image name="st_menu_down" x="101" y="402" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
     <view name="st_card" x="229" y="18" w="620" h="400" style:normal:bg_image="setting_bg" style:normal:bg_image_draw_type="default">
@@ -171,6 +172,10 @@
           <button name="st_brt_1" x="15" y="4" w="480" h="64" style="opt_pill_on" focusable="true" text="1"/>
           <button name="st_brt_2" x="15" y="92" w="480" h="64" style="opt_pill" focusable="true" text="2"/>
           <button name="st_brt_3" x="15" y="180" w="480" h="64" style="opt_pill" focusable="true" text="3"/>
+        </view>
+        <view name="st_pg_regen" x="0" y="0" w="100%" h="100%">
+          <button name="st_regen_1" x="15" y="4" w="480" h="64" style="opt_pill_on" focusable="true" text="1"/>
+          <button name="st_regen_2" x="15" y="92" w="480" h="64" style="opt_pill" focusable="true" text="2"/>
         </view>
       </slide_view>
     </view>

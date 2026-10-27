@@ -34,6 +34,7 @@ ret_t settings_vm_set_display(settings_display_e display);   // 副作用：切�
 ret_t settings_vm_set_brightness(uint8_t level);             // 钳制 1-3，透传背光档位
 ret_t settings_vm_set_bluetooth(bool_t on);
 ret_t settings_vm_set_time_format(uint8_t fmt);   // 时间制式 0=24h 1=12h，>1 收敛为 12h
+ret_t settings_vm_set_regen_level(uint8_t level); // 能量回馈等级 1-2，越界收敛
 
 settings_lang_e    settings_vm_get_language(void);
 settings_unit_e    settings_vm_get_unit(void);

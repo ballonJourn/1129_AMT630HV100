@@ -68,7 +68,7 @@ static void handle_state_checking() {
 
     // printf(" handle_state_checking rpm_value = %d speed_value = %d\n", rpm_value, speed_value);
 
-    dashboard_model_set(DASHBOARD_FIELD_RPM, &rpm_value);
+    dashboard_model_set(DASHBOARD_FIELD_POWER, &rpm_value);
     dashboard_model_set(DASHBOARD_FIELD_SPEED, &speed_value);
 
     return ;
@@ -121,7 +121,7 @@ void selfcheck_init() {
     max_check_count     = SELF_CHECK_DURATION / SELF_CHECK_INTERVAL ;
     half_check_count    = max_check_count / 2.0 ;
 
-    rpm_div             = (double)(RPM_MAX )   / half_check_count;
+    rpm_div             = (double)(POWER_MAX )   / half_check_count;
     speed_div           = (double)(SPEED_MAX) / half_check_count;
 
     /* 旧 home_refresh_signal_visible(TRUE)（signal_view）已随 Task 16 删除：

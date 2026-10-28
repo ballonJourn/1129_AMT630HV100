@@ -2880,7 +2880,6 @@ static void usb_read_thread(void *para)
 				printf("open update.bin fail.\n");
 			}
 
-#ifdef HCN_OTA_UPDATE_ENABLE
 			{
 				FF_FILE *mcu_fp = ff_fopen("/usb/mcu_update.bin", "rb");
 				if (mcu_fp) {
@@ -2895,8 +2894,6 @@ static void usb_read_thread(void *para)
 					printf("open mcu_update.bin fail.\n");
 				}
 			}
-#endif
-
 #endif
 		} else if (status == USB_DEV_UNPLUGED) {
 			hcn_usb_status_change(USB_STATUS_REMOVED);

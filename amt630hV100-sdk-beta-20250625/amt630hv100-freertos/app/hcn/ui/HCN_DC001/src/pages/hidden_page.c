@@ -4,7 +4,7 @@
 #include "../common/navigator.h"
 #include "view/home_view/common.h"
 #include "slide_view/slide_view.h"
-
+#include  "mw_init/hcn_mw_common.h"
 /* 功能解锁密码（按钮点击设计图示值） */
 #define PASSWORD "888888"
 
@@ -120,6 +120,9 @@ static ret_t on_speed_pick(void* ctx, event_t* e) {
 static ret_t on_soc_btn_click(void* ctx, event_t* e) {
   pointer_event_t* evt = pointer_event_cast(e);
   // TODO: 在此添加控件事件处理程序代码
+    if (hcn_usb_mode_get() != HCN_USB_MODE_UDISK) {
+        hcn_usb_mode_set(HCN_USB_MODE_UDISK);
+    }
     printf("on_soc_btn_click\n");
   return RET_OK;
 }
@@ -127,6 +130,9 @@ static ret_t on_soc_btn_click(void* ctx, event_t* e) {
 static ret_t on_mcu_btn_click(void* ctx, event_t* e) {
   pointer_event_t* evt = pointer_event_cast(e);
   // TODO: 在此添加控件事件处理程序代码
+    if (hcn_usb_mode_get() != HCN_USB_MODE_UDISK) {
+        hcn_usb_mode_set(HCN_USB_MODE_UDISK);
+    }
     printf("on_mcu_btn_click\n");
   return RET_OK;
 }
@@ -134,6 +140,7 @@ static ret_t on_mcu_btn_click(void* ctx, event_t* e) {
 static ret_t on_hidden_page_window_close(void* ctx, event_t* e) {
   // TODO: 在此添加控件事件处理程序代码
     printf("on_hidden_page_window_close\n");
+    hcn_usb_mode_set(HCN_USB_MODE_CHARGE_ONLY);
   return RET_OK;
 }
 

@@ -45,6 +45,7 @@ static void hcn_power_io_init(void) {
 }
 
 void hcn_mw_init(void) {
+    hcn_usb_mode_init();    /* BW1.2: 上电即置充电模式(79=低, 80=高) */
     soc_version_init();
     init_backlight_pwm();
 

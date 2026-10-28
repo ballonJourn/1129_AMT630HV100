@@ -16,6 +16,7 @@
 #include <string.h>
 #include "task.h"
 #include "config/hcn_config.h"
+#include "hal_gpio/hal_gpio.h"
 #include "mw_init/hcn_mw_common.h"
 #include "mw_init/hcn_mw_init.h"    
 #include "log/hcn_log.h"
@@ -36,6 +37,47 @@ static void read_reg(void) {
     hcn_log_info("pad ctrl value = 0x%08X\n", reg_val);
 }
 #endif
+
+/* ---------- BW1.2 USB 供电/模式切换(真值表见 hcn_mw_common.h) ---------- */
+static hcn_usb_mode_e s_usb_mode = HCN_USB_MODE_CHARGE_ONLY;
+
+void hcn_usb_mode_init(void)
+{
+    /* 上电复位 GPIO 默认双低; 按需求立即置为充电模式(79=低, 80=高) */
+    hal_gpio_set_output(79, 0);
+    hal_gpio_set_output(80, 1);
+    s_usb_mode = HCN_USB_MODE_CHARGE_ONLY;
+}
+
+void hcn_usb_mode_set(hcn_usb_mode_e mode)
+{
+    if (mode == s_usb_mode)
+        return;                     /* 同模式 no-op */
+
+    switch (mode) {
+    case HCN_USB_MODE_CHARGE_ONLY:  /* 充电模式: 79=低, 80=高 */
+        hal_gpio_set_output(79, 0);
+        hal_gpio_set_output(80, 1);
+        break;
+    case HCN_USB_MODE_UDISK:        /* U 盘模式: 79=低, 80=低 */
+        hal_gpio_set_output(79, 0);
+        hal_gpio_set_output(80, 0);
+        break;
+    case HCN_USB_MODE_OFF:          /* 关闭: 79=高, 80=低 */
+        hal_gpio_set_output(79, 1);
+        hal_gpio_set_output(80, 0);
+        break;
+    default:
+        return;
+    }
+    s_usb_mode = mode;
+    hcn_log_info("usb mode -> %d", (int)mode);
+}
+
+hcn_usb_mode_e hcn_usb_mode_get(void)
+{
+    return s_usb_mode;
+}
 
 void set_os_date_time(SystemTime_t date_time) {
 #ifdef HCN_UART_COMM_ENABLE
@@ -125,7 +167,7 @@ static void common_io_thread(void *param) {
         #ifdef HCN_GPIO_LIGHT_ENABLE
         scan_frame_light();
         #endif
-
+        
 #if CARLINK_EC    
         wifi_mode_switching();
 #endif

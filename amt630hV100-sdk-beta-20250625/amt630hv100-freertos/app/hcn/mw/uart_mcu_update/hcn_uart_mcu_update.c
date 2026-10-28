@@ -45,7 +45,7 @@ static mcu_update_t mcu_update;
 static QueueHandle_t mcu_update_queue = NULL;
 static TaskHandle_t mcu_update_task = NULL;
 static md5_context g_md5_ctx;
-static char hcn_mcu_full_ver[MCU_VER_MAX_LEN] = {"MCU-DC001-GD_24.11.13V0"};
+static char hcn_mcu_full_ver[MCU_VER_MAX_LEN] = {"MCU-QJHMI-GD_26.10.26V0"};
 
 static bool is_recv_mcu_req = false;
 

@@ -74,6 +74,8 @@ typedef enum {
     VEH_LIGHT_READY,            ///< 0：off, 1:on
     VEH_LIGHT_GPS,             ///< 0：off, 1:on
 
+    VEH_CAR_ACTIVE,         ///< car active status, 0: off, 1: on
+    
     ///< Gear and Oil Data
     VEH_GEAR_POSITION,  ///< Gear position, 0x0:Reserved, 0x01:R, 0x2:N  0x3:D 0x4:P 0x7:Invalid 
     VEH_OIL_LEVEL,      ///< Oil level, scale value: 0-5

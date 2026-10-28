@@ -205,6 +205,23 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
 #endif
                 hcn_ign_off();
             }
+
+            int data_temp = 0;
+            data_temp = (int)(data[data_start + 2]);
+            if (data_temp == 1) {
+                data_temp = 0;
+            } else {
+                data_temp = 1;
+            }
+            vehicle_set_data(VEH_LIGHT_BRAKE, data_temp);
+
+            data_temp = (int)(data[data_start + 3]);
+            if (data_temp == 1) {
+                data_temp = 0;
+            } else {
+                data_temp = 1;
+            }
+            vehicle_set_data(VEH_CAR_ACTIVE, data_temp);
         } break;
 
         case UART_MCU_CMD_VEHICLE_INFO: {

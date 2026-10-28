@@ -39,7 +39,7 @@
 #define LCD_H_FLIP				0	//水平镜像
 #define LCD_V_FLIP				0	//垂直镜像
 //#define LCD_CLK_INVERSE			//LCD时钟极性反向
-#define LCD_ROTATE_ANGLE		LCD_ROTATE_ANGLE_0
+#define LCD_ROTATE_ANGLE		LCD_ROTATE_ANGLE_180
 
 #if defined(LVGL_VG_GPU) || defined(VG_ONLY) || defined(REVERSE_TRACK)
 #ifndef VG_DRIVER
@@ -223,8 +223,8 @@
 /* Config tp parameters */
 #define TP_GPIO_INT			91
 #define TP_GPIO_RST			90
-#define TP_INV_X			0
-#define TP_INV_Y			1
+#define TP_INV_X			1
+#define TP_INV_Y			0
 #define TP_INV_XY_AXIS		0	//翻转XY轴
 #define TP_MT_TOUCH			0	//支持多点触摸
 #endif

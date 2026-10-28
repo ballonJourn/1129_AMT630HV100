@@ -703,6 +703,13 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
         return -1;
     }
 
+    /* 报警抢占多媒体: 记录被抢占源, 报警结束后由 tone 线程触发恢复
+     * (优先级矩阵"多媒体音频静音, 报警提示音结束后恢复") */
+    if (src == AUDIO_SRC_ALARM &&
+        (g_active_src == AUDIO_SRC_BT_MUSIC || g_active_src == AUDIO_SRC_RADIO)) {
+        audio_priority_save_for_resume(g_active_src, &g_cur_fmt);
+    }
+
     /* 离开蓝牙音乐前通知模组/手机暂停(AVRCP AT+PAUSE):否则切源后
      * A2DP 音频流与歌词/进度持续上报——本机靠 g_active_src 门控静音丢弃,
      * 但手机仍在播放,听感/UI 都像"还在播"。模组仅在状态变化时上报,
@@ -1003,6 +1010,10 @@ audio_src_e audio_manage_get_active_src(void)
  * 旋钮连拧期间零 flash 写入;提交失败保持脏标记,下轮重试。 */
 void audio_manage_param_poll(void)
 {
+    /* 报警结束后恢复被抢占的多媒体: 报警通道静默 >=2s(无新抢占)才执行,
+     * 连续短报警(转向灯等)期间 save 时间戳不断刷新, 不会满足静默期 */
+    if (audio_priority_resume_pending())
+        audio_priority_resume_if_pending();
 #if AM_REPLAY_EN
     /* 音频丢帧观测(2s 一次,仅活跃源存在时打印):
      * underrun  = 回放饿死次数(队列空发零帧,听感断续的直接指标);
@@ -1313,6 +1324,8 @@ static void am_tone_thread(void *param)
         /* 仅当报警仍是活跃源时才 stop(被通话抢占时设备已由 start 重建) */
         if (audio_manage_get_active_src() == AUDIO_SRC_ALARM)
             audio_manage_stop(AUDIO_SRC_ALARM);
+        /* 恢复不在此处立即执行: 连续短报警(如转向灯每秒一次)会形成
+         * 恢复/再抢占乒乓; 改由 audio_manage_param_poll 按 2s 静默期触发 */
         hcn_log_info("tone done %s done=%u elapsed=%ums", msg.path, done, elapsed);
         g_tone_playing = false;
     }

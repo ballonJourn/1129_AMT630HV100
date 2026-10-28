@@ -32,6 +32,11 @@ extern "C" {
  */
 void alarm_tone_adapter_register(void);
 
+/**
+ * @brief  wav_id -> RomFS 路径; 无该资源返回 NULL(UI 按键音等外部调用方使用)
+ */
+const char *alarm_tone_id_to_path(uint16_t wav_id);
+
 #ifdef __cplusplus
 }
 #endif

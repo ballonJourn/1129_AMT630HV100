@@ -131,7 +131,7 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_MCU_HIGH_TEMP, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R7 系统故障 (rank1/2 长鸣+紧急报警; TODO: 拆 rank3=744Hz 6周期+消息) */
+    /* R7 系统故障 (rank1/2 长鸣+紧急报警) */
     { .id=7, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_RANGE,
               .trigger_val=1, .cancel_val=2 },
@@ -139,11 +139,24 @@ static const alarm_rule_t g_alarm_rules[] = {
       .tone={ .wav_id=ALARM_WAV_LONG, .loops=0, .max_ms=0 }, .level=1,
       .prompt={ .type=ALARM_PROMPT_URGENT, .msg_id=MSG_SYS_FAULT_URGENT, .duration_s=0 } },
 
-    /* R8 降功率运行 (rank2/3/4; S10 level 空, 暂赋 5) */
+    /* R7 系统故障 (rank3: 744Hz 500on/500off x6 周期 + 消息;
+     *  2026-10-26 拆分实现, 原 TODO; 原 R8 RANGE2..4 误覆盖 rank3 致 600Hz 误响) */
+    { .id=7, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_EQ, .trigger_val=3 },
+      .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_744_6, .loops=6, .max_ms=DUR_744_6 }, .level=3,
+      .prompt={ .type=ALARM_PROMPT_MSG, .msg_id=MSG_SYS_FAULT, .duration_s=3 } },
+
+    /* R8 降功率运行 (rank2/3/4 仅灯亮; S10 蜂鸣仅 rank=4, 已拆分) */
     { .id=8, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_RANGE,
               .trigger_val=2, .cancel_val=4 },
       .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
+
+    /* R8 降功率运行 (rank4: 600Hz x1 周期) */
+    { .id=8, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_EQ, .trigger_val=4 },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=1, .max_ms=DUR_600_1 }, .level=5,
       .prompt={ .type=ALARM_PROMPT_NONE } },
 

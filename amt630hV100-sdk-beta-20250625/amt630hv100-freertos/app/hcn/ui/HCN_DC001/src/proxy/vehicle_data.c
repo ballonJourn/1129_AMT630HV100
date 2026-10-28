@@ -33,7 +33,7 @@ static const Signal_Lamp_Mapping_t signalMaps[] = {
     { SIG_EPS_Fault,                          VEH_EPS_FAULT             } , 
     { SIG_BCM_RelayWarning,                   VEH_RELAY_WARNING         } , 
     { SIG_BCM_SunSensor,                      VEH_SUN_SENSOR            } , 
-    { SIG_Brake_FluidLow,                     VEH_SIGNAL_UNMAPPED       } , 
+    { SIG_Brake_FluidLow,                     VEH_LIGHT_BRAKE           } , 
     { SIG_BCU_CurrentCharge,                  VEH_CHARGE_STATE          } , 
     { SIG_BCM_SeatbeltBuckle,                 VEH_SEATBELT              } , 
     { SIG_BCM_TurnIndicatorLeft,              VEH_INDICATOR_TURN_LEFT   } , 

@@ -58,6 +58,7 @@ typedef struct {
 #define ALARM_WAV_600_6     7u   /*!< 600Hz 500on/500off 6循环   (R28 钥匙不在车内) [未打包] */
 #define ALARM_WAV_600_3     8u   /*!< 600Hz 500on/500off 3循环   (R29/R30/R31/R32) [未打包] */
 #define ALARM_WAV_TURN_CLACK 9u  /*!< 转向 clack 500ms 容器      (R16 第二次亮, 与 5 交替) */
+#define ALARM_WAV_BTN_CHIME 10u  /*!< 按键操作音 car_button_chime (按键音, tone 通道) */
 
 /* ---- 指示灯动作 ---- */
 typedef enum {

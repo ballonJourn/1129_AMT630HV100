@@ -15,6 +15,9 @@
 #if defined(HCN_AUDIO_MANAGE_ENABLE)
 
 #include "log/hcn_log.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "carlink_cb/hcn_carlink_cb.h"
 
 /**
  * @brief  查询目的音源相对当前活跃源的处理策略
@@ -83,6 +86,63 @@ int audio_priority_multimedia_switch(audio_src_e src, const audio_format_t *fmt)
     }
 
     return audio_manage_start(src, fmt);
+}
+
+/* ---------- 报警结束后恢复被抢占的多媒体(矩阵"结束后恢复") ---------- */
+static audio_src_e     s_resume_src = AUDIO_SRC_NONE;
+static audio_format_t  s_resume_fmt;
+static volatile int    s_resume_valid;
+static volatile TickType_t s_resume_request_tick;  /* 最近一次报警抢占时刻 */
+#define AMX_RESUME_QUIET_MS   2000u   /* 报警通道静默该时长才恢复(防连续短报警乒乓) */
+
+void audio_priority_save_for_resume(audio_src_e victim, const audio_format_t *fmt)
+{
+    if (victim != AUDIO_SRC_BT_MUSIC && victim != AUDIO_SRC_RADIO)
+        return;
+    s_resume_src = victim;
+    if (fmt)
+        s_resume_fmt = *fmt;
+    s_resume_valid = 1;
+    s_resume_request_tick = xTaskGetTickCount();   /* 静默期计时起点 */
+    hcn_log_info("priority: src=%d saved for resume after alarm", victim);
+}
+
+/* 是否有待恢复记录(供轮询触发点判断, 避免无谓调用) */
+int audio_priority_resume_pending(void)
+{
+    return s_resume_valid;
+}
+
+int audio_priority_resume_if_pending(void)
+{
+    audio_src_e src;
+    audio_format_t fmt;
+
+    if (!s_resume_valid)
+        return -1;
+    /* 静默期未到: 最近一次报警抢占太近(连续短报警, 如转向灯每秒一次),
+     * 此时报警条件大概率仍活跃, 恢复会立刻被再次抢占形成乒乓 */
+    if ((uint32_t)(xTaskGetTickCount() - s_resume_request_tick) < AMX_RESUME_QUIET_MS)
+        return -4;
+    src = s_resume_src;
+    fmt = s_resume_fmt;
+    s_resume_valid = 0;
+
+    /* 报警期间/结束后被其它源(电话等)占用: 放弃恢复 */
+    if (audio_manage_get_active_src() != AUDIO_SRC_NONE) {
+        hcn_log_warn("priority: resume dropped (active=%d)",
+                     audio_manage_get_active_src());
+        return -2;
+    }
+
+    hcn_log_info("priority: resume src=%d after alarm", src);
+    if (audio_manage_start(src, &fmt) != 0)
+        return -3;
+    if (src == AUDIO_SRC_BT_MUSIC) {
+        /* 抢占时已 AT+PAUSE 手机, 恢复需显式播放 */
+        hcn_send_music_cmd(BT_MUSIC_CMD_PLAY);
+    }
+    return 0;
 }
 
 #endif /* HCN_AUDIO_MANAGE_ENABLE */

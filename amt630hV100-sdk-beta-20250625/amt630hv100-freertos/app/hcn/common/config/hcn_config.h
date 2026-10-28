@@ -87,9 +87,9 @@ extern "C" {
  * define symbol __ICFEDIT_region_RAM_start__ = 0x20640000;
  * define symbol __ICFEDIT_region_RAM_end__   = 0x23ffffff;
  */
-#define HCN_configTOTAL_HEAP_SIZE (( ( size_t ) ( (23.5) * 1024 * 1024) ) )
+#define HCN_configTOTAL_HEAP_SIZE (( ( size_t ) ( (22.5) * 1024 * 1024) ) )
 #define HCN_VG_HEAP_SIZE  ( (12) * 1024 * 1024)
-#define HCN_AWTK_HEAP_SIZE ((19) * 1024 * 1024)
+#define HCN_AWTK_HEAP_SIZE ((20) * 1024 * 1024)
 
 ///< 背光亮度控制使能
 #define HCN_BL_PWM_ENABLE
@@ -154,8 +154,8 @@ extern "C" {
 #define HCN_AUDIO_DFL_VOLUME   (30)
 #define HCN_AUDIO_MANAGE_ENABLE
 #ifdef HCN_AUDIO_MANAGE_ENABLE
-///< 报警提示音专用音量 0-100(播放期临时覆盖全局音量, 播完自动恢复; 按实车听感调整)
-#define HCN_AUDIO_TONE_VOLUME  (50)
+///< 触摸/按键提示音(经混音叠加通道)使能; 关闭后触摸事件不播按键音(报警蜂鸣不受影响)
+//#define HCN_AUDIO_KEYTONE_ENABLE
 #define HCN_AUDIO_PA_AW88082   (1)
 #define HCN_AUDIO_PA_AD82128B  (2)
 ///< 功放选型:AD82128B(寄存器表已按官方 Linux 驱动 v1.6.3 移植);回退 AW88082 改 HCN_AUDIO_PA_AW88082

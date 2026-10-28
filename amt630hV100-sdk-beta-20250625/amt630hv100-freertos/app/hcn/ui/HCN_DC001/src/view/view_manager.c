@@ -13,6 +13,11 @@
 #include "logic/mileage_calc.h"
 #if !ON_PC_CACLE
 #include "key_module/hcn_key_common.h"
+#include "audio_manage/hcn_audio_manage.h"
+#include "log/hcn_log.h"
+#include "alarm_manage/hcn_alarm_manage.h"    /* ALARM_WAV_* 宏 */
+#include "mw_init/hcn_alarm_audio.h"  /* alarm_tone_id_to_path */
+#include "audio_manage/hcn_audio_mixer.h"
 #include "uart_communicate/hcn_uart_send_cmd.h"
 #endif
 
@@ -94,6 +99,10 @@ static ret_t on_key_event(void* ctx, event_t* e)
 }
 
 #if !ON_PC_CACLE
+#if !ON_PC_CACLE && defined(HCN_AUDIO_KEYTONE_ENABLE)
+void hcn_key_chime_play(void);   /* 按键操作音(定义在后) */
+#endif
+
 static void hcn_key_handle(uint8_t id)
 {
 
@@ -102,6 +111,12 @@ static void hcn_key_handle(uint8_t id)
     if (!ready_press || checkself_get_state() != CHECK_STATE_FINISHED )
         return ;
 
+    /* 按键操作音: 通过门禁的按键事件播 car_button_chime.wav 一次.
+     * GPIO key 现阶段经此触发; 后续 LIN key 走同一 send_key_event 回调
+     * 通路, 此处无需改动 */
+#if defined(HCN_AUDIO_KEYTONE_ENABLE)
+    hcn_key_chime_play();
+#endif
     switch (id)
     {
         case  MODE_KEY_LONG_PR   :
@@ -164,6 +179,31 @@ static void hcn_key_cb(uint8_t id)
 }
 #endif
 
+#if !ON_PC_CACLE && defined(HCN_AUDIO_KEYTONE_ENABLE)
+/* 按键操作音: 走混音叠加通道(mixer)——不打断当前多媒体(音乐/FM),
+ * 经 Ducking 压低主源后叠加, 80ms 自然结束。
+ * 2026-10-26 改判: 原走 ALARM tone 抢占通道, 实测每次按键 音乐停 2s、
+ * UI 播放键被 IGNORE、手机 PAUSE/PLAY 状态拉跑(run_dev 实证), 故改回混音。
+ * 报警蜂鸣进行中仍不插播(报警期无主源写入点, 叠加层无声, 直接跳过)。 */
+void hcn_key_chime_play(void)
+{
+    if (audio_manage_tone_playing()) {
+        return;         /* 报警蜂鸣中不叠加 */
+    }
+    audio_mixer_tone_play("audio/car_button_chime.wav", 1, 200);
+}
+
+/* 触摸按键音: 每次手势按下一次(只挂 EVT_POINTER_DOWN, MOVE/UP 不响);
+ * 宏关闭(或 PC 模拟)时本回调不存在 */
+static ret_t on_keytone_pointer(void* ctx, event_t* e)
+{
+    (void)ctx;
+    (void)e;
+    hcn_key_chime_play();
+    return RET_OK;
+}
+#endif
+
 static uint64_t start_time = 0 ;
 
 ret_t view_manager_init(widget_t* parent)
@@ -178,6 +218,9 @@ ret_t view_manager_init(widget_t* parent)
 
     widget_on( window_manager(), EVT_KEY_DOWN,       on_key_event, NULL);
     widget_on( window_manager(), EVT_KEY_LONG_PRESS, on_key_event, NULL);
+#if !ON_PC_CACLE && defined(HCN_AUDIO_KEYTONE_ENABLE)
+    widget_on( window_manager(), EVT_POINTER_DOWN,   on_keytone_pointer, NULL);
+#endif
 
 #if !ON_PC_CACLE
     set_key_event_cb(hcn_key_cb);

@@ -51,5 +51,21 @@ audio_priority_result_e audio_priority_check(audio_src_e incoming);
  */
 int audio_priority_multimedia_switch(audio_src_e src, const audio_format_t *fmt);
 
+/**
+ * @brief  报警抢占多媒体时记录被抢占源(供结束后恢复)。仅多媒体有效。
+ *         由 am_start_locked 在停旧源前调用(报警抢占场景)。
+ */
+void audio_priority_save_for_resume(audio_src_e victim, const audio_format_t *fmt);
+
+/**
+ * @brief  报警通道结束后恢复被抢占的多媒体源。
+ *         条件:有记录且当前无活跃源(被其它源占用则放弃恢复);
+ *         蓝牙音乐恢复时显式 AVRCP PLAY(抢占时已 AT+PAUSE)。
+ *         由 am_tone_thread 在报警 stop 后调用(队列空时)。
+ * @return 0:已恢复;<0:无记录/放弃/启动失败
+ */
+int  audio_priority_resume_if_pending(void);
+int  audio_priority_resume_pending(void);   ///< 有待恢复记录(轮询触发用)
+
 #endif /* HCN_AUDIO_MANAGE_ENABLE */
 #endif /* __HCN_AUDIO_PRIORITY_H__ */

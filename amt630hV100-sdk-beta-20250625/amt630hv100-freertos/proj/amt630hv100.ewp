@@ -4438,6 +4438,9 @@
                         <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_manage.c</name>
                     </file>
                     <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_mixer.c</name>
+                    </file>
+                    <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_priority.c</name>
                     </file>
                 </group>
@@ -4803,6 +4806,9 @@
                             </file>
                             <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\home_page.c</name>
+                            </file>
+                            <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\top_bar.c</name>
                             </file>
                             <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\update_page.c</name>

@@ -412,6 +412,7 @@ static const CLI_Command_Definition_t xEs7243eCommand =
 #if defined(HCN_AUDIO_MANAGE_ENABLE)
 #include "../../app/hcn/mw/audio_manage/hcn_audio_manage.h"
 #include "../../app/hcn/mw/audio_manage/hcn_audio_priority.h"
+#include "../../app/hcn/mw/audio_manage/hcn_audio_mixer.h"
 /*
  * Implements the "audio" command: audio vol <0-100> / audio src mic|radio|off
  * 功放音量设置 + I2S 上行输入源(mic/收音)切换调试接口。
@@ -439,7 +440,8 @@ char cLine[ 128 ];
 			"  src mic       Uplink input -> MIC (16k/1ch/16bit)\r\n"
 			"  src radio     Uplink input -> Radio (44.1k/2ch/16bit)\r\n"
 			"  src off       Stop uplink & restore MIC default\r\n"
-"  micgain <x>   MIC uplink digital gain 0.1-4.0 (default 1.3)\r\n" );
+"  micgain <x>   MIC uplink digital gain 0.1-4.0 (default 1.3)\r\n"
+"  chime         Play key chime via mixer overlay\r\n" );
 		return pdFALSE;
 	}
 
@@ -513,6 +515,18 @@ char cLine[ 128 ];
 		{
 			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] usage: audio radio start|stop\r\n" );
 		}
+		return pdFALSE;
+	}
+
+	if( ( xSubLen == 5 ) && ( strncmp( pcSub, "chime", 5 ) == 0 ) )
+	{
+		/* 按键提示音混音通道测试:主源(音乐/收音)播放中触发,验证
+		 * 叠加 + Ducking + 限幅;无主源时无输出(叠加层不建源) */
+		int iRet = audio_mixer_tone_play( "audio/car_button_chime.wav", 1, 200 );
+
+		snprintf( pcWriteBuffer, xWriteBufferLen,
+			"\r\n[audio] chime %s (mix overlay; play music/radio first)\r\n",
+			( iRet == 0 ) ? "requested" : "fail" );
 		return pdFALSE;
 	}
 

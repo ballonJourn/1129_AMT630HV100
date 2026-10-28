@@ -32,7 +32,14 @@ static const struct {
     { ALARM_WAV_600_1,      "audio/600hz_500ms_on_500ms_off.wav" },
     { ALARM_WAV_TURN,       "audio/click_turn_500ms_on.wav" },   /* 转向第一次亮 */
     { ALARM_WAV_TURN_CLACK, "audio/clack_turn_500ms_on.wav" },   /* 转向第二次亮(交替) */
-    /* ALARM_WAV_744_6 / LONG / SEATBELT / 195_6 / 600_6 / 600_3 未打包 */
+    /* 2026-10-23 补齐(app/hcn/ui/audio 资源,rom.bin 随固件生成) */
+    { ALARM_WAV_744_6,     "audio/744hz_500ms_on_500ms_off.wav" },
+    { ALARM_WAV_LONG,      "audio/2.25hz_1s_keep_alarm.wav" },
+    { ALARM_WAV_SEATBELT,  "audio/2hz_500ms_on_500ms_off.wav" },
+    { ALARM_WAV_195_6,     "audio/1.95hz_400ms_0n_400ms_off.wav" },
+    { ALARM_WAV_600_6,     "audio/600hz_500ms_on_500ms_off.wav" },  /* 与 600_1 同文件,loops 区分 */
+    { ALARM_WAV_600_3,     "audio/600hz_500ms_on_500ms_off.wav" },
+    { ALARM_WAV_BTN_CHIME, "audio/car_button_chime.wav" },   /* 按键操作音 */
 };
 
 /**

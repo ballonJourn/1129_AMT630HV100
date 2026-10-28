@@ -52,7 +52,7 @@
 
 #define LCD_H_FLIP				0//水平镜像
 #define LCD_V_FLIP				0//垂直镜像
-#define LCD_ROTATE_ANGLE        LCD_ROTATE_ANGLE_0
+#define LCD_ROTATE_ANGLE        LCD_ROTATE_ANGLE_180
 
 
 #if LCD_INTERFACE_TYPE == LCD_INTERFACE_TTL

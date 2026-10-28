@@ -27,6 +27,17 @@
 #define  UPDATE_LOGO_WIDTH   PROGRESS_WIDTH
 #define  UPDATE_LOGO_HEIGHT  (UPDATING_HEIGHT + PROGRESS_HEIGHT)
 
+/* 180 度安装: 缓冲内容经面板 180 显示, 绘图坐标需预变换:
+ * 缓冲(bx,by) = (W-1-x, H-1-y) —— x/y 为视觉(设计)坐标。
+ * 绘制后 OSD 直读本缓冲(不经 PXP), 与 ROTATE_0 路径机制一致。 */
+#if LCD_ROTATE_ANGLE == LCD_ROTATE_ANGLE_180
+#define  UPD_PX_X(x)   (UPDATE_LOGO_WIDTH  - 1 - (x))
+#define  UPD_PX_Y(y)   (UPDATE_LOGO_HEIGHT - 1 - (y))
+#else
+#define  UPD_PX_X(x)   (x)
+#define  UPD_PX_Y(y)   (y)
+#endif
+
 #define UPDATELOGO_DISPLAY_ADDR	0x20ff0000
 
 #define PXP_DISPLAY_ADDR	0x21000000
@@ -114,18 +125,18 @@ static void updating_init(void)
 
 	for(i = 0; i < UPDATING_WIDTH * UPDATING_HEIGHT; i++) {
         if(updating[pos] == i) {
-            *p = color;
+            /* 180: 设计坐标 -> 变换缓冲坐标(文本视觉方向正确) */
+            p[(UPD_PX_Y(i / UPDATING_WIDTH)) * UPDATING_WIDTH +
+              UPD_PX_X(i % UPDATING_WIDTH)] = color;
             pos++;
         }
-        p++;
 	}
 }
 
 void update_progress_init(void)
 {
     int i, j;
-    Upcolor *p = (Upcolor *)(UPDATELOGO_DISPLAY_ADDR +
-								UPDATING_HEIGHT * PROGRESS_WIDTH * LCD_BPP / 8);
+    Upcolor *p = (Upcolor *)(UPDATELOGO_DISPLAY_ADDR);
     int height = UPDATE_LOGO_HEIGHT;
     Upcolor color = UPDATE_RECT_COLOR;
 
@@ -133,9 +144,8 @@ void update_progress_init(void)
         for(i = 0; i < PROGRESS_WIDTH; i++) {
             if(j < (UPDATING_HEIGHT + 2) || j > (height -3) || \
                 i < 2 || i > (PROGRESS_WIDTH -3)) {
-                *p = color;
+                p[UPD_PX_Y(j) * PROGRESS_WIDTH + UPD_PX_X(i)] = color;
             }      
-            p++;
         }
     }
 }
@@ -143,9 +153,7 @@ void update_progress_init(void)
 void update_progress_set(int percent)
 {
     int i, j, end;
-	unsigned int memstart = UPDATELOGO_DISPLAY_ADDR +
-								UPDATING_WIDTH * UPDATING_HEIGHT * LCD_BPP / 8;
-    Upcolor *p = (Upcolor *)memstart;
+    Upcolor *p = (Upcolor *)(UPDATELOGO_DISPLAY_ADDR);
     int height = UPDATE_LOGO_HEIGHT;
     Upcolor color = UPDATE_BAR_COLOR;
 
@@ -164,20 +172,22 @@ void update_progress_set(int percent)
         for(i = 0; i < PROGRESS_WIDTH; i++) {
             if(j > (UPDATING_HEIGHT + 2) && j < (height -3) \
                 && i > 2 && i < end) {
-                *p = color;
+                /* 180: 按变换坐标写入, 视觉上进度条从左向右增长 */
+                p[(UPD_PX_Y(j)) * PROGRESS_WIDTH + UPD_PX_X(i)] = color;
             }
-            p++;
         }
     }
 
-	CP15_clean_dcache_for_dma((unsigned int)memstart, 
-		(unsigned int)memstart + PROGRESS_WIDTH *PROGRESS_HEIGHT * LCD_BPP / 8);
-    
-#if LCD_ROTATE_ANGLE != LCD_ROTATE_ANGLE_0    
-            pxp_scaler_rotate(UPDATELOGO_DISPLAY_ADDR, 0, 0,
-                PXP_SRC_FMT_RGB565, UPDATE_LOGO_WIDTH, UPDATE_LOGO_HEIGHT,
-                PXP_DISPLAY_ADDR, 0, PXP_OUT_FMT_RGB565, UPDATE_LOGO_HEIGHT, UPDATE_LOGO_WIDTH, LCD_ROTATE_ANGLE);
-#endif            
+	CP15_clean_dcache_for_dma((unsigned int)UPDATELOGO_DISPLAY_ADDR, 
+		(unsigned int)UPDATELOGO_DISPLAY_ADDR +
+		UPDATE_LOGO_WIDTH * UPDATE_LOGO_HEIGHT * LCD_BPP / 8);
+#if LCD_ROTATE_ANGLE == LCD_ROTATE_ANGLE_90 || LCD_ROTATE_ANGLE == LCD_ROTATE_ANGLE_270
+    /* 仅 90/270 需要 PXP 旋转(宽高互换); 0/180 直读(180 已预变换绘图坐标) */
+    pxp_scaler_rotate(UPDATELOGO_DISPLAY_ADDR, 0, 0,
+        PXP_SRC_FMT_RGB565, UPDATE_LOGO_WIDTH, UPDATE_LOGO_HEIGHT,
+        PXP_DISPLAY_ADDR, 0, PXP_OUT_FMT_RGB565,
+        UPDATE_LOGO_HEIGHT, UPDATE_LOGO_WIDTH, LCD_ROTATE_ANGLE);
+#endif
   
 
 }
@@ -210,10 +220,15 @@ void update_logo_init(void)
 	out_width = height;
 	out_height = width;
 #endif
-	ark_lcd_set_osd_size(LCD_OSD1, out_width, out_height);
+#if LCD_ROTATE_ANGLE == LCD_ROTATE_ANGLE_180
+	/* 180: 绘图坐标已预变换(UPD_PX_*), OSD 直读绘图缓冲 */
+	ark_lcd_set_osd_yaddr(LCD_OSD1, UPDATELOGO_DISPLAY_ADDR);
+#else
 	pxp_scaler_rotate(UPDATELOGO_DISPLAY_ADDR, 0, 0, PXP_SRC_FMT_RGB565, width, height,
 			display_addr, 0, PXP_OUT_FMT_RGB565, out_width, out_height, LCD_ROTATE_ANGLE);
 	ark_lcd_set_osd_yaddr(LCD_OSD1, display_addr);
+#endif
+	ark_lcd_set_osd_size(LCD_OSD1, out_width, out_height);
 	y = (LCD_HEIGHT - out_height) / 2;
 	x = (LCD_WIDTH - out_width) / 2;
 #else

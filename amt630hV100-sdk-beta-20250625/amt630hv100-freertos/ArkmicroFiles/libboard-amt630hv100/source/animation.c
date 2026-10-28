@@ -294,8 +294,8 @@ void mipi_disp_test(void)
 	}
 }
 #endif
-#define ANIMA_LCD_WIDTH		800
-#define ANIMA_LCD_HEIGHT	480
+#define ANIMA_LCD_WIDTH		1024
+#define ANIMA_LCD_HEIGHT	600
 
 static void animation_thread(void *param)
 {

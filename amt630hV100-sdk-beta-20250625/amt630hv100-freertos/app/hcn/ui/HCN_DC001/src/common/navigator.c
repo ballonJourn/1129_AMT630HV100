@@ -1,5 +1,6 @@
 ﻿#include "awtk.h"
 #include "navigator.h"
+extern ret_t reverse_page_init(widget_t* win, void* ctx);
 extern ret_t top_bar_init(widget_t* win, void* ctx);
 extern ret_t alarm_popup_init(widget_t* win, void* ctx);
 
@@ -10,7 +11,9 @@ extern ret_t device_page_init(widget_t* win, void* ctx);
 extern ret_t hidden_page_init(widget_t* win, void* ctx);
 
 static ret_t navigator_window_init(const char* name, widget_t* win, void* ctx) {
-    if (tk_str_eq(name, "top_bar")) {
+    if (tk_str_eq(name, "reverse_page")) {
+      return reverse_page_init(win, ctx);
+    } else if (tk_str_eq(name, "top_bar")) {
       return top_bar_init(win, ctx);
     } else if (tk_str_eq(name, "alarm_popup")) {
       return alarm_popup_init(win, ctx);

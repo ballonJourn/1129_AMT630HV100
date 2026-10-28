@@ -72,7 +72,11 @@ static const int drvModeMaps[] = {
 #if ON_PC_CACLE
 /* PC 模拟信号寄存器：vehicle_sim_set_signal 注入，signal_lamp 优先返回非 0 模拟值（演示/测试用） */
 static int32_t s_sim_signals[SIG_SIGNAL_MAX];
+/* PC 模拟车速/档位寄存器：reverse_page 等验证用，-1=未注入走桩默认值 */
+
 #endif
+static int32_t s_sim_speed = -1;
+static int32_t s_sim_gear  = -1;
 
 int32_t vehicle_get_data_signal_lamp(veh_signal_e lamp)
 {
@@ -104,6 +108,21 @@ void vehicle_sim_set_signal(veh_signal_e sig, int32_t v)
         s_sim_signals[sig] = v;
     }
 }
+
+/* PC 模拟注入（演示/测试）：车速 km/h；raw 为档位协议值 0x01=R 0x02=N 0x03=D 0x04=P */
+void vehicle_sim_set_speed(int32_t v)
+{
+    #if ON_PC_CACLE
+    s_sim_speed = v;
+    #endif
+}
+
+void vehicle_sim_set_gear(int32_t raw)
+{
+     #if ON_PC_CACLE
+    s_sim_gear = raw;
+    #endif
+}
 #endif
 
 
@@ -114,7 +133,7 @@ int32_t vehicle_get_data_speed()
     return speed > SPEED_MAX ? SPEED_MAX : speed;
 #endif
 
-    return 100 ; 
+    return s_sim_speed >= 0 ? s_sim_speed : 100 ;
 }
 
 
@@ -136,12 +155,12 @@ int32_t vehicle_get_data_gear()
     return vehicle_get_data(VEH_GEAR_POSITION);
 #endif
 
-    return 0 ;
+    return s_sim_gear >= 0 ? s_sim_gear : 0 ;
 
 }
 
 
-int32_t vehicle_get_data_power() 
+int32_t vehicle_get_data_power()
 {
 
 #if !ON_PC_CACLE

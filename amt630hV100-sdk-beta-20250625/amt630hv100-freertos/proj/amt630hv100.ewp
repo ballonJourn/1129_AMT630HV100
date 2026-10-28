@@ -4808,6 +4808,9 @@
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\home_page.c</name>
                             </file>
                             <file>
+                                <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\reverse_page.c</name>
+                            </file>
+                            <file>
                                 <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\pages\top_bar.c</name>
                             </file>
                             <file>
@@ -4904,6 +4907,12 @@
                                 </file>
                                 <file>
                                     <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\home_view\top_bar_view.c</name>
+                                </file>
+                            </group>
+                            <group>
+                                <name>reverse_view</name>
+                                <file>
+                                    <name>$PROJ_DIR$\..\app\hcn\ui\HCN_DC001\src\view\reverse_view\reverse_view.c</name>
                                 </file>
                             </group>
                             <group>

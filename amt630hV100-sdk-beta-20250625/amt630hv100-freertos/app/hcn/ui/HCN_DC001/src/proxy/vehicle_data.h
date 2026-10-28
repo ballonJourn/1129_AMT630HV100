@@ -98,4 +98,8 @@ uint8_t vehicle_get_param_ac_mode(void);       /* 0:关闭 1:制冷 2:制热 3:�
 uint8_t vehicle_get_param_blower_level(void);  /* 风机等级 0:Off 1~3:Level1~3 */
 uint8_t vehicle_get_param_intake_air(void);    /* 进气循环 0:Fresh外循环 1:Recirc内循环 */
 
+/* ===== PC 模拟注入（仅 ON_PC_CACLE 有定义，板端勿调用） ===== */
+void vehicle_sim_set_speed(int32_t v);   /* 车速 km/h */
+void vehicle_sim_set_gear(int32_t raw);  /* 档位协议值 0x01=R 0x02=N 0x03=D 0x04=P */
+
 #endif

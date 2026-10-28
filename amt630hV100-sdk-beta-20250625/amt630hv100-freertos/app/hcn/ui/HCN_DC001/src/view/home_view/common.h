@@ -85,7 +85,7 @@ static inline ret_t overlay_set_active(widget_t* w, bool_t on) {
 
 static inline void slide_view_disable_drag(widget_t* w) {
     if (w == NULL) return;
-    // slide_view_set_drag_threshold(w, SLIDE_VIEW_DRAG_OFF_THRESHOLD);
+    slide_view_set_drag_threshold(w, SLIDE_VIEW_DRAG_OFF_THRESHOLD);  /* 禁用拖拽 */
 }
 
 #endif

@@ -27,7 +27,7 @@ static const char* gear_text(dashboard_gear_e g) {
 }
 
 
-static int dash_display_value(int32_t speed_km) {
+int dash_speed_display(int32_t speed_km) {
     if (settings_vm_get_unit() == SETTINGS_UNIT_MILE) {
         return (int)(speed_km * 0.621371f + 0.5f);
     }
@@ -44,7 +44,7 @@ static uint32_t s_ramp_ticks = 0;         /* 本段渐进已走 tick 数 */
 
 static void dash_render_speed(void) {
     if (s_speed_img != NULL) {
-        image_value_set_value(s_speed_img, dash_display_value(s_shown_speed));
+        image_value_set_value(s_speed_img, dash_speed_display(s_shown_speed));
     }
 }
 

@@ -27,6 +27,7 @@
 #include "view/home_view/focus_mgr.h"
 #include "view/home_view/lamp_flash.h"
 #include "view/alarm_view/alarm_view.h"
+#include "view/reverse_view/reverse_view.h"
 
 /* 窗口销毁时清各视图模块 static 指针（订阅已随 EVT_DESTROY 注销，
  * 此处只清指针，防止窗口销毁后迟到的事件/回调访问已释放控件） */
@@ -49,6 +50,7 @@ static ret_t on_home_page_destroy(void* ctx, event_t* e) {
     focus_mgr_deinit();
     lamp_flash_deinit();
     alarm_view_deinit();  /* 先关报警弹窗再卸模型，顺序敏感 */
+    reverse_view_deinit();  /* 关倒车页并摘 wm 级订阅 */
     alarm_model_deinit();
     bt_model_deinit();
     return RET_OK;
@@ -107,6 +109,7 @@ ret_t home_page_init(widget_t* win, void* ctx) {
   settings_view_init(win);
   mode_ctrl_init(win);
   alarm_view_init(win);  /* 全局报警弹窗，锚 win 订阅 alarm_model */
+  reverse_view_init();  /* 倒车页控制器：须晚于 dashboard_vm_init/settings_vm_init */
 
   focus_mgr_init(win);
   focus_mgr_attach_click_sync(win);

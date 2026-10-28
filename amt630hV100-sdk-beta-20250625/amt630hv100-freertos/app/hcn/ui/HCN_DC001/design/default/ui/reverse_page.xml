@@ -1,0 +1,7 @@
+<?xml ruler_y="118"?>
+<window name="reverse_page" style:normal:bg_color="#00000000">
+  <view name="view" x="34" y="90" w="152" h="172" style:normal:bg_color="#00000096" style:normal:round_radius="16">
+    <label name="re_speed" x="10" y="20" w="134" h="109" style:normal:text_color="#FFFFFF" style:normal:font_size="100" style:normal:font_name="default_2" text="0"/>
+    <label name="re_unit" x="9" y="122" w="134" h="45" style:normal:font_size="45" style:normal:text_color="#8E70FF" text="km/h"/>
+  </view>
+</window>

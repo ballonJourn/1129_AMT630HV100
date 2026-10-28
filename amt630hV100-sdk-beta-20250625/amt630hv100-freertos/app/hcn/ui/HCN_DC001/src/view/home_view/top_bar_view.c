@@ -208,6 +208,16 @@ static void on_dash_changed(void* ctx, const void* value) {
 
     if (ch->field == DASHBOARD_FIELD_BATTERY) {
         tb_render_pack((int32_t)m->battery);
+        /* 充电提醒：SOC≤10% 电量条闪烁。
+        */
+        int32_t soc = m->signals[SIG_BCU_StateofCharge];
+        if (soc != VEH_INVALID_VALUE && s_pack_bar != NULL) {
+            if (soc <= ELECTRI_LOW) {
+                lamp_flash_register(s_pack_bar);
+            } else {
+                lamp_flash_unregister(s_pack_bar);
+            }
+        }
         return;
     }
 

@@ -540,6 +540,12 @@ BEGIN_C_DECLS
 #define WIDGET_PROP_YOFFSET "yoffset"
 
 /**
+ * @const WIDGET_PROP_DRAG_THRESHOLD
+ * 拖动临界值。
+ */
+#define WIDGET_PROP_DRAG_THRESHOLD "drag_threshold"
+
+/**
  * @const WIDGET_PROP_ALIGN_V
  * 垂直对齐模式。
  */

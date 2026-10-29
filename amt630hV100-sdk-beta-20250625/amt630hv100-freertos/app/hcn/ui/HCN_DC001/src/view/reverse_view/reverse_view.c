@@ -77,7 +77,7 @@ ret_t on_clear_bg(void *ctx, event_t *e)
 {
     (void)ctx ; 
     (void)e   ;
-
+    printf("on_clear_bg\n");
 #if ON_PC_CACLE == 0
   clear_rect(0, 0, HCN_LCD_WIDTH, HCN_LCD_HEIGHT, 0, 0, 0, 0);
 #endif

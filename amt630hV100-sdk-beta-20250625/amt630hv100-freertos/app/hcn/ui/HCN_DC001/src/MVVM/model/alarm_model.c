@@ -98,6 +98,7 @@ typedef struct {
 static bool_t             g_t_init = FALSE;
 static alarm_slot_t       s_slots[ALA_DESC_NUM];
 static const alarm_desc_t* s_display = NULL;   /* 当前显示项 */
+static bool_t             s_paused = FALSE;    /* 展示计时冻结（弹窗不在 home 前台，view 层驱动） */
 static mvvm_emitter_t     g_em;
 static uint32_t           g_timer_id = 0;
 static uint32_t           s_seq_next = 1;
@@ -160,6 +161,7 @@ static void on_model_changed(void* ctx, const void* value) {
 
 static ret_t on_alarm_tick(const timer_info_t* info) {
     (void)info;
+    if (s_paused) return RET_REPEAT;   /* 弹窗不在 home 前台展示：计时冻结 */
     if (s_display != NULL && s_display->duration_ms > 0) {
         uint32_t idx = (uint32_t)(s_display - s_descs);
         if (s_slots[idx].remain_ms > ALARM_TICK_MS) {
@@ -173,10 +175,15 @@ static ret_t on_alarm_tick(const timer_info_t* info) {
     return RET_REPEAT;
 }
 
+void alarm_model_set_paused(bool_t paused) {
+    s_paused = paused;
+}
+
 ret_t alarm_model_init(void) {
     if (g_t_init) return RET_OK;
     memset(s_slots, 0x00, sizeof(s_slots));
     s_display = NULL;
+    s_paused = FALSE;
     s_seq_next = 1;
     mvvm_emitter_init(&g_em, "alarm.model");
     mvvm_emitter_on(dashboard_model_get_emitter(), on_model_changed, NULL);

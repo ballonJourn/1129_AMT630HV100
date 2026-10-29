@@ -6,12 +6,16 @@
 #include "MVVM/core/binding.h"
 #include "MVVM/model/alarm_model.h"
 #include "view/home_view/lamp_flash.h"
+#include "view/home_view/common.h"   /* HOME_PAGE 窗口名常量 */
 
 static widget_t* s_popup   = NULL;   /* 已开弹窗；窗口销毁(EVT_DESTROY)自清 */
 static widget_t* s_card    = NULL;
 static widget_t* s_text    = NULL;
 static bool_t    s_flash_on_text = FALSE;   /* 紧急文字是否已登记闪烁 */
 static bool_t    s_inited  = FALSE;
+static uint32_t  s_sync_timer = TK_INVALID_ID;  /* 前台门禁同步轮询 */
+
+#define ALARM_SYNC_POLL_MS 300
 
 #define ALA_CARD_BORDER_NORMAL "#9E9E9E"
 #define ALA_CARD_BORDER_ALARM  "#E53935"
@@ -47,6 +51,7 @@ static ret_t on_popup_destroy(void* ctx, event_t* e) {
 }
 
 static void popup_close(void) {
+    alarm_model_set_paused(TRUE);   /* 弹窗不在展示：计时冻结（回 home 实际展示后恢复走表） */
     if (s_flash_on_text) {
         lamp_flash_unregister(s_text);     /* 内部恢复常显；必须在窗口关闭前执行 */
         s_flash_on_text = FALSE;
@@ -62,7 +67,17 @@ static void popup_close(void) {
     }
 }
 
-static void apply_display(const alarm_desc_t* d) {
+/* 报警弹窗只在 home 前台时显示：其它页面（倒车/隐藏页/设备页等 normal 窗）
+ * 打开时 wm 只画最顶 normal 窗+其上 overlay，预存的弹窗会被"活埋"在主窗
+ * 之下（z 序在其后）反而不可见且不可控——不如主动收起，回 home 时经
+ * TO_FOREGROUND 重同步再开。 */
+static bool_t alarm_top_is_home(void) {
+    widget_t* top = window_manager_get_top_main_window(window_manager());
+    return (top != NULL && tk_str_eq(top->name, HOME_PAGE));
+}
+
+/* 无条件应用显示态（调用方已确保时机正确）：d=NULL 或弹窗未开时安全 */
+static void show_display(const alarm_desc_t* d) {
     if (!s_inited) return;
     if (d == NULL) {
         popup_close();
@@ -86,6 +101,17 @@ static void apply_display(const alarm_desc_t* d) {
         lamp_flash_unregister(s_text);
         s_flash_on_text = FALSE;
     }
+    alarm_model_set_paused(FALSE);   /* 实际展示中：duration 计时走表 */
+}
+
+/* 事件入口（alarm emit / init 防御查询 / 同步轮询）：带前台门禁——报警只在 home 前台显示 */
+static void apply_display(const alarm_desc_t* d) {
+    if (!s_inited) return;
+    if (d == NULL || !alarm_top_is_home()) {
+        popup_close();
+        return;
+    }
+    show_display(d);
 }
 
 /* 载荷 = const alarm_desc_t*（NULL=无报警），由 alarm_model emit 提供 */
@@ -94,9 +120,17 @@ static void on_alarm_changed(void* ctx, const void* value) {
     apply_display((const alarm_desc_t*)value);
 }
 
-static ret_t on_home_foreground(void* ctx, event_t* e) {
+/* TO_FOREGROUND 依赖已放弃：实测常驻 overlay（top_bar restack）会干扰 wm 关闭
+ * 动画完成时的派发区间，home 收不到 TO_FOREGROUND——恢复显示交给同步轮询。 */
+static ret_t on_sync_poll(const timer_info_t* info) {
+    (void)info;
+    apply_display(alarm_model_get_display());   /* 幂等：开/关/维持皆是安全空转 */
+    return RET_REPEAT;
+}
+
+static ret_t on_home_background(void* ctx, event_t* e) {
     (void)ctx; (void)e;
-    apply_display(alarm_model_get_display());   /* 外部强关弹窗后回前台重新同步 */
+    popup_close();   /* home 被其它 normal 窗覆盖（进倒车等）：立即收起（轮询兜底） */
     return RET_OK;
 }
 
@@ -105,7 +139,9 @@ ret_t alarm_view_init(widget_t* win) {
     if (s_inited) return RET_OK;
     s_inited = TRUE;
     MVVM_BIND(win, alarm_model_get_emitter(), on_alarm_changed);
-    widget_on(win, EVT_WINDOW_TO_FOREGROUND, on_home_foreground, NULL);  /* 随控件销毁自动清理 */
+    widget_on(win, EVT_WINDOW_TO_BACKGROUND, on_home_background, NULL);
+    /* 前台门禁同步轮询：回 home 恢复显示 / 离 home 收起（TO_FOREGROUND 不可靠，见上） */
+    s_sync_timer = timer_add(on_sync_poll, NULL, ALARM_SYNC_POLL_MS);
     /* 防御性初始态查询：emit 仅在变化时触发，init 时已有活跃报警则补开窗 */
     apply_display(alarm_model_get_display());
     return RET_OK;
@@ -113,6 +149,10 @@ ret_t alarm_view_init(widget_t* win) {
 
 ret_t alarm_view_deinit(void) {
     if (!s_inited) return RET_OK;
+    if (s_sync_timer != TK_INVALID_ID) {
+        timer_remove(s_sync_timer);
+        s_sync_timer = TK_INVALID_ID;
+    }
     popup_close();
     s_inited = FALSE;
     return RET_OK;

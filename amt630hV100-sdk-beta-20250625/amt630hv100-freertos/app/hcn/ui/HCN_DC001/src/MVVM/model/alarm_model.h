@@ -30,5 +30,10 @@ void  alarm_model_deinit(void);
 mvvm_emitter_t* alarm_model_get_emitter(void);   /* emit 载荷类型：const alarm_desc_t*（显示中的报警描述，NULL=无报警显示） */
 const alarm_desc_t* alarm_model_get_display(void);   /* NULL = 无报警显示 */
 
+/* 展示计时暂停（alarm_view 调用）：弹窗不在 home 前台展示期间冻结 duration
+ * 倒计时（MESSAGE/OPERATION 的 remain_ms），回 home 实际展示后才继续走表。
+ * 激活/解除/仲裁不受影响，仅冻结计时。 */
+void alarm_model_set_paused(bool_t paused);
+
 END_C_DECLS
 #endif

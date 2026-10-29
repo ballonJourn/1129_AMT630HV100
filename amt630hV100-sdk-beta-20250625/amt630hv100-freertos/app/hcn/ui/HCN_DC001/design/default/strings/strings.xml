@@ -746,3 +746,13 @@ CarPlay利用のため</language>
   <language name="en_US">SOC update</language>
   <language name="ja_JP">システムアップデート</language>
 </string>
+<string name="dash_charging">
+  <language name="zh_CN">充电中</language>
+  <language name="en_US">Charging</language>
+  <language name="ja_JP">充電中</language>
+</string>
+<string name="dash_charge_done">
+  <language name="zh_CN">完成</language>
+  <language name="en_US">Complete</language>
+  <language name="ja_JP">完了</language>
+</string>

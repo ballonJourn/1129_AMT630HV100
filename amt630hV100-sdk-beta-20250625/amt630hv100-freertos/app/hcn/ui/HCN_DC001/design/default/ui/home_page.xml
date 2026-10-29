@@ -108,6 +108,10 @@
     <label name="dash_gear" x="160" y="68" w="100" h="60" style="dash_gear" style:normal:font_size="50" style:normal:border_width="1" text="D"/>
     <image_value name="dash_speed_img" x="89" y="132" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
     <label name="dash_unit" x="149" y="288" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
+    <!-- 充电状态：首帧光晕图旋转模拟流光（55帧序列帧板端内存不可行，弃用）+ SOC% + 状态文字 -->
+    <image name="dash_charge_anim" x="0" y="0" w="418" h="418" image="__0" visible="false"/>
+    <label name="dash_soc" x="82" y="106" w="256" h="163" style:normal:font_size="125" style:normal:font_name="robot" style:normal:text_align_h="center" style:normal:text_align_v="middle" visible="false" style="bb_value" text="100%"/>
+    <label name="dash_charge_status" x="109" y="267" w="200" h="51" style:normal:font_size="50" style:normal:text_align_h="center" style:normal:text_align_v="middle" visible="false" style="bb_value" text="Charging"/>
   </view>
   <!-- ===== 右面板（右列按钮驱动） ===== -->
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
@@ -142,7 +146,7 @@
           <label name="st_bt_label" x="10" y="8" w="93" h="44" style="panel_text" tr_text="st_bt"/>
           <button name="st_bt_switch" x="410" y="4" w="90" h="52" style="icon_btn" style:normal:icon="icon_switch_on" style:pressed:icon="icon_switch_on" style:focused:icon="icon_switch_on" focusable="true" style:pressed:bg_color="#00000000"/>
           <label name="st_bt_local" x="111" y="10" w="288" h="40" style="panel_text" style:normal:font_name="default_2"/>
-          <label name="st_bt_dev" x="15" y="90" w="480" h="64" style="panel_text" visible="true" style:normal:font_name="default_2" style:normal:bg_image="setting_selected" style:normal:bg_image_draw_type="scale"/>
+          <label name="st_bt_dev" x="15" y="90" w="480" h="64" style="panel_tip" visible="true" style:normal:font_name="default_2" style:normal:bg_image="setting_selected" style:normal:bg_image_draw_type="scale" style:normal:font_size="30"/>
         </view>
         <view name="st_pg_display" x="0" y="0" w="100%" h="100%">
           <button name="st_disp_day" x="15" y="20" w="480" h="72" style="opt_pill_on" focusable="true" tr_text="st_day"/>
@@ -155,7 +159,7 @@
           <label name="st_sys_mcu" x="10" y="136" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="SS522MCU_EES_28"/>
           <label name="st_sys_ver_label" x="10" y="190" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_sw_ver"/>
           <label name="st_sys_ver" x="10" y="226" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="V1.1"/>
-          <button name="st_sys_hidden" x="10" y="197" w="171" h="79" focusable="false" style:normal:bg_color="#00000000" style:normal:border_color="#00000000" style:normal:text_color="#00000000" style:pressed:border_color="#00000000" style:pressed:text_color="#00000000" style:pressed:bg_color="#00000000" style:over:border_color="#00000000" style:over:text_color="#00000000" style:over:bg_color="#00000000" style:focused:border_color="#00000000" style:focused:bg_color="#00000000"/>
+          <button name="st_sys_hidden" x="10" y="197" w="480" h="79" focusable="false" style:normal:bg_color="#00000000" style:normal:border_color="#00000000" style:normal:text_color="#00000000" style:pressed:border_color="#00000000" style:pressed:text_color="#00000000" style:pressed:bg_color="#00000000" style:over:border_color="#00000000" style:over:text_color="#00000000" style:over:bg_color="#00000000" style:focused:border_color="#00000000" style:focused:bg_color="#00000000"/>
         </view>
         <view name="st_pg_time" x="0" y="0" w="100%" h="100%">
           <label name="st_time_mode_label" x="15" y="8" w="200" h="44" style="panel_text" tr_text="st_time_mode"/>

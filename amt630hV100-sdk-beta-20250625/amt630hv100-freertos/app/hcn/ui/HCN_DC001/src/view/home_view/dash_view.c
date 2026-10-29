@@ -2,6 +2,7 @@
 #include "awtk.h"
 #include "image_value/image_value.h"
 #include "progress_circle/progress_circle.h"
+#include "base/image_base.h"
 #include "MVVM/viewModel/dashboard_vm.h"
 #include "MVVM/model/dashboard_model.h"
 #include "MVVM/viewModel/settings_vm.h"
@@ -14,6 +15,16 @@ static widget_t* s_speed_img = NULL;
 static widget_t* s_ring = NULL;        // dash_ring       右环：正功率顺时针弧（12 点位起）
 static widget_t* s_ring_regen = NULL;  // dash_ring_regen 左环：负功率逆时针弧（回馈）
 static widget_t* s_unit = NULL;
+static widget_t* s_charge_anim = NULL;   // dash_charge_anim 充电光晕图（旋转模拟流光）
+static widget_t* s_soc = NULL;           // dash_soc 充电 SOC% 大字
+static widget_t* s_charge_status = NULL; // dash_charge_status Charging/完成
+static int s_charge_state = -1;          // -1=未初始化 0=无 1=充电中 2=完成
+static uint32_t s_rotate_timer = TK_INVALID_ID;
+static float s_rotate_angle = 0;
+static uint64_t s_last_rotate_ms = 0;
+
+#define CHARGE_ROTATE_MS     50                        /* 旋转步进周期（帧率低时自动加大角度步长补偿） */
+#define CHARGE_ROTATE_PER_MS (6.2831853f / 3000)       /* 3s/圈（想更快改小分母，更慢改大） */
 
 
 static const char* gear_text(dashboard_gear_e g) {
@@ -55,6 +66,8 @@ static int s_power_side = 0;   /* 当前显示侧：1=右环(正) -1=左环(负)
 
 static void dash_render_power(int32_t power) {
     int side = (power > 0) ? 1 : ((power < 0) ? -1 : 0);
+
+    if (s_charge_state == 1 || s_charge_state == 2) return;   /* 充电中功率环不让位回显 */
     int32_t mag = (power < 0) ? -power : power;
     int32_t full = (power < 0) ? (-POWER_MIN) : POWER_MAX;
     int32_t angle = 0;
@@ -78,6 +91,108 @@ static void dash_render_power(int32_t power) {
         // progress_circle_set_value(ring, (float_t)angle);
         widget_animate_value_to(ring, (float_t)angle, 200);
     }
+}
+
+/* ── 充电状态机（SIG_BCU_CurrentCharge：0 无 / 1 充电中 / 2 完成） ──
+ * 充电中：原仪表元素（速度/单位/档位/功率环）全部让位，中央为光晕图匀速旋转
+ * 模拟流光（单帧常驻缓存 ≈1MB，替代原 55 帧序列帧——板端 17MB 堆装不下逐帧
+ * 解码的 1MB×55 位图缓存，实测 OOM）+ SOC% + 状态文字；
+ * 完成：旋转冻结在当前角度，文字变"完成"；退出：恢复原仪表。
+ * SOC 实时刷新（SIG_BCU_StateofCharge 0-100）。 */
+static ret_t on_charge_rotate_tick(const timer_info_t* info) {
+    uint64_t now = time_now_ms();
+    (void)info;
+    /* 按真实时间差步进：帧率低时不拖慢转速 */
+    if (s_last_rotate_ms != 0) {
+        s_rotate_angle += CHARGE_ROTATE_PER_MS * (float)(now - s_last_rotate_ms);
+        while (s_rotate_angle >= 6.2831853f) s_rotate_angle -= 6.2831853f;
+        if (s_charge_anim != NULL) {
+            image_base_set_rotation(s_charge_anim, s_rotate_angle);
+        }
+    }
+    s_last_rotate_ms = now;
+    return RET_REPEAT;
+}
+
+static void charge_rotate_start(void) {
+    s_rotate_angle = 0;
+    s_last_rotate_ms = 0;
+    if (s_charge_anim != NULL) image_base_set_rotation(s_charge_anim, 0);
+    if (s_rotate_timer == TK_INVALID_ID) {
+        s_rotate_timer = timer_add(on_charge_rotate_tick, NULL, CHARGE_ROTATE_MS);
+    }
+}
+
+/* freeze=TRUE：完成态，冻结在当前角度；FALSE：退出，归零 */
+static void charge_rotate_stop(bool_t freeze) {
+    if (s_rotate_timer != TK_INVALID_ID) {
+        timer_remove(s_rotate_timer);
+        s_rotate_timer = TK_INVALID_ID;
+    }
+    s_last_rotate_ms = 0;
+    if (!freeze && s_charge_anim != NULL) {
+        s_rotate_angle = 0;
+        image_base_set_rotation(s_charge_anim, 0);
+    }
+}
+
+static void charge_soc_refresh(const dashboard_model_t* m) {
+    if (s_soc != NULL) {
+        char buf[16];
+        tk_snprintf(buf, sizeof(buf), "%d%%", (int)m->signals[SIG_BCU_StateofCharge]);
+        widget_set_text_utf8(s_soc, buf);
+    }
+}
+
+static void charge_apply(int state) {
+    const dashboard_model_t* m = dashboard_model_get_data();
+    bool_t active = (state == 1 || state == 2);
+
+    if (state == s_charge_state) return;
+    s_charge_state = state;
+
+    if (s_charge_anim != NULL) widget_set_visible(s_charge_anim, active, FALSE);
+    if (s_soc != NULL) widget_set_visible(s_soc, active, FALSE);
+    if (s_charge_status != NULL) widget_set_visible(s_charge_status, active, FALSE);
+    /* 功率环强制归隐（dash_render_power 已加充电防护） */
+    if (active && s_ring != NULL) { widget_set_visible(s_ring, FALSE, FALSE); }
+    if (active && s_ring_regen != NULL) { widget_set_visible(s_ring_regen, FALSE, FALSE); }
+
+    if (active) {
+        if (s_speed_img != NULL) widget_set_visible(s_speed_img, FALSE, FALSE);
+        if (s_unit != NULL) widget_set_visible(s_unit, FALSE, FALSE);
+        if (s_gear != NULL) widget_set_visible(s_gear, FALSE, FALSE);
+
+        charge_soc_refresh(m);
+        if (s_charge_status != NULL) {
+            widget_set_tr_text(s_charge_status,
+                (state == 1) ? "dash_charging" : "dash_charge_done");
+        }
+        if (state == 1) {
+            charge_rotate_start();
+        } else {
+            charge_rotate_stop(TRUE);   /* 完成态：冻结在当前角度 */
+        }
+    } else {
+        /* 退出充电：恢复原仪表 */
+        charge_rotate_stop(FALSE);
+        if (s_speed_img != NULL) widget_set_visible(s_speed_img, TRUE, FALSE);
+        if (s_unit != NULL) widget_set_visible(s_unit, TRUE, FALSE);
+        if (s_gear != NULL) widget_set_visible(s_gear, TRUE, FALSE);
+        s_power_side = 99;   /* 强制 dash_render_power 重算显隐 */
+        dash_render_power((int32_t)m->power);
+        dash_render_speed();
+    }
+}
+
+static void charge_sync(const dashboard_model_t* m) {
+    int raw = m->signals[SIG_BCU_CurrentCharge];
+    int state = (raw == 1 || raw == 2) ? raw : 0;
+
+    if (state != 0) {
+        charge_soc_refresh(m);   /* 充电中 SOC 实时刷新 */
+    }
+    charge_apply(state);
 }
 
 static ret_t on_ramp_tick(const timer_info_t* info) {
@@ -161,6 +276,9 @@ static void on_dash_changed(void* ctx, const void* value) {
     if (ch->field == DASHBOARD_FIELD_GEAR && s_gear != NULL) {
         widget_set_text_utf8(s_gear, gear_text(m->gear));
     }
+    if (ch->field == DASHBOARD_FIELD_SIGNALS) {
+        charge_sync(m);
+    }
 }
 
 ret_t dash_view_init(widget_t* win) {
@@ -171,6 +289,9 @@ ret_t dash_view_init(widget_t* win) {
     s_ring = widget_lookup(win, "dash_ring", TRUE);
     s_ring_regen = widget_lookup(win, "dash_ring_regen", TRUE);
     s_unit = widget_lookup(win, "dash_unit", TRUE);
+    s_charge_anim = widget_lookup(win, "dash_charge_anim", TRUE);
+    s_soc = widget_lookup(win, "dash_soc", TRUE);
+    s_charge_status = widget_lookup(win, "dash_charge_status", TRUE);
 
     MVVM_BIND(win, dashboard_vm_emitter(), on_dash_changed);
     /* settings_vm_init 在 home_page.c 中先于视图 init 执行，此处订阅安全 */
@@ -183,6 +304,9 @@ ret_t dash_view_init(widget_t* win) {
     if (s_gear != NULL) widget_set_text_utf8(s_gear, gear_text(m->gear));
     dash_set_speed((int32_t)m->speed, TRUE);
     dash_render_power((int32_t)m->power);
+    /* 充电防御初始态：开机即充电中/完成则直接进入对应显示 */
+    s_charge_state = -1;
+    charge_sync(m);
     return RET_OK;
 }
 
@@ -197,6 +321,14 @@ ret_t dash_view_deinit(void) {
     s_ring = NULL;
     s_ring_regen = NULL;
     s_unit = NULL;
+    if (s_rotate_timer != TK_INVALID_ID) {
+        timer_remove(s_rotate_timer);
+        s_rotate_timer = TK_INVALID_ID;
+    }
+    s_charge_anim = NULL;
+    s_soc = NULL;
+    s_charge_status = NULL;
+    s_charge_state = -1;
     s_power_side = 0;
     s_shown_speed = 0;
     s_target_speed = 0;

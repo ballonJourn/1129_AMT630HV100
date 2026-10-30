@@ -206,15 +206,34 @@ static ret_t on_keytone_pointer(void* ctx, event_t* e)
 
 static uint64_t start_time = 0 ;
 
+/* ── LCD 残影保底刷新 ──
+ * 板端按脏区局部刷 GRAM，BSP 局部刷新存在写列缺陷：实机设置页静置约 2 分钟
+ * 出现 1px 竖线残影，重绘该区域即消失、退设置重进消失、PC 不复现——过时像素
+ * 固化（脏区不再覆盖该列）。低频全屏 invalidate 强制整屏重刷，任何残影最多
+ * 存留一个周期。根因在 BSP flush 矩形处理，修复后本机制可移除。 */
+#define LCD_GUARD_INTERVAL_MS (30 * 1000)
+
+static ret_t on_lcd_guard_tick(const timer_info_t* info) {
+    (void)info;
+    widget_invalidate(window_manager(), NULL);   /* 整屏重绘 + 全幅 flush */
+    return RET_REPEAT;
+}
+
 ret_t view_manager_init(widget_t* parent)
 {
     /* 幂等守卫：EVT_KEY_DOWN/LONG_PRESS 挂在 window_manager（生命周期=整机）上，
      * home_page 重建（如主题切换重开窗口）会再次 init——重复挂接会导致一次按键
      * 分发多次。window_manager 级回调只需挂一次，重复调用直接返回 */
     static bool_t s_key_hooked = FALSE;
+    static bool_t s_lcd_guard_hooked = FALSE;
 
     if(parent == NULL) return RET_FAIL;
     if (s_key_hooked) return RET_OK;
+
+    if (!s_lcd_guard_hooked) {
+        s_lcd_guard_hooked = TRUE;
+        timer_add(on_lcd_guard_tick, NULL, LCD_GUARD_INTERVAL_MS);
+    }
 
     widget_on( window_manager(), EVT_KEY_DOWN,       on_key_event, NULL);
     widget_on( window_manager(), EVT_KEY_LONG_PRESS, on_key_event, NULL);

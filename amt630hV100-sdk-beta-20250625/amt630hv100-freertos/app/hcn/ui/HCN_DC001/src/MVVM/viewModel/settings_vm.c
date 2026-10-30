@@ -111,6 +111,9 @@ ret_t settings_vm_set_lang(settings_lang_e lang) {
     return_value_if_fail(lang < SETTINGS_LANG_MAX, RET_BAD_PARAMS);
     ret = settings_model_set(SETTINGS_FIELD_LANG, &lang);
     if (ret == RET_OK) {
+        /* 持久化 usr_param(HCN_PARAM_LANGUAGE)：值域对齐 usr_setting_t.language
+         * （0:中文 1:英文 2:日文），开机 global_data_init 读回 */
+        vehicle_set_param_language((uint8_t)lang);
         global_refresh_language((uint8_t)lang);
     }
     return ret;
@@ -121,6 +124,11 @@ ret_t settings_vm_set_display(settings_display_e display) {
     return_value_if_fail(display < SETTINGS_DISPLAY_MAX, RET_BAD_PARAMS);
     ret = settings_model_set(SETTINGS_FIELD_DISPLAY, &display);
     if (ret == RET_OK) {
+        /* 持久化 usr_param(HCN_PARAM_THEME)：值域对齐 usr_setting_t.theme
+         * （0:白天 1:黑夜），开机 global_data_init 读回 */
+        vehicle_set_param_display(display == SETTINGS_DISPLAY_NIGHT
+                                      ? (uint8_t)DISPLAY_NIGHT_OPTION
+                                      : (uint8_t)DISPLAY_DAY_OPTION);
         global_refresh_display(display == SETTINGS_DISPLAY_NIGHT
                                    ? (uint8_t)DISPLAY_NIGHT_OPTION
                                    : (uint8_t)DISPLAY_DAY_OPTION);

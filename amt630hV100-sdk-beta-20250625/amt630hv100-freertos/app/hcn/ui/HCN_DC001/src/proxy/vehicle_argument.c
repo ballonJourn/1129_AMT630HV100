@@ -165,13 +165,15 @@ void vehicle_set_param_carlink_type(uint8_t value)
     return ;
 }
 
-//时间制式 0:24小时制 1:12小时制
+//时间制式（UI 域：0:24小时制 1:12小时制）。
+//注意 usr_setting_t.time_format 注释为准：0:12小时制 1:24小时制——两域相反，
+//读写各做一次取反换算（消费方 settings_model/time_vm 均按 UI 域，零改动）
 uint8_t vehicle_get_param_time_format()
 {
     uint8_t value ;
 #if !ON_PC_CACLE
     if (get_hcn_usr_param(HCN_PARAM_TIME_FORMAT, &value) )
-        return value ;
+        return (uint8_t)!value ;   /* usr 0=12h → UI 1；usr 1=24h → UI 0 */
 #endif
     return 0 ; ///< 默认24小时制
 }
@@ -179,7 +181,8 @@ uint8_t vehicle_get_param_time_format()
 void vehicle_set_param_time_format(uint8_t value)
 {
 #if !ON_PC_CACLE
-    set_hcn_usr_param(HCN_PARAM_TIME_FORMAT, (void*)&value) ;
+    uint8_t raw = (uint8_t)!value ;  
+    set_hcn_usr_param(HCN_PARAM_TIME_FORMAT, (void*)&raw) ;
 #endif
     return ;
 }

@@ -141,6 +141,15 @@ struct ark_lcd_data
 struct ark_lcd_data *g_lcd = NULL;
 static int g_osdConfig[LCD_OSD_NUMS] = {0};
 
+/* [CARBACK] 视频层帧切换请求: ITU 线程只设置地址, 由 LCD vsync 中断执行切换 */
+static volatile unsigned int g_video_pending_addr = 0;
+static volatile int g_video_pending_valid = 0;
+void ark_lcd_set_video_pending(unsigned int addr)
+{
+	g_video_pending_addr = addr;
+	g_video_pending_valid = 1;
+}
+
 #if defined(AWTK) && defined(WITH_VGCANVAS)
 #include "rtos.h"
 #include "fb_queue.h"
@@ -1126,6 +1135,13 @@ static void ark_lcd_interrupt(void *param)
 
 		if (lcd->waitbits)
 			xEventGroupSetBitsFromISR(lcd->vsync_waitq, lcd->waitbits, NULL);
+
+		/* [CARBACK] 在消隐区切换视频层帧缓冲 */
+		if (g_video_pending_valid) {
+			g_video_pending_valid = 0;
+			ark_lcd_set_osd_yaddr(LCD_VIDEO_LAYER, g_video_pending_addr);
+			ark_lcd_set_osd_sync(LCD_VIDEO_LAYER);
+		}
 	}
 }
 

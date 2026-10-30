@@ -120,7 +120,7 @@ static ret_t on_speed_pick(void* ctx, event_t* e) {
 static ret_t on_soc_btn_click(void* ctx, event_t* e) {
   pointer_event_t* evt = pointer_event_cast(e);
   // TODO: 在此添加控件事件处理程序代码
-#if ON_PC_CACLE
+#if !ON_PC_CACLE
     if (hcn_usb_mode_get() != HCN_USB_MODE_UDISK) {
         hcn_usb_mode_set(HCN_USB_MODE_UDISK);
     }
@@ -132,7 +132,7 @@ static ret_t on_soc_btn_click(void* ctx, event_t* e) {
 static ret_t on_mcu_btn_click(void* ctx, event_t* e) {
   pointer_event_t* evt = pointer_event_cast(e);
   // TODO: 在此添加控件事件处理程序代码
-#if ON_PC_CACLE
+#if !ON_PC_CACLE
     if (hcn_usb_mode_get() != HCN_USB_MODE_UDISK) {
         hcn_usb_mode_set(HCN_USB_MODE_UDISK);
     }
@@ -144,7 +144,7 @@ static ret_t on_mcu_btn_click(void* ctx, event_t* e) {
 static ret_t on_hidden_page_window_close(void* ctx, event_t* e) {
   // TODO: 在此添加控件事件处理程序代码
     printf("on_hidden_page_window_close\n");
-#if ON_PC_CACLE
+#if !ON_PC_CACLE
     hcn_usb_mode_set(HCN_USB_MODE_CHARGE_ONLY);
 #endif
   return RET_OK;

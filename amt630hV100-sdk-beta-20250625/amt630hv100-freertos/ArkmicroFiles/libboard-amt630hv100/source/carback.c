@@ -5,6 +5,8 @@
 #include "chip.h"
 #include "board.h"
 
+#ifdef CARBACK_DETECT
+
 static TaskHandle_t carback_task = NULL;
 //static SemaphoreHandle_t carback_mutex;
 static int carback_status = 0;
@@ -42,6 +44,8 @@ static void carback_thread(void *param)
 	rn6752_init();
 #elif defined(VIDEO_DECODER_ARK7116)
 	ark7116_init();
+#elif defined(VIDEO_DECODER_TP9951A)
+	tp9951a_init();
 #endif
 
 	for (;;) {
@@ -54,7 +58,8 @@ static void carback_thread(void *param)
 			printf("enter carback.\n");
 			ItuConfigPara para = {0};
 
-			para.itu601 = 1;
+			///< 0:itu656 1:itu601,目前使用tp9951a,使用的itu656,所以设置为0
+			para.itu601 = 0;
 			para.out_format = ITU_YUV420;
 			para.yuv_type = ITU_Y_UV;
 			para.in_width = VIN_WIDTH;
@@ -65,8 +70,10 @@ static void carback_thread(void *param)
 			para.out_width = 704;
 			para.out_height = 440;
 #else
-			para.out_width = LCD_WIDTH;
-			para.out_height = LCD_HEIGHT;
+			para.out_x = HCN_CARBACK_OUT_X;
+			para.out_y = HCN_CARBACK_OUT_Y;
+			para.out_width = HCN_CARBACK_OUT_W;
+			para.out_height = HCN_CARBACK_OUT_H;
 #endif
 			itu_config(&para);
 			itu_start();
@@ -79,6 +86,7 @@ static void carback_thread(void *param)
 	}
 }
 
+#ifdef CARBACK_DEMO_ENABLE
 static void carback_test_thread(void *param)
 {
 	for (;;) {
@@ -88,6 +96,7 @@ static void carback_test_thread(void *param)
 		notify_exit_carback();
 	}
 }
+#endif
 
 int carback_init(void)
 {
@@ -98,9 +107,11 @@ int carback_init(void)
 		carback_task = NULL;
 		return -1;
 	}
-
+#ifdef CARBACK_DEMO_ENABLE
 	xTaskCreate(carback_test_thread, "ctest", configMINIMAL_STACK_SIZE, NULL,
 		configMAX_PRIORITIES / 2, NULL);
-
+#endif
 	return 0;	
 }
+
+#endif

@@ -25,6 +25,10 @@
 #include "backlight/hcn_backlight.h"
 #include "storage_param1/hcn_usr_param.h"
 #include "ota_manage/hcn_ota_start_sta.h"
+#ifdef HCN_CARBACK_SUPPORT_ENABLE
+#include "board.h"
+#include "vehicle_param/vehicle_param.h"
+#endif
 
 #define VEHICLE_THREAD_PERIOD  pdMS_TO_TICKS(100)
 
@@ -158,12 +162,40 @@ extern void amp_off_timer_callback(void);
 #else
 extern void audio_manage_param_poll(void);  ///< 音量掉电记忆延迟提交(见 audio_manage)
 #endif
+#ifdef HCN_CARBACK_SUPPORT_ENABLE
+/* 倒车触发: VEH_GEAR_POSITION 为 R 档进入倒车, 其余档位退出。协议值 0x01:R 0x02:N 0x03:D 0x04:P 0x07:无效 */
+#define VEH_GEAR_R_VALUE    0x01
+static void carback_trigger_poll(void)
+{
+    static int in_carback = 0;
+    static int last_gear = -1;
+    int gear = vehicle_get_data(VEH_GEAR_POSITION);
+    int is_r = (gear == VEH_GEAR_R_VALUE);
+
+    /* [CARBACK] debug: log gear transitions to verify trigger/exit */
+    if (gear != last_gear) {
+        last_gear = gear;
+        hcn_log_info("[CARBACK] gear=%d (R=%d)", gear, VEH_GEAR_R_VALUE);
+    }
+
+    if (is_r && !in_carback) {
+        in_carback = 1;
+        notify_enter_carback();
+    } else if (!is_r && in_carback) {
+        in_carback = 0;
+        notify_exit_carback();
+    }
+}
+#endif
 static void common_io_thread(void *param) {
     #ifdef HCN_GPIO_LIGHT_ENABLE
     light_gpio_init(VEHICLE_THREAD_PERIOD);
     #endif
     for (;;) {
         vTaskDelay(VEHICLE_THREAD_PERIOD);
+#ifdef HCN_CARBACK_SUPPORT_ENABLE
+        carback_trigger_poll();
+#endif
         #ifdef HCN_GPIO_LIGHT_ENABLE
         scan_frame_light();
         #endif

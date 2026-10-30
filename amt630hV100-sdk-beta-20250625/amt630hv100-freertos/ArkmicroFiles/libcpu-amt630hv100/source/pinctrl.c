@@ -336,8 +336,8 @@ void vPinctrlSetup(void)
 	pinctrl_set_group(PGRP_LCD_LVDS);
 #endif
 
-#ifdef HCN_CARBACK_SUPPORT_ENABLE
-	pinctrl_set_group(PGRP_ITU_CH1_INV);
+#ifdef CARBACK_DETECT
+	pinctrl_set_group(PGRP_ITU_CH1);
 #endif
 
 #ifdef CAN_MODULE_ENABLE

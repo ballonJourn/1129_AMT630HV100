@@ -185,8 +185,10 @@
 #endif
 
 /******* video in configuration *******/
-#define VIDEO_DECODER_RN6752
+//#define VIDEO_DECODER_RN6752
 //#define VIDEO_DECODER_ARK7116
+#define VIDEO_DECODER_TP9951A
+
 #define VIN_CVBS_PAL		0
 #define VIN_CVBS_NTSC		1
 #define VIN_AHD_720P_25		2
@@ -208,7 +210,10 @@
 /*******************************************/
 
 /************ carback configuration ********/
+#ifdef HCN_CARBACK_SUPPORT_ENABLE
 #define CARBACK_DETECT
+//#define CARBACK_DEMO_ENABLE
+#endif
 /*******************************************/
 
 /********* touchscreen configuration *******/
@@ -553,16 +558,21 @@ int rn6752_init(void);
 int ark7116_init();
 #endif
 
+#ifdef VIDEO_DECODER_TP9951A
+int tp9951a_init(void);
+#endif
+
 #ifdef SDMMC_SUPPORT
 int mmcsd_core_init(void);
 int mmc_init(void);
 #endif
 
+#ifdef CARBACK_DETECT
 int carback_init(void);
 void notify_enter_carback(void);
 void notify_exit_carback(void);
 int get_carback_status(void);
-
+#endif
 
  void aw88082_init(void);
  int aw_pa_start(void);

@@ -12,6 +12,7 @@
 #include "MVVM/model/dashboard_model.h"
 #include "MVVM/viewModel/settings_vm.h"
 #include "view/home_view/dash_view.h"
+#include "proxy/vehicle_data.h"
 
 #define REVERSE_PAGE_NAME "reverse_page"
 

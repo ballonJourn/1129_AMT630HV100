@@ -5309,6 +5309,9 @@
                 <name>$PROJ_DIR$\..\ArkmicroFiles\libcpu-amt630hv100\source\wdt.c</name>
             </file>
         </group>
+        <file>
+            <name>$PROJ_DIR$\..\ArkmicroFiles\libboard-amt630hv100\source\tp9951a.c</name>
+        </file>
     </group>
     <group>
         <name>FreeRTOS</name>

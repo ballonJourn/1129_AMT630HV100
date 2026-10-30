@@ -343,6 +343,11 @@ static void goodix_process_events(struct goodix_ts_data *ts)
 	touch_num = goodix_ts_read_input_report(ts, point_data);
 	if (touch_num < 0)
 		return;
+#ifdef CARBACK_DETECT
+	/* 倒车显示期间屏蔽触摸按下/移动事件; 松手仍放行, 释放可能残留的按下态 */
+	if (touch_num > 0 && get_carback_status())
+		return;
+#endif
 
 	/*
 	 * Bit 4 of the first byte reports the status of the capacitive

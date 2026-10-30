@@ -109,7 +109,7 @@ ret_t home_page_init(widget_t* win, void* ctx) {
   settings_view_init(win);
   mode_ctrl_init(win);
   alarm_view_init(win);  /* 全局报警弹窗，锚 win 订阅 alarm_model */
-  reverse_view_init();  /* 倒车页控制器：须晚于 dashboard_vm_init/settings_vm_init */
+  // reverse_view_init();  /* 倒车页控制器：须晚于 dashboard_vm_init/settings_vm_init */
 
   focus_mgr_init(win);
   focus_mgr_attach_click_sync(win);

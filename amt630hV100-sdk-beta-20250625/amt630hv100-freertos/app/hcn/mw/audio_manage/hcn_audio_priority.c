@@ -56,8 +56,13 @@ audio_priority_result_e audio_priority_check(audio_src_e incoming)
         return AUDIO_PRIORITY_IGNORE;
     }
 
-    /* 报警提示音进行中:多媒体忽略(报警压多媒体);蓝牙电话保持(暂忽略) */
     if (cur == AUDIO_SRC_ALARM) {
+        /* [CARBACK] 按键音占位(静默回退,可抢占): 媒体/通话请求直接让位切换 */
+        if (audio_manage_tone_preemptible() &&
+            (incoming == AUDIO_SRC_BT_MUSIC || incoming == AUDIO_SRC_RADIO ||
+             incoming == AUDIO_SRC_BT_CALL))
+            return AUDIO_PRIORITY_SWITCH;
+        /* 真报警进行中: 多媒体忽略(报警压多媒体); 蓝牙电话保持 */
         return AUDIO_PRIORITY_IGNORE;
     }
 

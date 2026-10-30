@@ -108,6 +108,7 @@ typedef struct {
     const char *path;       ///< RomFS 内 wav 路径, 如 "audio/600hz_500ms_on_500ms_off.wav"
     uint8_t     loops;      ///< 0 = 循环直到 stop/max_ms 到; N = 播 N 遍
     uint32_t    max_ms;     ///< 单次请求播放时长上限(ms); 0 = 不限
+    uint8_t     preemptible; ///< 1=占位提示音(按键音静默回退): 可被多媒体/通话抢占
 } audio_tone_req_t;
 
 /**
@@ -128,7 +129,7 @@ int  audio_manage_tone_stop(void);
  * @brief  提示音是否正在播放(含排队中), 调试用
  */
 bool audio_manage_tone_playing(void);
-
+bool audio_manage_tone_preemptible(void);   ///< 当前提示音是否为可抢占占位
 /**
  * @brief  获取当前活跃下行源
  * @return audio_src_e

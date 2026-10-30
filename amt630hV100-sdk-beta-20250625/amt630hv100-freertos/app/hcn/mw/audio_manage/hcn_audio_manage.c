@@ -194,11 +194,13 @@ typedef struct {
     char     path[AM_TONE_PATH_MAX];
     uint8_t  loops;     /* 0 = 循环直到 abort/max_ms */
     uint32_t max_ms;    /* 0 = 不限 */
+    uint8_t  preemptible;   /* 1=占位提示音, 可被媒体/通话抢占 */
 } am_tone_msg_t;
 
 static QueueHandle_t g_tone_queue = NULL;
 static volatile bool g_tone_abort   = false; /* stop/新 play 抢占当前播放 */
 static volatile bool g_tone_playing = false;
+static volatile uint8_t g_tone_preemptible = 0;
 static uint8_t       am_tone_vol_bak = 0;    /* 播放前的全局音量(恢复用) */
 
 static void am_tone_thread(void *param);
@@ -508,6 +510,11 @@ static void am_uplink_thread(void *param)
             /* 收音环回:录满帧直接写播放设备(需下行已启且有播放设备) */
 #if AM_REPLAY_EN
             if (g_active_src == AUDIO_SRC_RADIO && g_play_audio)
+                /* [CARBACK] 矩阵: 多媒体(FM)×提示音=混音播放 */
+                audio_mixer_mix_into((int16_t *)g_ulink_buf[idx],
+                                     (uint32_t)g_ulink_frame_size,
+                                     (uint32_t)g_cur_fmt.samplerate,
+                                     (uint32_t)g_cur_fmt.channels);
                 audio_dev_write(g_play_audio, g_ulink_buf[idx],
                                 (unsigned short)g_ulink_frame_size);
 #endif
@@ -705,9 +712,9 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
 
     /* 报警抢占多媒体: 记录被抢占源, 报警结束后由 tone 线程触发恢复
      * (优先级矩阵"多媒体音频静音, 报警提示音结束后恢复") */
-    if (src == AUDIO_SRC_ALARM &&
+    if ((src == AUDIO_SRC_ALARM || src == AUDIO_SRC_BT_CALL) &&
         (g_active_src == AUDIO_SRC_BT_MUSIC || g_active_src == AUDIO_SRC_RADIO)) {
-        audio_priority_save_for_resume(g_active_src, &g_cur_fmt);
+        /* 矩阵: 报警/蓝牙电话抢占多媒体: 保存被抢占源, 结束后恢复 */
     }
 
     /* 离开蓝牙音乐前通知模组/手机暂停(AVRCP AT+PAUSE):否则切源后
@@ -824,6 +831,8 @@ static int am_bt_play_state_cb(BT_PLAY_STATE_E state, unsigned short samplerate,
         audio_manage_uplink_stop();
 #endif
         audio_manage_stop(AUDIO_SRC_BT_CALL);
+        /* [CARBACK] 矩阵: 多媒体音频暂停, 蓝牙电话结束后恢复 */
+        audio_priority_resume_if_pending();
         break;
     default:
         hcn_log_warn("unknown bt play state %d", state);
@@ -850,6 +859,10 @@ static int am_bt_hfp_spk_pcm_data_cb(unsigned char *buffer, unsigned short lengt
 #if AM_REPLAY_EN
     /* 蓝牙通话下行:直接写入 I2S1 播放设备(1ch PCM 由 I2S 配置处理) */
     if (g_active_src == AUDIO_SRC_BT_CALL && g_play_audio && buffer && length) {
+        /* [CARBACK] 矩阵: 蓝牙电话×按键/车辆提示音=混音播放(8k/16k 由 mixer 重采样) */
+        audio_mixer_mix_into((int16_t *)buffer, (uint32_t)length,
+                             (uint32_t)g_cur_fmt.samplerate,
+                             (uint32_t)g_cur_fmt.channels);
         audio_dev_write(g_play_audio, buffer, length);
     }
 #endif
@@ -1254,6 +1267,7 @@ static void am_tone_thread(void *param)
 
         g_tone_abort   = false;   /* 新请求开始播放时才清除抢占标志 */
         g_tone_playing = true;
+        g_tone_preemptible = msg.preemptible;
 
         RomFile *file = RomFileOpen(msg.path);
         struct am_tone_wav_info info = {0};
@@ -1328,6 +1342,7 @@ static void am_tone_thread(void *param)
          * 恢复/再抢占乒乓; 改由 audio_manage_param_poll 按 2s 静默期触发 */
         hcn_log_info("tone done %s done=%u elapsed=%ums", msg.path, done, elapsed);
         g_tone_playing = false;
+        g_tone_preemptible = 0;
     }
 }
 
@@ -1367,12 +1382,18 @@ int audio_manage_tone_play(const audio_tone_req_t *req)
 int audio_manage_tone_stop(void)
 {
     g_tone_abort = true;
+    g_tone_preemptible = 0;
     return 0;
 }
 
 bool audio_manage_tone_playing(void)
 {
     return g_tone_playing;
+}
+
+bool audio_manage_tone_preemptible(void)
+{
+    return g_tone_preemptible != 0;
 }
 #endif /* AM_REPLAY_EN */
 

@@ -45,7 +45,7 @@ static volatile int s_loops;
 static volatile TickType_t s_deadline;  /* max_ms 截止,0=不限 */
 static volatile int s_env;              /* Q14 主源包络,初值 1.0x */
 static int s_inited;
-
+static uint32_t s_phase;               /* Q16 重采样相位(44100->主源) */static int32_t  s_prev;                /* 上一个已消费的提示音样本 */static uint32_t s_main_sr;             /* 当前主源采样率(变化时复位相位) */static uint32_t s_main_ch;             /* 当前主源声道数 */
 static uint32_t amx_ring_used(void)
 {
     return (s_widx - s_ridx) & (AMX_RING_SAMPLES - 1);
@@ -259,7 +259,7 @@ static int32_t amx_ring_pop(void)
     return v;
 }
 
-/* 软限幅:knee 以下线性,以上二次曲线压回(与 MIC 通道同款) */
+/* 预览下一个提示音样本(不消费);空则返回 last(插值用) */static int32_t amx_ring_peek(int32_t last){    if (s_ridx == s_widx)        return last;    return s_ring[s_ridx & (AMX_RING_SAMPLES - 1)];}/* 软限幅:knee 以下线性,以上二次曲线压回(与 MIC 通道同款) */
 static inline int32_t amx_soft_limit(int32_t v)
 {
     int32_t a = (v >= 0) ? v : -v;
@@ -280,14 +280,26 @@ void audio_mixer_mix_into(int16_t *buf, uint32_t bytes,
 {
     uint32_t frames;
     uint32_t i;
+    uint32_t step;
 
     if (!s_inited)
         return;
-    if (samplerate != 44100 || channels != 2)
-        return;                 /* 电话 8k 等场景一期不混(设计方案 5.4) */
-    frames = bytes / (2 * sizeof(int16_t));
+    if (samplerate == 0 || (channels != 1 && channels != 2))
+        return;                 /* 异常格式不混(防御) */
+    frames = bytes / (2 * channels);
     if (frames == 0)
         return;
+
+    /* 主源格式变化(源切换/重配)时复位重采样相位 */
+    if (samplerate != s_main_sr || channels != s_main_ch) {
+        s_main_sr = samplerate;
+        s_main_ch = channels;
+        s_phase = 0;
+        s_prev = 0;
+    }
+
+    /* 提示音 44100Hz -> 主源采样率 的重采样步进(Q16) */
+    step = (uint32_t)(((uint64_t)44100 << 16) / samplerate);
 
     for (i = 0; i < frames; i++) {
         int32_t t;
@@ -304,16 +316,29 @@ void audio_mixer_mix_into(int16_t *buf, uint32_t bytes,
                 s_env = AMX_G_NEUT;
         }
 
-        /* 提示音样本:单声道 -3dB 扩展到左右声道 */
-        t = (int32_t)(((int64_t)amx_ring_pop() * AMX_TONE_GAIN) >> 14);
-        t = (int32_t)(((int64_t)t * AMX_PAN_M3DB) >> 16);
+        /* 提示音样本:按相位消费 44100Hz 环形流并线性插值到主源采样率 */
+        s_phase += step;
+        while (s_phase >= 0x10000) {
+            s_prev = amx_ring_pop();
+            s_phase -= 0x10000;
+        }
+        t = (int32_t)(((int64_t)(s_prev +
+            (((amx_ring_peek(s_prev) - s_prev) * (int32_t)s_phase) >> 16)) *
+            AMX_TONE_GAIN) >> 14);
 
-        /* 线性叠加 + 软限幅(原位写回主源缓冲) */
-        l = (int32_t)(((int64_t)buf[2 * i] * s_env) >> 14) + t;
-        r = (int32_t)(((int64_t)buf[2 * i + 1] * s_env) >> 14) + t;
-        buf[2 * i]     = (int16_t)amx_soft_limit(l);
-        buf[2 * i + 1] = (int16_t)amx_soft_limit(r);
+        /* 声道映射:立体声 -3dB 扩展,单声道直加 */
+        if (channels == 2) {
+            t = (int32_t)(((int64_t)t * AMX_PAN_M3DB) >> 16);
+            l = (int32_t)(((int64_t)buf[2 * i] * s_env) >> 14) + t;
+            r = (int32_t)(((int64_t)buf[2 * i + 1] * s_env) >> 14) + t;
+            buf[2 * i]     = (int16_t)amx_soft_limit(l);
+            buf[2 * i + 1] = (int16_t)amx_soft_limit(r);
+        } else {
+            l = (int32_t)(((int64_t)buf[i] * s_env) >> 14) + t;
+            buf[i] = (int16_t)amx_soft_limit(l);
+        }
     }
 }
+
 
 #endif /* HCN_AUDIO_MANAGE_ENABLE */

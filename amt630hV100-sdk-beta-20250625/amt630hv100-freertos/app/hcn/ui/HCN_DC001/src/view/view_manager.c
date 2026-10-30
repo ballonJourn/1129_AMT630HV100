@@ -190,6 +190,16 @@ void hcn_key_chime_play(void)
     if (audio_manage_tone_playing()) {
         return;         /* 报警蜂鸣中不叠加 */
     }
+    if (audio_manage_get_active_src() == AUDIO_SRC_NONE) {
+        /* 无主源(静默): 混音层无载体, 回退抢占通道直接播 */
+        audio_tone_req_t req = {0};
+        req.path   = "audio/car_button_chime.wav";
+        req.loops  = 1;
+        req.max_ms = 200;
+        req.preemptible = 1;   /* 占位: FM/音乐/通话请求可抢占本提示音 */
+        audio_manage_tone_play(&req);
+        return;
+    }
     audio_mixer_tone_play("audio/car_button_chime.wav", 1, 200);
 }
 

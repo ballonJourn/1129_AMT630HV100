@@ -68,6 +68,9 @@ static void alarm_tone_sink(const alarm_tone_spec_t *spec, alarm_prio_e prio,
 
     if (!start) {
         audio_manage_tone_stop();
+    /* [占位] 车辆提示音(预留): 本产品暂无独立车辆提示音源(转向灯 click/clack
+     *  不属于车辆提示音), 接入后按矩阵在媒体/通话激活时改走混音通道叠加;
+     *  无主源时回退抢占通道单独播(同按键音处理)。当前不处理。 */
         return;
     }
 

@@ -55,6 +55,8 @@ void can_tx_set_eco_mode(uint8_t val);
 void can_tx_set_lock_horn(uint8_t val);
 ///< HMI_BCM_AutoLockMode (1bit): 0=Off 1=ON
 void can_tx_set_autolock(uint8_t val);
+///< HMI_MCU_RegenLevel (2bit): 0=level1 1=level2
+void can_tx_set_mcu_regen_level(uint8_t val);
 
 /* ===== HMI_NM 0x411 setter ===== */
 void can_tx_set_nm_sleep_ready(uint8_t on);

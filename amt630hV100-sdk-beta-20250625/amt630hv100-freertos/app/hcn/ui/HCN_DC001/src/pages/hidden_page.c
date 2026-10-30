@@ -5,6 +5,7 @@
 #include "view/home_view/common.h"
 #include "slide_view/slide_view.h"
 #include  "mw_init/hcn_mw_common.h"
+#include "proxy/vehicle_data.h"
 /* 功能解锁密码（按钮点击设计图示值） */
 #define PASSWORD "888888"
 
@@ -94,6 +95,8 @@ static ret_t on_confirm(void* ctx, event_t* e) {
 /* 预留接口：车速档位下发（TODO 对接外发/存储） */
 static ret_t hidden_page_apply_speed(uint8_t speed) {
     log_debug("hidden_page: apply speed %u km/h (TODO)\n", (unsigned)speed);
+
+    navigator_request_close(HIDDEN_PAGE);
     return RET_OK;
 }
 
@@ -109,12 +112,28 @@ static void speed_refresh(void) {
     }
 }
 
+extern void can_tx_set_eco_mode(uint8_t val);
+#if ON_PC_CACLE
+void can_tx_set_eco_mode(uint8_t val){(void)val ; return ;}
+#endif
+
 /* 点击固定列表项：切选中高亮并走预留接口（列表顺序不变） */
 static ret_t on_speed_pick(void* ctx, event_t* e) {
     (void)e;
     s_cur_speed = (int32_t)(intptr_t)ctx;
     speed_refresh();
-    return hidden_page_apply_speed(s_speeds[s_cur_speed]);
+    hidden_page_apply_speed(s_speeds[s_cur_speed]);
+
+    //0=Inactive 1=20km/h 2=25km/h 3=50km/h
+    if (s_cur_speed == 0) {
+        can_tx_set_eco_mode(1) ;
+    }else if(s_cur_speed == 1){
+        can_tx_set_eco_mode(2) ;
+    }else if(s_cur_speed == 3){
+        can_tx_set_eco_mode(3) ;
+    }
+
+    return RET_OK;
 }
 
 static ret_t on_soc_btn_click(void* ctx, event_t* e) {

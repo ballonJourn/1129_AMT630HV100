@@ -110,11 +110,11 @@ static ret_t on_brt_3(void* ctx, event_t* e) {
 }
 static ret_t on_regen_1(void* ctx, event_t* e) {
     (void)ctx; (void)e;
-    return settings_vm_set_regen_level(1);
+    return settings_vm_set_regen_level(0);
 }
 static ret_t on_regen_2(void* ctx, event_t* e) {
     (void)ctx; (void)e;
-    return settings_vm_set_regen_level(2);
+    return settings_vm_set_regen_level(1);
 }
 static ret_t on_time_12h(void* ctx, event_t* e) {
     (void)ctx; (void)e;

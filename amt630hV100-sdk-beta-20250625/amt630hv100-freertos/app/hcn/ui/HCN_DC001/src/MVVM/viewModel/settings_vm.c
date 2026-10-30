@@ -127,8 +127,8 @@ ret_t settings_vm_set_display(settings_display_e display) {
         /* 持久化 usr_param(HCN_PARAM_THEME)：值域对齐 usr_setting_t.theme
          * （0:白天 1:黑夜），开机 global_data_init 读回 */
         vehicle_set_param_display(display == SETTINGS_DISPLAY_NIGHT
-                                      ? (uint8_t)DISPLAY_NIGHT_OPTION
-                                      : (uint8_t)DISPLAY_DAY_OPTION);
+                                      ? (uint8_t)SETTINGS_DISPLAY_NIGHT
+                                      : (uint8_t)SETTINGS_DISPLAY_DAY);
         global_refresh_display(display == SETTINGS_DISPLAY_NIGHT
                                    ? (uint8_t)DISPLAY_NIGHT_OPTION
                                    : (uint8_t)DISPLAY_DAY_OPTION);
@@ -160,7 +160,16 @@ ret_t settings_vm_set_time_format(uint8_t fmt) {
     return settings_model_set_time_format(fmt);
 }
 
+extern void can_tx_set_mcu_regen_level(uint8_t val);
+#if ON_PC_CACLE
+void can_tx_set_mcu_regen_level(uint8_t val)
+{
+    return ;
+}
+#endif
+
 ret_t settings_vm_set_regen_level(uint8_t level) {
     // proxy 写穿在 model 层完成（settings_model_set_regen_level）；此处仅转发
+    can_tx_set_mcu_regen_level(level);  
     return settings_model_set_regen_level(level);
 }

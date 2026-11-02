@@ -92,11 +92,19 @@ static void alarm_tone_sink(const alarm_tone_spec_t *spec, alarm_prio_e prio,
     }
 }
 
+/* 蜂鸣压制查询(矩阵: 蓝牙电话保持, 通话结束后条件仍在则播):
+ * 通话进行中 alarm_manage 冻结蜂鸣仲裁, 由本回调告知当前是否压制 */
+static bool alarm_tone_defer_active(void)
+{
+    return audio_manage_get_active_src() == AUDIO_SRC_BT_CALL;
+}
+
 void alarm_tone_adapter_register(void)
 {
     alarm_sinks_t s = {0};
 
     s.emit_tone = alarm_tone_sink;
+    s.tone_deferred = alarm_tone_defer_active;
     alarm_manage_register_sinks(&s);
     hcn_log_info("alarm tone adapter registered");
 }

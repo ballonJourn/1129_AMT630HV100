@@ -363,6 +363,10 @@ typedef struct {
 
 static alarm_rule_state_t s_state[ALARM_RULE_COUNT];
 
+/* 蜂鸣压制态(上拍 tone_deferred 查询结果): 压制期冻结蜂鸣仲裁,
+ * 解除后的第一拍重发当前顶(见 alarm_manage_poll 第 2 段) */
+static bool s_tone_deferred;
+
 /*===========================================================================*/
 /*  内部函数                                                                  */
 /*===========================================================================*/
@@ -486,6 +490,7 @@ int alarm_manage_init(void)
     s_work_mode = 0;
     s_top_tone = ALARM_TOP_NONE;
     s_top_prompt = ALARM_TOP_NONE;
+    s_tone_deferred = false;
     s_inited = true;
     hcn_log_info("alarm_manage init: %u rules", (unsigned)ALARM_RULE_COUNT);
     return 0;
@@ -539,26 +544,49 @@ void alarm_manage_poll(void)
         }
     }
 
-    /* ---- 2. 蜂鸣仲裁(单通道: 仅最高优先级者发声) ---- */
+    /* ---- 2. 蜂鸣仲裁(单通道: 仅最高优先级者发声) ----
+     * 通话压制(矩阵"电话保持, 通话结束后条件仍在则播"): 压制期顶随条件
+     * 照常更新, 但不下发 sink、不推进计时、不置 played_done——否则通话中
+     * 蜂鸣被 audio 层拒绝却照常消费(max_ms 到即 played_done), 通话结束后
+     * 条件仍在也不再重播。解除后的第一拍重发当前顶(从头计播)。 */
+    bool tone_defer = (s_sinks.tone_deferred != NULL && s_sinks.tone_deferred());
     uint8_t top = pick_top(true);
-    if (top != s_top_tone) {
-        /* 顶变更: 停旧(若有), 启新(重新计时, 规则1) */
-        sink_tone(s_top_tone, false);
-        s_top_tone = top;
-        if (top != ALARM_TOP_NONE) {
-            s_state[top].tone_elapsed = 0;   /* 重新计时 */
-            sink_tone(top, true);
+    if (tone_defer) {
+        s_tone_deferred = true;
+        if (top != s_top_tone) {
+            s_top_tone = top;
+            if (top != ALARM_TOP_NONE)
+                s_state[top].tone_elapsed = 0;   /* 压制期换顶: 从头计播 */
         }
-    }
-    if (s_top_tone != ALARM_TOP_NONE) {
-        const alarm_rule_t *r = &g_alarm_rules[s_top_tone];
-        s_state[s_top_tone].tone_elapsed += ALARM_POLL_MS;
-        if (r->tone.max_ms > 0
-            && s_state[s_top_tone].tone_elapsed >= r->tone.max_ms) {
-            /* 播放完成(规则4): 移出警示队列, 不再播直到自身状态再变化 */
-            s_state[s_top_tone].played_done = true;
+    } else if (s_tone_deferred) {
+        /* 压制刚解除: 重发当前顶(通话前在播/通话中升顶的报警) */
+        s_tone_deferred = false;
+        if (top != s_top_tone)      /* 解除同拍又换顶: 直接跟新顶 */
+            s_top_tone = top;
+        if (s_top_tone != ALARM_TOP_NONE) {
+            s_state[s_top_tone].tone_elapsed = 0;
+            sink_tone(s_top_tone, true);
+        }
+    } else {
+        if (top != s_top_tone) {
+            /* 顶变更: 停旧(若有), 启新(重新计时, 规则1) */
             sink_tone(s_top_tone, false);
-            s_top_tone = ALARM_TOP_NONE;   /* 下拍 pick_top 重选(低优先级接力, 重新计时) */
+            s_top_tone = top;
+            if (top != ALARM_TOP_NONE) {
+                s_state[top].tone_elapsed = 0;   /* 重新计时 */
+                sink_tone(top, true);
+            }
+        }
+        if (s_top_tone != ALARM_TOP_NONE) {
+            const alarm_rule_t *r = &g_alarm_rules[s_top_tone];
+            s_state[s_top_tone].tone_elapsed += ALARM_POLL_MS;
+            if (r->tone.max_ms > 0
+                && s_state[s_top_tone].tone_elapsed >= r->tone.max_ms) {
+                /* 播放完成(规则4): 移出警示队列, 不再播直到自身状态再变化 */
+                s_state[s_top_tone].played_done = true;
+                sink_tone(s_top_tone, false);
+                s_top_tone = ALARM_TOP_NONE;   /* 下拍 pick_top 重选(低优先级接力, 重新计时) */
+            }
         }
     }
 

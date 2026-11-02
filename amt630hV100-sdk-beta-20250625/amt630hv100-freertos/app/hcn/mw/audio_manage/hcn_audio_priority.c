@@ -62,7 +62,10 @@ audio_priority_result_e audio_priority_check(audio_src_e incoming)
             (incoming == AUDIO_SRC_BT_MUSIC || incoming == AUDIO_SRC_RADIO ||
              incoming == AUDIO_SRC_BT_CALL))
             return AUDIO_PRIORITY_SWITCH;
-        /* 真报警进行中: 多媒体忽略(报警压多媒体); 蓝牙电话保持 */
+        /* 真报警进行中: 蓝牙电话优先抢占(矩阵"报警×电话"=电话优先; 通话
+         * 结束后报警条件仍在则由 alarm_manage 重发); 多媒体忽略(报警压媒体) */
+        if (incoming == AUDIO_SRC_BT_CALL)
+            return AUDIO_PRIORITY_SWITCH;
         return AUDIO_PRIORITY_IGNORE;
     }
 
@@ -85,6 +88,14 @@ int audio_priority_multimedia_switch(audio_src_e src, const audio_format_t *fmt)
     }
 
     if (audio_priority_check(src) != AUDIO_PRIORITY_SWITCH) {
+        /* 真报警进行中被拒: 按矩阵"多媒体静音, 报警提示音结束后恢复/启动",
+         * 记录待启动源, 报警通道结束后由 param_poll 恢复路径统一起播
+         * (此前直接丢弃, 若 UI 与 A2DP 回调两次请求都落在报警窗口内,
+         * 媒体再也不会启动——run_dev 2026-11-02 实锤: 手机在播、本机无声)。
+         * 蓝牙电话进行中的忽略不记录(矩阵: 通话中媒体请求直接丢弃) */
+        if (audio_manage_get_active_src() == AUDIO_SRC_ALARM) {
+            audio_priority_save_for_resume(src, fmt);
+        }
         hcn_log_warn("multimedia switch ignored by priority (incoming=%d active=%d)",
                      src, audio_manage_get_active_src());
         return -2;
@@ -120,34 +131,65 @@ int audio_priority_resume_pending(void)
 
 int audio_priority_resume_if_pending(void)
 {
+    audio_src_e cur = audio_manage_get_active_src();
     audio_src_e src;
     audio_format_t fmt;
 
     if (!s_resume_valid)
         return -1;
-    /* 静默期未到: 最近一次报警抢占太近(连续短报警, 如转向灯每秒一次),
-     * 此时报警条件大概率仍活跃, 恢复会立刻被再次抢占形成乒乓 */
+
+    /* 压制链上的源仍活跃(蓝牙电话/报警): 保持记录等待其结束, 不清记录。
+     * 本接口由 param_poll 周期调用, 原实现先清记录再查占用, 通话/长报警
+     * 期间记录即被"占用放弃"误丢, 结束后多媒体无法恢复 */
+    if (cur == AUDIO_SRC_BT_CALL || cur == AUDIO_SRC_ALARM)
+        return -2;
+
+    /* 静默期未到: 距最近一次报警抢占/通话结束太近(连续短报警, 如转向灯
+     * 每秒一次), 报警条件大概率仍活跃, 恢复会立刻被再次抢占形成乒乓 */
     if ((uint32_t)(xTaskGetTickCount() - s_resume_request_tick) < AMX_RESUME_QUIET_MS)
-        return -4;
+        return -3;
+
     src = s_resume_src;
     fmt = s_resume_fmt;
     s_resume_valid = 0;
 
-    /* 报警期间/结束后被其它源(电话等)占用: 放弃恢复 */
-    if (audio_manage_get_active_src() != AUDIO_SRC_NONE) {
-        hcn_log_warn("priority: resume dropped (active=%d)",
-                     audio_manage_get_active_src());
-        return -2;
+    /* 空闲期被其它多媒体占用(UI 在此间隙切了源): 放弃恢复 */
+    if (cur != AUDIO_SRC_NONE) {
+        hcn_log_warn("priority: resume dropped (active=%d)", cur);
+        return -4;
     }
 
     hcn_log_info("priority: resume src=%d after alarm", src);
     if (audio_manage_start(src, &fmt) != 0)
-        return -3;
+        return -5;
     if (src == AUDIO_SRC_BT_MUSIC) {
         /* 抢占时已 AT+PAUSE 手机, 恢复需显式播放 */
         hcn_send_music_cmd(BT_MUSIC_CMD_PLAY);
     }
     return 0;
+}
+
+void audio_priority_resume_rearm(void)
+{
+    /* 蓝牙电话结束: 刷新恢复静默期计时起点(记录保持不清)。
+     * 通话结束时报警条件可能仍在: alarm_manage 会在下拍(<=100ms)重发
+     * 报警并再次抢占(刷新记录), 2s 无新抢占后由 param_poll 恢复多媒体——
+     * 避免"音乐恢复闪现一瞬又被报警打断"+手机 PLAY/PAUSE 抖动 */
+    if (s_resume_valid) {
+        s_resume_request_tick = xTaskGetTickCount();
+        hcn_log_info("priority: call end, resume rearm (src=%d)", s_resume_src);
+    }
+}
+
+void audio_priority_resume_postpone(void)
+{
+    /* 真报警新请求(audio_manage_tone_play 入口): 报警序列仍未结束,
+     * 刷新恢复静默期计时起点。save_for_resume 仅在报警抢占"正在播放的"
+     * 多媒体时打时间戳——连续短报警(转向灯)第一声后 active=NONE, 后续
+     * 各声不再 save, 若不在此刷新, 2s 静默期自第一声起算, 期间误恢复
+     * 多媒体又被下一声抢占, 形成每 ~2.8s 一轮的 PLAY/PAUSE 乒乓。 */
+    if (s_resume_valid)
+        s_resume_request_tick = xTaskGetTickCount();
 }
 
 #endif /* HCN_AUDIO_MANAGE_ENABLE */

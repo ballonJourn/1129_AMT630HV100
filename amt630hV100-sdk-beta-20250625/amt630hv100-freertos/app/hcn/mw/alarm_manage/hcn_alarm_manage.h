@@ -151,6 +151,10 @@ typedef struct {
                         uint8_t rule_id, bool show);
     /** 指示灯: 直接生效(灯状态由 vehicle_param 同步, UI 订阅即可, 此回调可选) */
     void (*emit_lamp)(const alarm_lamp_t *l, uint8_t rule_id);
+    /** 蜂鸣压制查询: true=蜂鸣被外部高优先级源(蓝牙电话)压制, poll 冻结
+     *  蜂鸣仲裁(不下发 sink/不计时/不置 played_done), 解除后下一拍重发
+     *  当前顶(矩阵: 电话保持, 通话结束后条件仍在则播)。可为 NULL */
+    bool (*tone_deferred)(void);
 } alarm_sinks_t;
 
 /**

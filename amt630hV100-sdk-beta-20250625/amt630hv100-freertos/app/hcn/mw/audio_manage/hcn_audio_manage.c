@@ -41,6 +41,7 @@
 #include "fsc_bt.h"
 #include "fscbt_interface.h"
 #include "audio_manage/hcn_audio_manage.h"
+#include "audio_manage/hcn_audio_mixer.h"
 #include "audio_manage/hcn_audio_priority.h"
 #include "carlink_cb/hcn_carlink_cb.h"
 #include "romfile.h"
@@ -509,7 +510,7 @@ static void am_uplink_thread(void *param)
         if (g_uplink_src == UPLINK_SRC_RADIO) {
             /* 收音环回:录满帧直接写播放设备(需下行已启且有播放设备) */
 #if AM_REPLAY_EN
-            if (g_active_src == AUDIO_SRC_RADIO && g_play_audio)
+            if (g_active_src == AUDIO_SRC_RADIO && g_play_audio) {
                 /* [CARBACK] 矩阵: 多媒体(FM)×提示音=混音播放 */
                 audio_mixer_mix_into((int16_t *)g_ulink_buf[idx],
                                      (uint32_t)g_ulink_frame_size,
@@ -517,6 +518,7 @@ static void am_uplink_thread(void *param)
                                      (uint32_t)g_cur_fmt.channels);
                 audio_dev_write(g_play_audio, g_ulink_buf[idx],
                                 (unsigned short)g_ulink_frame_size);
+            }
 #endif
         } else if (g_uplink_src == UPLINK_SRC_MIC) {
             /* 通话 MIC:推给蓝牙上行(源已停时 g_uplink_src=NONE,丢弃在途帧);
@@ -714,7 +716,9 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
      * (优先级矩阵"多媒体音频静音, 报警提示音结束后恢复") */
     if ((src == AUDIO_SRC_ALARM || src == AUDIO_SRC_BT_CALL) &&
         (g_active_src == AUDIO_SRC_BT_MUSIC || g_active_src == AUDIO_SRC_RADIO)) {
-        /* 矩阵: 报警/蓝牙电话抢占多媒体: 保存被抢占源, 结束后恢复 */
+        /* 矩阵: 报警/蓝牙电话抢占多媒体: 保存被抢占源, 结束后恢复
+         * (报警期由 param_poll 按 2s 静默期恢复; 电话结束 rearm 后同路径) */
+        audio_priority_save_for_resume(g_active_src, &g_cur_fmt);
     }
 
     /* 离开蓝牙音乐前通知模组/手机暂停(AVRCP AT+PAUSE):否则切源后
@@ -831,8 +835,12 @@ static int am_bt_play_state_cb(BT_PLAY_STATE_E state, unsigned short samplerate,
         audio_manage_uplink_stop();
 #endif
         audio_manage_stop(AUDIO_SRC_BT_CALL);
-        /* [CARBACK] 矩阵: 多媒体音频暂停, 蓝牙电话结束后恢复 */
-        audio_priority_resume_if_pending();
+        /* [CARBACK] 矩阵: 多媒体音频暂停, 蓝牙电话结束后恢复。
+         * 不在此直接恢复: 通话结束时报警条件可能仍在(alarm_manage 下拍
+         * 重发报警再抢占), 直接恢复会"音乐闪现一瞬又被打断"+手机
+         * PLAY/PAUSE 抖动; rearm 只刷新恢复静默期计时, 与报警恢复共用
+         * param_poll 的 2s 防乒乓路径 */
+        audio_priority_resume_rearm();
         break;
     default:
         hcn_log_warn("unknown bt play state %d", state);
@@ -846,6 +854,10 @@ static int am_bt_a2dp_pcm_data_cb(unsigned char *buffer, unsigned short length)
 #if AM_REPLAY_EN
     /* 蓝牙音乐下行:直接写入 I2S1 播放设备 */
     if (g_active_src == AUDIO_SRC_BT_MUSIC && g_play_audio && buffer && length) {
+        /* [矩阵] 多媒体×按键/车辆提示音=混音播放(44.1k/48k 由 mixer 重采样) */
+        audio_mixer_mix_into((int16_t *)buffer, (uint32_t)length,
+                             (uint32_t)g_cur_fmt.samplerate,
+                             (uint32_t)g_cur_fmt.channels);
         audio_dev_write(g_play_audio, buffer, length);
     }
 #endif
@@ -935,6 +947,12 @@ int audio_manage_init(void)
         hcn_log_error("create tone thread fail");
     }
 #endif /* AM_REPLAY_EN */
+
+    /* 提示音混音通道(按键音在媒体/通话播放中经 mix_into 叠加): 供给任务
+     * 不初始化则 mixer 全部接口静默返回 -1, 媒体期按键音全无声
+     * (2026-11-02 run_dev 实证此调用丢失=蓝牙音乐中按键音不响) */
+    if (audio_mixer_init() != 0)
+        hcn_log_warn("audio mixer init fail (keytone mix disabled)");
 
     /* 注册蓝牙 PCM 回调(接管 fsc_bt_register_pcm_interface);
      * 各源取值在回调内已按下行/上行能力进一步裁剪。 */
@@ -1288,6 +1306,16 @@ static void am_tone_thread(void *param)
         fmt.channels   = info.channels ? info.channels : 1;
         fmt.samplebits = 16;
 
+        /* 占位提示音(按键音回退通道)让位: 请求时无主源才走本通道, 若
+         * 排队期间媒体/通话已起播, 此时抢占会打断刚起播的主源(其恢复
+         * 要等 2s 静默期), 静默跳过本提示音代价最小 */
+        if (msg.preemptible && audio_manage_get_active_src() != AUDIO_SRC_NONE) {
+            hcn_log_info("tone skip (preemptible, active=%d)",
+                         audio_manage_get_active_src());
+            g_tone_playing = false;
+            continue;
+        }
+
         uint32_t elapsed = 0;
         uint32_t done    = 0;
         if (audio_manage_start(AUDIO_SRC_ALARM, &fmt) == 0) {
@@ -1363,6 +1391,16 @@ int audio_manage_tone_play(const audio_tone_req_t *req)
     msg.path[sizeof(msg.path) - 1] = '\0';
     msg.loops  = req->loops;
     msg.max_ms = req->max_ms;
+    msg.preemptible = req->preemptible;   /* 2026-11-02: 此前漏拷, 按键音占位
+                                             标志恒 0, chime 期媒体/通话被误拒 */
+
+    /* 真报警新请求: 报警序列仍在进行, 刷新待恢复多媒体的静默期计时——
+     * save_for_resume 只在抢占"正在播放的"多媒体时打时间戳, 连续短报警
+     * (转向灯每秒一声)第一声后 active=NONE, 后续各声不再刷新计时,
+     * 2s 一到即误恢复 -> 下一声再抢占, 每 ~2.8s 一轮 PLAY/PAUSE 乒乓,
+     * 手机持续上报 PLAYSTAT/TRACKINFO(2026-11-02 run_dev 12:10 段实证) */
+    if (!req->preemptible)
+        audio_priority_resume_postpone();
 
     /* 覆盖式: 抢占当前播放, 新请求随后入队 */
     g_tone_abort = true;

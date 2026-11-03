@@ -276,7 +276,17 @@ static void am_pa_apply_volume(void)
 #if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
     uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
     if (!g_mute && g_volume > 0) {
-        reg = 0x18 + (((uint32_t)(100 - g_volume) * (0x90 - 0x18)) / 100);
+        /* 2026-11-02 对齐声学调参口径(GUI 0dB = reg 0x00 = 芯片最大增益;
+         * 原 0x18 上限在工程师刻度里仅 -12dB, 0~-5dB 平台区根本到不了):
+         * 顶部段 UI 100~90 每格整 1dB(2 码), 0x00(0dB)~0x14(-10dB),
+         * 供声学工程师用 audio vol 100/99/98/97/96/95 精确测 0~-5dB
+         * 功率平台(12W); 其余段 UI 89~0 线性铺到 0x90(-60dB)约 0.7dB/格。
+         * 台架实测定案后可再收最终上限/曲线。 */
+        if (g_volume > 90) {
+            reg = (uint32_t)(100 - g_volume) * 2u;  /* 1dB/格: 100->0x00 .. 90->0x14 */
+        } else {
+            reg = 0x14 + (((uint32_t)(90 - g_volume) * (0x90 - 0x14)) / 90);
+        }
     }
 #else
     uint32_t reg = 0;                                      /* AW88082:0 等效静音 */

@@ -131,12 +131,21 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_MCU_HIGH_TEMP, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R7 系统故障 (rank1/2 长鸣+紧急报警) */
+    /* R7 系统故障 (rank1: 2.25Hz 长鸣+紧急报警)。S10 蜂鸣等级 1/2/3 分别
+     *  对应 FailureRank 1/2/3(等级值越小优先级越高), rank1/2 必须分档——
+     *  否则 rank=2 时压不住 level>=2 的低重要度蜂鸣(如车门 8/转向 13)。
+     *  spec: rank=1/2 期间其他消息蜂鸣不再响应, 仅播系统故障 */
     { .id=7, .mode_mask=ALARM_MODE_2_4,
-      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_RANGE,
-              .trigger_val=1, .cancel_val=2 },
+      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
       .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=ALARM_WAV_LONG, .loops=0, .max_ms=0 }, .level=1,
+      .prompt={ .type=ALARM_PROMPT_URGENT, .msg_id=MSG_SYS_FAULT_URGENT, .duration_s=0 } },
+
+    /* R7 系统故障 (rank2: 音/窗/提示同 rank1, 蜂鸣等级 2) */
+    { .id=7, .mode_mask=ALARM_MODE_2_4,
+      .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_EQ, .trigger_val=2 },
+      .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
+      .tone={ .wav_id=ALARM_WAV_LONG, .loops=0, .max_ms=0 }, .level=2,
       .prompt={ .type=ALARM_PROMPT_URGENT, .msg_id=MSG_SYS_FAULT_URGENT, .duration_s=0 } },
 
     /* R7 系统故障 (rank3: 744Hz 500on/500off x6 周期 + 消息;
@@ -154,7 +163,8 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_LIGHT_ENGINE_FAULT, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R8 降功率运行 (rank4: 600Hz x1 周期) */
+    /* R8 降功率运行 (rank4: 600Hz x1 周期; S10 蜂鸣等级栏空白,
+     *  按 R4 同款 600Hz 提醒音暂记 5, 待产品确认) */
     { .id=8, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_MCU_FAILURE_RANK, .cmp=ALARM_CMP_EQ, .trigger_val=4 },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=1, .max_ms=DUR_600_1 }, .level=5,
@@ -243,7 +253,9 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_EPB_PARK_LAMP, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R20 车门-左 (车速>5km/h 鸣+提示; 持续至门关/车速<=5) */
+    /* R20/21/22 车门开启: S10 蜂鸣等级 8.1/8.2/8.3 -> 同记 8(level 为整数;
+     * 同级仲裁按 id 递增 20<21<22, 恰好等价 8.1>8.2>8.3 的优先序)。
+     * R20 车门-左 (车速>5km/h 鸣+提示; 持续至门关/车速<=5) */
     { .id=20, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_LEFT_DOOR_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
               .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },

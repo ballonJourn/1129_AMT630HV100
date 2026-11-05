@@ -117,8 +117,8 @@ static uint8_t s_nm_awake_regular = 0;
 
 ///< 0x611 诊断
 static uint32_t s_diag_fault_mask = 0;
-static uint16_t s_sw_version = 0;
-static uint8_t  s_hw_version = 0;
+static uint16_t s_sw_version = 1;
+static uint8_t  s_hw_version = 1;
 
 #define TX_ONESHOT_FRAMES  (3u)
 
@@ -269,10 +269,11 @@ static void tx_500_msg_fun(CanPort_t *cap) {
 
     uint32_t odo = 0;
     get_hcn_mile_param(HCN_MILE_PARAM_ODO, &odo);
-    if (odo > 0xFFFFFFu) {
-        odo = 0xFFFFFFu;
+    odo /= 1000u;  ///< 存储单位为 m(uart mcu 上报 ODO=xxxm), 0x500 外发单位为 km(S10), 整数取整
+    if (odo > 0xF423Fu) { ///< 999999 km, 超过矩阵可显示范围,发最大值
+        odo = 0xF423Fu;
     }
-    can_sig_set(txmsg.Data, 16, 24, odo);  ///< byte2 bit16
+    can_sig_set(txmsg.Data, 16, 24, odo);  ///< byte2 bit16, 单位 km
 
     iCanWrite(cap, &txmsg, 1, 0);
 }

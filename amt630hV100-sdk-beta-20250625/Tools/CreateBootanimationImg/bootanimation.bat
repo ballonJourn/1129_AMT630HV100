@@ -1,1 +1,1 @@
-CreateBootanimationImg bootlogo.jpg 100 1020 600 25 100
+CreateBootanimationImg bootlogo.jpg 100 1020 600 35 100

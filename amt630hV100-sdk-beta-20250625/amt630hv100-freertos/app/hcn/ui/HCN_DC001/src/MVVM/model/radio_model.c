@@ -164,13 +164,13 @@ ret_t radio_model_tune(uint16_t freq) {
 }
 
 ret_t radio_model_scan_start(void) {
-    return (vehicle_radio_ts_event(UART_RADIO_KEY_SCAN) == 0) ? RET_OK : RET_FAIL;
+    return (vehicle_radio_ts_event(UART_RADIO_KEY_AS) == 0) ? RET_OK : RET_FAIL;
 }
 
 ret_t radio_model_scan_toggle(void) {
     // 进行中（含 SEEK/AS/PS）发 STOP，否则发 SCAN；scanning 态由状态位回流，本地不落地
     uint8_t key = g_state.scanning ? (uint8_t)UART_RADIO_KEY_STOP
-                                   : (uint8_t)UART_RADIO_KEY_SCAN;
+                                   : (uint8_t)UART_RADIO_KEY_AS;
     return (vehicle_radio_ts_event(key) == 0) ? RET_OK : RET_FAIL;
 }
 

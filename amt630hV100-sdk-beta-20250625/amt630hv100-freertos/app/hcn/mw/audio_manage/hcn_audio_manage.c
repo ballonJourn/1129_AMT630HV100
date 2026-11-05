@@ -276,17 +276,13 @@ static void am_pa_apply_volume(void)
 #if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
     uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
     if (!g_mute && g_volume > 0) {
-        /* 2026-11-02 对齐声学调参口径(GUI 0dB = reg 0x00 = 芯片最大增益;
-         * 原 0x18 上限在工程师刻度里仅 -12dB, 0~-5dB 平台区根本到不了):
-         * 顶部段 UI 100~90 每格整 1dB(2 码), 0x00(0dB)~0x14(-10dB),
-         * 供声学工程师用 audio vol 100/99/98/97/96/95 精确测 0~-5dB
-         * 功率平台(12W); 其余段 UI 89~0 线性铺到 0x90(-60dB)约 0.7dB/格。
-         * 台架实测定案后可再收最终上限/曲线。 */
-        if (g_volume > 90) {
-            reg = (uint32_t)(100 - g_volume) * 2u;  /* 1dB/格: 100->0x00 .. 90->0x14 */
-        } else {
-            reg = 0x14 + (((uint32_t)(90 - g_volume) * (0x90 - 0x14)) / 90);
-        }
+        /* 2026-11-05 定版(12W 指标在 0x03=0x14 下标定):0x14 是声学调参
+         * 默认工作点(GUI -10dB), 实测 0x14 驱动 -5dB=12.0W 达标, 而 0x00
+         * (芯片最大增益)驱动为 12.4W 超指标——故 UI 100 恒对应 0x14, 与
+         * GUI 导入工具的寄存器状态完全一致; 芯片 0x00~0x13(+12~+1dB)区间
+         * 退为调参余量, UI 不再进入。衰减段 UI 99~0 线性铺到 0x90
+         * (GUI -72dB), 约 0.62dB/格。声学参数(eq/drc 表)不动。 */
+        reg = 0x14 + (((uint32_t)(100 - g_volume) * (0x90 - 0x14)) / 100);
     }
 #else
     uint32_t reg = 0;                                      /* AW88082:0 等效静音 */
@@ -962,7 +958,7 @@ int audio_manage_init(void)
      * 不初始化则 mixer 全部接口静默返回 -1, 媒体期按键音全无声
      * (2026-11-02 run_dev 实证此调用丢失=蓝牙音乐中按键音不响) */
     if (audio_mixer_init() != 0)
-        hcn_log_warn("audio mixer init fail (keytone mix disabled)");
+        hcn_log_warn("audio mixer init fail (keytone mix disabled)\n");
 
     /* 注册蓝牙 PCM 回调(接管 fsc_bt_register_pcm_interface);
      * 各源取值在回调内已按下行/上行能力进一步裁剪。 */
@@ -972,7 +968,7 @@ int audio_manage_init(void)
     bt_sw_cfg.hfp_spk_cb    = am_bt_hfp_spk_pcm_data_cb;
     fsc_bt_register_pcm_interface((void *)&bt_sw_cfg);
 
-    hcn_log_info("audio manage init ok (pa=%d replay=%d record=%d)",
+    hcn_log_info("audio manage init ok (pa=%d replay=%d record=%d)\n",
                  AM_REPLAY_EN ? HCN_AUDIO_PA_TYPE : 0, AM_REPLAY_EN, AM_RECORD_EN);
     return 0;
 }
@@ -987,7 +983,7 @@ int audio_manage_start(audio_src_e src, const audio_format_t *fmt)
     }
 
     if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE) {
-        hcn_log_error("take mutex fail");
+        hcn_log_error("take mutex fail\n");
         return -1;
     }
 
@@ -1002,7 +998,7 @@ int audio_manage_stop(audio_src_e src)
     int ret;
 
     if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE) {
-        hcn_log_error("take mutex fail");
+        hcn_log_error("take mutex fail\n");
         return -1;
     }
 
@@ -1023,7 +1019,7 @@ int audio_manage_set_volume(uint8_t vol)
     g_volume_dirty = true;
     g_volume_dirty_tick = xTaskGetTickCount();
     xSemaphoreGive(g_mutex);
-    hcn_log_info("set volume %d", g_volume);
+    hcn_log_info("set volume %d\n", g_volume);
     return 0;
 }
 
@@ -1034,7 +1030,7 @@ int audio_manage_set_mute(int mute)
     g_mute = mute ? 1 : 0;
     am_pa_apply_volume();
     xSemaphoreGive(g_mutex);
-    hcn_log_info("set mute %d", g_mute);
+    hcn_log_info("set mute %d\r\n", g_mute);
     return 0;
 }
 #endif /* AM_REPLAY_EN */
@@ -1066,11 +1062,11 @@ void audio_manage_param_poll(void)
         if ((now - s_obs_tick) >= pdMS_TO_TICKS(2000)) {
             s_obs_tick = now;
 #if AM_RECORD_EN
-            hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u",
+            hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u\n",
                          g_active_src,
                          ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S), g_ulink_drop);
 #else
-            hcn_log_info("[audio obs] src=%d underrun=%u",
+            hcn_log_info("[audio obs] src=%d underrun=%u\n",
                          g_active_src, ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S));
 #endif
         }
@@ -1093,7 +1089,7 @@ void audio_manage_param_poll(void)
              * 擦写失败——两者都会在上游打印具体错误,此处只做节流) */
             g_volume_dirty = true;
             g_volume_retry_tick = xTaskGetTickCount();
-            hcn_log_error("volume param save fail(retry in %dms)",
+            hcn_log_error("volume param save fail(retry in %dms)\n",
                           AM_VOLUME_RETRY_BACKOFF_MS);
         }
     }
@@ -1122,7 +1118,7 @@ void audio_manage_volume_dump(char *buf, int buflen)
         }
     }
 #endif
-    snprintf(buf, buflen, "vol cur=%u mute=%u src=%d dirty=%u stored=%s un=%u",
+    snprintf(buf, buflen, "vol cur=%u mute=%u src=%d dirty=%u stored=%s un=%u\n",
              g_volume, g_mute, (int)g_active_src,
              g_volume_dirty ? 1 : 0, stored_str,
              ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S));
@@ -1259,9 +1255,9 @@ static void am_volume_restore_from_param(void)
         get_hcn_usr_param(HCN_PARAM_VOLUME, &stored) && stored <= 100) {
         g_volume = (uint8_t)stored;
         am_pa_apply_volume();
-        hcn_log_info("restore volume %d from param", g_volume);
+        hcn_log_info("restore volume %d from param\n", g_volume);
     } else if (!g_volume_dirty) {
-        hcn_log_warn("usr param not ready or invalid, keep default volume");
+        hcn_log_warn("usr param not ready or invalid, keep default volume\n");
     }
     xSemaphoreGive(g_mutex);
 #endif
@@ -1300,12 +1296,12 @@ static void am_tone_thread(void *param)
         RomFile *file = RomFileOpen(msg.path);
         struct am_tone_wav_info info = {0};
         if (file == NULL) {
-            hcn_log_error("tone open fail: %s", msg.path);
+            hcn_log_error("tone open fail: %s\n", msg.path);
             g_tone_playing = false;
             continue;
         }
         if (am_tone_parse_header(file, &info) < 0) {
-            hcn_log_error("tone parse header fail: %s", msg.path);
+            hcn_log_error("tone parse header fail: %s\n", msg.path);
             RomFileClose(file);
             g_tone_playing = false;
             continue;
@@ -1320,7 +1316,7 @@ static void am_tone_thread(void *param)
          * 排队期间媒体/通话已起播, 此时抢占会打断刚起播的主源(其恢复
          * 要等 2s 静默期), 静默跳过本提示音代价最小 */
         if (msg.preemptible && audio_manage_get_active_src() != AUDIO_SRC_NONE) {
-            hcn_log_info("tone skip (preemptible, active=%d)",
+            hcn_log_info("tone skip (preemptible, active=%d)\n",
                          audio_manage_get_active_src());
             g_tone_playing = false;
             continue;
@@ -1329,7 +1325,7 @@ static void am_tone_thread(void *param)
         uint32_t elapsed = 0;
         uint32_t done    = 0;
         if (audio_manage_start(AUDIO_SRC_ALARM, &fmt) == 0) {
-            hcn_log_info("tone start %s sr=%d ch=%d loops=%u max_ms=%u",
+            hcn_log_info("tone start %s sr=%d ch=%d loops=%u max_ms=%u\n",
                          msg.path, fmt.samplerate, fmt.channels, msg.loops, msg.max_ms);
 #if defined(HCN_AUDIO_TONE_VOLUME)
             /* 报警音专用音量: 播放期临时覆盖全局音量, 播完恢复(报警需高于媒体) */
@@ -1350,7 +1346,7 @@ static void am_tone_thread(void *param)
                 RomFileClose(file);
                 file = RomFileOpen(msg.path);
                 if (file == NULL || am_tone_parse_header(file, &info) < 0) {
-                    hcn_log_error("tone reopen fail: %s", msg.path);
+                    hcn_log_error("tone reopen fail: %s\n", msg.path);
                     if (file)
                         RomFileClose(file);
                     file = NULL;
@@ -1358,7 +1354,7 @@ static void am_tone_thread(void *param)
                 }
             }
         } else {
-            hcn_log_error("tone start fail (call active?)");
+            hcn_log_error("tone start fail (call active?)\n");
         }
 
         if (file)
@@ -1378,7 +1374,7 @@ static void am_tone_thread(void *param)
             audio_manage_stop(AUDIO_SRC_ALARM);
         /* 恢复不在此处立即执行: 连续短报警(如转向灯每秒一次)会形成
          * 恢复/再抢占乒乓; 改由 audio_manage_param_poll 按 2s 静默期触发 */
-        hcn_log_info("tone done %s done=%u elapsed=%ums", msg.path, done, elapsed);
+        hcn_log_info("tone done %s done=%u elapsed=%ums\n", msg.path, done, elapsed);
         g_tone_playing = false;
         g_tone_preemptible = 0;
     }
@@ -1418,10 +1414,10 @@ int audio_manage_tone_play(const audio_tone_req_t *req)
     if (uxQueueMessagesWaiting(g_tone_queue) >= AM_TONE_QUEUE_LEN) {
         am_tone_msg_t drop;
         xQueueReceive(g_tone_queue, &drop, 0);
-        hcn_log_warn("tone req dropped: %s", drop.path);
+        hcn_log_warn("tone req dropped: %s\n", drop.path);
     }
     if (xQueueSend(g_tone_queue, &msg, 0) != pdTRUE) {
-        hcn_log_error("tone req send fail");
+        hcn_log_error("tone req send fail\n");
         return -1;
     }
     return 0;
@@ -1451,7 +1447,7 @@ int audio_manage_uplink_start(audio_uplink_src_e src, const audio_format_t *fmt)
     int ret;
 
     if (fmt == NULL || src == UPLINK_SRC_NONE) {
-        hcn_log_error("uplink param invalid");
+        hcn_log_error("uplink param invalid\n");
         return -1;
     }
 
@@ -1473,7 +1469,7 @@ int audio_manage_uplink_stop(void)
     am_adc_mux_default();
 
     xSemaphoreGive(g_mutex);
-    hcn_log_info("uplink stop");
+    hcn_log_info("uplink stop\n");
     return 0;
 }
 #endif /* AM_RECORD_EN */

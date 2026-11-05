@@ -142,6 +142,13 @@ int send_mcu_request_trip(uint8_t type);
  */
 int send_mcu_clear_eeprom(void);
 
+/**
+ * @brief  BLW风机控制状态
+ * @param  state 0x00:关闭 0x01:开启
+ * @return 0:success -1:failed
+ */
+int send_mcu_blw_ctrl_state(uint8_t state);
+
 #endif
 
 #ifdef __cplusplus

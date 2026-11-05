@@ -103,6 +103,9 @@ static void printf_usr_param(usr_param_t * param) {
         }
 
         printf("volume:%d\r\n", param->volume);
+        printf("ac_mode:%d\r\n", param->ac_mode);
+        printf("intake_air_state:%d\r\n", param->intake_air_state);
+        printf("blower_level_state:%d\r\n", param->blower_level_state);
         printf("\r\nuuid:");
         for(int i = 0; i < 20; i++)
         {

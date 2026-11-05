@@ -154,7 +154,7 @@ static void rx_timeout_clear_212(void) {
         vehicle_set_data(VEH_REAR_TRUNK_AJAR, 0);
         vehicle_set_data(VEH_POWER_MODE, 0);
         vehicle_set_data(VEH_POWER_MODE_VALID, 0);
-        vehicle_set_data(VEH_BATT_12V_LOW, 0);
+        vehicle_set_data(VEH_BATT_12V_LOW, 1);
         vehicle_set_data(VEH_SUN_SENSOR, 0);
         vehicle_set_data(VEH_SCREEN_PRE_SLEEP, 0);
     }
@@ -771,6 +771,7 @@ int can_module_init(void) {
 
     ///< ABS 不在新矩阵中,沿用初始默认显示(保持既有 UI 行为)
     vehicle_set_data(VEH_LIGHT_ABS, 1);
+    vehicle_set_data(VEH_BATT_12V_LOW, 1);
     ///< 上电 SOC 未知,初值即无效标记(区别于合法 0%),等首帧 0x31C 更新
     vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, 0);
 

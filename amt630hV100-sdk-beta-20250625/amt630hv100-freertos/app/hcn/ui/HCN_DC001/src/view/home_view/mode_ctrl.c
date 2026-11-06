@@ -17,18 +17,28 @@ static widget_t* s_settings = NULL;      // settings_view 设置域（settings_v
                                          // 两处同向设置幂等，重复写无害）
 static widget_t* s_search = NULL;        // radio_search_view 收音机搜索弹层（全屏遮罩）
 
+static void force_dash_repaint_for_ring(void);
+
 static void apply_left_panel(ui_dock_tab_e tab) {
     if (s_left_panel == NULL) return;    // 旧 XML 无该控件：安全空操作
-    // 直接切换不出动画：set_active_ex(animate=FALSE) 走 no_animate 分支；
-    // widget_set_prop(VALUE) 恒走动画路径（animating_time=0 也只是 0 时长 animator）
+   
     slide_view_set_active_ex(s_left_panel, (uint32_t)tab, FALSE);
     // dock 切页本身即左面板使用场景，切页时顺带保证可见+可命中（幂等，与 settings 退出路径互斥一致）
     overlay_set_active(s_left_panel, TRUE);
+    force_dash_repaint_for_ring();
 }
 
 static void apply_right_panel(ui_right_panel_e p) {
     if (s_right_panel == NULL) return;   // 旧 XML 无该控件：安全空操作
     slide_view_set_active_ex(s_right_panel, (uint32_t)p, FALSE);   // 直接切换不出动画
+    force_dash_repaint_for_ring();
+}
+
+
+static void force_dash_repaint_for_ring(void) {
+    if (s_dash != NULL) {
+        widget_invalidate_force(s_dash, NULL);
+    }
 }
 
 static void apply_settings_mode(bool_t on) {

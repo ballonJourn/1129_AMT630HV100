@@ -47,10 +47,20 @@
     <focused border_color="#7B68C8" border_width="2" round_radius="0"/>
     <pressed bg_color="#00000000" bg_image="setting_selected" bg_image_draw_type="scale" text_color="#FFFFFF"/>
   </style>
-  <style name="opt_pill_on" bg_image="setting_selected" bg_image_draw_type="scale" border_color="#00000000" font_size="32" round_radius="0" text_color="#FFFFFF">
+  <style name="opt_pill_on" bg_image="setting_selected" bg_image_draw_type="default" border_color="#00000000" font_size="32" round_radius="0" text_color="#FFFFFF">
     <normal bg_color="#00000000" border_width="1" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#B0A3F0" border_width="2"/>
     <pressed bg_color="#00000000" round_radius="36"/>
+  </style>
+  <style name="radio_menu_item" border_color="#00000000" font_size="38" text_color="#C8C8DE">
+    <normal bg_color="#00000000" text_align_h="center" text_align_v="middle"/>
+    <focused border_width="3" round_radius="10" text_color="#B0A3F0"/>
+    <pressed bg_color="#00000000" font_size="40" text_align_h="center" text_align_v="middle"/>
+  </style>
+  <style name="radio_menu_item_on" border_color="#00000000" font_size="38" text_color="#B0A3F0">
+    <normal bg_color="#00000000" text_align_h="center" text_align_v="middle"/>
+    <focused border_width="2" round_radius="10"/>
+    <pressed bg_color="#00000000" font_size="40" text_align_h="center" text_align_v="middle"/>
   </style>
   <style name="scroll_down" bg_color="#2E2C40">
     <normal icon="arrow_down_n"/>

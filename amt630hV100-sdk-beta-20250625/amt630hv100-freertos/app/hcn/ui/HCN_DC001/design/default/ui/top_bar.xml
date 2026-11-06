@@ -21,10 +21,10 @@
   <!-- 覆盖层模式（settings/电台搜索/其他页面打开）：边框图+READY小图+档位字母，
        数据刷新对两套并行（tb_gear 始终跟随 model），此处只控整组显隐，
        切换逻辑见 top_bar_view.c tb_ready_sync -->
-  <view name="tb_ready_overlay" x="450" y="2" w="130" h="52" visible="false">
-    <image name="tb_ready_frame" x="0" y="0" w="100%" h="100%" image="icon_outline_n"/>
-    <image name="tb_ready_small" x="14" y="20" w="49" h="12" image="icon_ready_small"/>
-    <label name="tb_gear" x="63" y="-3" w="57" h="52" style="dash_gear" style:normal:font_size="52" text="--"/>
+  <view name="tb_ready_overlay" x="450" y="2" w="130" h="59" visible="false">
+    <image name="tb_ready_frame" x="0" y="0" w="130" h="52" image="icon_outline_n"/>
+    <image name="tb_ready_small" x="16" y="20" w="49" h="12" image="icon_ready_small"/>
+    <label name="tb_gear" x="63" y="3" w="57" h="54" style="dash_gear" style:normal:font_size="52" text="--"/>
   </view>
   <image name="tb_arrow_r" x="586" y="5" w="44" h="46" image="icon_right"/>
   <image name="tb_charge" x="640" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>

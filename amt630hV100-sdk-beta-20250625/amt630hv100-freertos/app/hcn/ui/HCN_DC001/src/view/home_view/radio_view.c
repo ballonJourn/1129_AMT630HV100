@@ -36,8 +36,29 @@ static widget_t* s_tune_unit = NULL;    // 调频页单位 MHz/kHz
 static int8_t s_last_row_index = -2;    // 行高亮缓存（-2 强制首刷；与 station_index -1 含义不同）
 static bool_t s_ts_syncing = FALSE;     // 程序回填滚轮时抑制 VALUE_CHANGED 回写 model
 
-static ret_t on_prev(void* ctx, event_t* e) { (void)ctx; (void)e; return radio_vm_station_step(-1); }
-static ret_t on_next(void* ctx, event_t* e) { (void)ctx; (void)e; return radio_vm_station_step(1); }
+static ret_t on_prev(void* ctx, event_t* e) 
+{ 
+    // (void)ctx; (void)e; return radio_vm_station_step(-1); 
+    const radio_model_t* m = radio_vm_get_data();
+    uint8_t shown = 0;
+    shown = m->station_count > RADIO_LIST_MAX ? RADIO_LIST_MAX : m->station_count;
+    if(s_last_row_index >= 0)
+        return radio_vm_station_select( (s_last_row_index - 1 + shown) % shown );
+    else
+        return radio_vm_station_select(0);
+
+}
+static ret_t on_next(void* ctx, event_t* e) 
+{ 
+    // (void)ctx; (void)e; return radio_vm_station_step(1); 
+    const radio_model_t* m = radio_vm_get_data();
+    uint8_t shown = 0;
+    shown = m->station_count > RADIO_LIST_MAX ? RADIO_LIST_MAX : m->station_count;
+    if(s_last_row_index >= 0)
+        return radio_vm_station_select( (s_last_row_index + 1) % shown );
+    else
+        return radio_vm_station_select(0);
+}
 static ret_t on_play(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     // 播放键语义：播放/停止（本地态切换 + 预留 MCU 串口指令接口 radio_model_mcu_play_cmd，
@@ -168,7 +189,7 @@ static void refresh_row_styles(void) {
     for (i = 0; i < RADIO_LIST_MAX; i++) {
         if (s_rows[i] == NULL) continue;
         widget_set_prop_str(s_rows[i], WIDGET_PROP_STYLE,
-                            ((int8_t)i == m->station_index) ? "opt_pill_on" : "opt_pill");
+                            ((int8_t)i == m->station_index) ? "radio_menu_item_on" : "radio_menu_item");
     }
     s_last_row_index = m->station_index;
 }
@@ -182,12 +203,17 @@ static void rebuild_list(void) {
     widget_destroy_children(s_list);
     shown = m->station_count > RADIO_LIST_MAX ? RADIO_LIST_MAX : m->station_count;
     for (i = 0; i < shown; i++) {
-        widget_t* row = button_create(s_list, 0 , i * 52, 289, 46);
+        widget_t* row = button_create(s_list, 0 , i * 52, 307, 52);
+        widget_t* image = image_create(row, 0, 0, 307, 2);
+        image_set_image(image, "radio_list_line");
+        widget_set_prop_int(image, WIDGET_PROP_Y, 50);   
+
         tk_snprintf(buf, sizeof(buf), "%s %s", radio_vm_format_freq(m->stations[i].freq, m->band),
                     radio_vm_format_unit(m->band));
         widget_set_text_utf8(row, buf);
+
         widget_set_prop_str(row, WIDGET_PROP_STYLE,
-                            ((int8_t)i == m->station_index) ? "opt_pill_on" : "opt_pill");
+                            ((int8_t)i == m->station_index) ? "radio_menu_item_on" : "radio_menu_item");
         s_rows[i] = row;
         widget_on(row, EVT_CLICK, on_row, (void*)(intptr_t)i);
     }

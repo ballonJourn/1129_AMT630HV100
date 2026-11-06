@@ -35,7 +35,7 @@ static void on_dash_changed(void* ctx, const void* value) {
     dashboard_vm_change_t* ch = (dashboard_vm_change_t*)value;
     (void)ctx;
     if (ch == NULL || ch->value == NULL) return;
-    if (ch->field != DASHBOARD_FIELD_SIGNALS) return;
+    // if (ch->field != DASHBOARD_FIELD_SIGNALS) return;
     car_refresh(dashboard_model_get_data());
 }
 

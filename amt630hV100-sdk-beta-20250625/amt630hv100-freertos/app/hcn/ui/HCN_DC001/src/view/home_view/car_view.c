@@ -19,14 +19,24 @@ static const car_door_map_t s_doors[] = {
 };
 #define CAR_DOOR_NUM (sizeof(s_doors) / sizeof(s_doors[0]))
 
-static widget_t* s_door_widgets[CAR_DOOR_NUM];
+/* 收音弹层车模 */
+static const car_door_map_t s_rs_doors[] = {
+    { "rs_leftDoorAjar",  SIG_DCM_LeftDoorAjar   },
+    { "rs_rightDoorAjar", SIG_DCM_RightDoorAjar  },
+    { "rs_rearTrunkAjar", SIG_BCM_RearTrunkAjar  },
+};
+#define CAR_SET_NUM 2
+
+static widget_t* s_door_sets[CAR_SET_NUM][CAR_DOOR_NUM];
 static bool_t s_inited = FALSE;
 
 static void car_refresh(const dashboard_model_t* m) {
-    for (uint32_t i = 0; i < CAR_DOOR_NUM; i++) {
-        if (s_door_widgets[i] != NULL) {
-            widget_set_visible(s_door_widgets[i],
-                               (m->signals[s_doors[i].sig] == 1 ) && (m->speed > 5), FALSE);
+    for (uint32_t set = 0; set < CAR_SET_NUM; set++) {
+        for (uint32_t i = 0; i < CAR_DOOR_NUM; i++) {
+            if (s_door_sets[set][i] != NULL) {
+                widget_set_visible(s_door_sets[set][i],
+                                   (m->signals[s_doors[i].sig] == 1 ) && (m->speed > 5), FALSE);
+            }
         }
     }
 }
@@ -40,20 +50,22 @@ static void on_dash_changed(void* ctx, const void* value) {
 }
 
 ret_t car_view_init(widget_t* win) {
+    uint32_t i = 0;
     return_value_if_fail(win != NULL, RET_BAD_PARAMS);
     if (s_inited) return RET_OK;
-    memset(s_door_widgets, 0x00, sizeof(s_door_widgets));
-    for (uint32_t i = 0; i < CAR_DOOR_NUM; i++) {
-        s_door_widgets[i] = widget_lookup(win, s_doors[i].name, TRUE);
+    memset(s_door_sets, 0x00, sizeof(s_door_sets));
+    for (i = 0; i < CAR_DOOR_NUM; i++) {
+        s_door_sets[0][i] = widget_lookup(win, s_doors[i].name, TRUE);
+        s_door_sets[1][i] = widget_lookup(win, s_rs_doors[i].name, TRUE);
     }
-    car_refresh(dashboard_model_get_data());   
+    car_refresh(dashboard_model_get_data());
     MVVM_BIND(win, dashboard_vm_emitter(), on_dash_changed);
     s_inited = TRUE;
     return RET_OK;
 }
 
 ret_t car_view_deinit(void) {
-    memset(s_door_widgets, 0x00, sizeof(s_door_widgets));
+    memset(s_door_sets, 0x00, sizeof(s_door_sets));
     s_inited = FALSE;
     return RET_OK;
 }

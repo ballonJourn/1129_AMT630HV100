@@ -556,6 +556,26 @@ CarPlay利用のため</language>
   <language name="en_US">Regen Level</language>
   <language name="ja_JP">エネルギー回生レベル設定</language>
 </string>
+<string name="st_unit">
+  <language name="zh_CN">单位</language>
+  <language name="en_US">Unit</language>
+  <language name="ja_JP">単位</language>
+</string>
+<string name="st_unit_title">
+  <language name="zh_CN">单位设置</language>
+  <language name="en_US">Unit</language>
+  <language name="ja_JP">単位設定</language>
+</string>
+<string name="st_mile">
+  <language name="zh_CN">英制</language>
+  <language name="en_US">Imperial</language>
+  <language name="ja_JP">マイル</language>
+</string>
+<string name="st_km">
+  <language name="zh_CN">公制</language>
+  <language name="en_US">Metric</language>
+  <language name="ja_JP">キロ</language>
+</string>
 <string name="st_time_title">
   <language name="zh_CN">时间设置</language>
   <language name="en_US">Time</language>

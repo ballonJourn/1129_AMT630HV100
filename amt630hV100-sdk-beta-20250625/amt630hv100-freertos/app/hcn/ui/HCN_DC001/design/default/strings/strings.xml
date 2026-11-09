@@ -447,7 +447,7 @@ CarPlay利用のため</language>
   <language name="ja_JP">霧除け</language>
 </string>
 <string name="ac_tip">
-  <language name="zh_CN">开启空调将降低可行驶里程</language>
+  <language name="zh_CN">开启空调将降低可行驶里程数</language>
   <language name="en_US">AC reduces driving range</language>
   <language name="ja_JP">エアコンは行距離を減らす</language>
 </string>
@@ -755,4 +755,9 @@ CarPlay利用のため</language>
   <language name="zh_CN">完成</language>
   <language name="en_US">Complete</language>
   <language name="ja_JP">完了</language>
+</string>
+<string name="confirm">
+  <language name="zh_CN">确定</language>
+  <language name="en_US">confirm</language>
+  <language name="ja_JP">確認</language>
 </string>

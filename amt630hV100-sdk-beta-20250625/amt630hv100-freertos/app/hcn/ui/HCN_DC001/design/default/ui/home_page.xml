@@ -64,7 +64,7 @@
   <!-- ===== 右列按钮 ===== -->
   <view name="dash_view" x="303" y="91" w="418" h="418">
     <image name="dash_arc" x="0" y="0" w="418" h="418" draw_type="default" image="dashboard_mph_n"/>
-    <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="45" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="true" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="360"/>
+    <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="45" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
     <!-- 左环：功率为负（回馈）时显示，从 12 点位逆时针画弧，弧色图 dashboard_regen_n -->
     <progress_circle max="360" name="dash_ring_regen" x="0" y="0" w="418" h="418" start_angle="-90" line_width="45" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_regen_n" counter_clock_wise="true" value="0"/>
     <label name="dash_gear" x="160" y="68" w="100" h="60" style="dash_gear" style:normal:font_size="50" style:normal:border_width="1" text="D"/>
@@ -93,9 +93,9 @@
       <button name="rp_fan_1" x="193" y="19" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_wind_1_n" style:pressed:icon="icon_wind_1_p" style:focused:icon="icon_wind_1_p"/>
       <button name="rp_fan_2" x="193" y="65" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_wind_2_n" style:pressed:icon="icon_wind_2_p" style:focused:icon="icon_wind_2_p"/>
       <button name="rp_fan_3" x="193" y="111" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_wind_3_n" style:pressed:icon="icon_wind_3_p" style:focused:icon="icon_wind_3_p"/>
-      <button name="rp_air_external" x="193" y="157" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_air_external_n" style:pressed:icon="icon_air_external_p" style:focused:icon="icon_air_external_p"/>
-      <button name="rp_air_internal" x="193" y="203" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_air_internal_n" style:pressed:icon="icon_air_internal_p" style:focused:icon="icon_air_internal_p"/>
-      <label name="rp_ac_tip" x="62" y="250" w="202" h="36" style="tb_text" style:normal:font_size="20" tr_text="ac_tip"/>
+      <button name="rp_air_external" x="193" y="203" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_air_external_n" style:pressed:icon="icon_air_external_p" style:focused:icon="icon_air_external_p"/>
+      <button name="rp_air_internal" x="193" y="157" w="44" h="44" style="icon_btn" focusable="true" style:normal:icon="icon_air_internal_n" style:pressed:icon="icon_air_internal_p" style:focused:icon="icon_air_internal_p"/>
+      <label name="rp_ac_tip" x="53" y="250" w="202" h="36" style="tb_text" style:normal:font_size="20" tr_text="ac_tip"/>
     </view>
     <!-- 灯光页 -->
     <view name="rp_light_page" x="0" y="0" w="100%" h="100%">

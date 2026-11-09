@@ -20,7 +20,7 @@ static bool_t ala_sys_fault(const dashboard_model_t* m) {
 }
 static bool_t ala_charge_low(const dashboard_model_t* m) {
     int32_t soc = m->signals[SIG_BCU_StateofCharge];
-    return (soc == 20 || soc == 10);                  /* 行6：=20%/=10% 事件 */
+    return (soc == 20 );                  /*=20%/事件 */
 }
 static bool_t ala_eps(const dashboard_model_t* m) {
     int32_t v = m->signals[SIG_EPS_Fault];

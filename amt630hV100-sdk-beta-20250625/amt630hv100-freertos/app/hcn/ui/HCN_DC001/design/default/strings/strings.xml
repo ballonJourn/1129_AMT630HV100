@@ -637,7 +637,7 @@ CarPlay利用のため</language>
   <language name="ja_JP">不明</language>
 </string>
 <string name="music_none">
-  <language name="zh_CN">暂无设备</language>
+  <language name="zh_CN">未连接</language>
   <language name="en_US">No device</language>
   <language name="ja_JP">デバイスなし</language>
 </string>

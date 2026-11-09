@@ -2,6 +2,7 @@
 /* MPH(unit_e) 定义在 common.h：旧 speed_view.h 链已删，改显式包含 */
 #include "view/home_view/common.h"
 #include "view/home_view/home_view_interface.h"
+#include "MVVM/viewModel/settings_vm.h" 
 /* 新底栏数据推送接口（Task 15 接线：里程/小计改推 bottom_bar） */
 #include "view/home_view/bottom_bar_view.h"
 /* 系统页软件版本文本刷新（Task 16 自旧 set_view/device.c 迁入） */
@@ -140,13 +141,14 @@ void global_refresh_mileage()
 {
     double odo_km  = (double)vehicle_get_mile_odo() / 1000.0;
     double trip_km = (double)vehicle_get_mile_tripA() / 1000.0;
-    if (MPH == vehicle_get_param_unit())
+
+    if (SETTINGS_UNIT_MILE == settings_vm_get_unit())
     {
         odo_km  *= KM_CONVERT_MILE;
         trip_km *= KM_CONVERT_MILE;
     }
-    bottom_bar_refresh_odo((double)(uint32_t)odo_km);                      
-    bottom_bar_refresh_trip((double)(uint32_t)(trip_km * 10.0) / 10.0);    
+    bottom_bar_refresh_odo((double)(uint32_t)odo_km);
+    bottom_bar_refresh_trip((double)(uint32_t)(trip_km * 10.0) / 10.0);
 
     return ;
 }

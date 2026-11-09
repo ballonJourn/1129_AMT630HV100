@@ -1,4 +1,4 @@
-// src/view/home_view/settings_view.h — 设置：菜单 + 内容卡(9页)
+// src/view/home_view/settings_view.h — 设置：菜单 + 内容卡(10页)
 #ifndef SETTINGS_VIEW_H
 #define SETTINGS_VIEW_H
 
@@ -17,6 +17,7 @@ typedef enum {
     ST_PAGE_ALARM,
     ST_PAGE_BRIGHT,
     ST_PAGE_REGEN,
+    ST_PAGE_UNIT,
     ST_PAGE_MAX,
 } st_page_e;
 

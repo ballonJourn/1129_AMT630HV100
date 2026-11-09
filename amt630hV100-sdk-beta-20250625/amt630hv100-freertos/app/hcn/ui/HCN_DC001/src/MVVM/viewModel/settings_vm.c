@@ -170,6 +170,19 @@ void can_tx_set_mcu_regen_level(uint8_t val)
 
 ret_t settings_vm_set_regen_level(uint8_t level) {
     // proxy 写穿在 model 层完成（settings_model_set_regen_level）；此处仅转发
-    can_tx_set_mcu_regen_level(level);  
+    can_tx_set_mcu_regen_level(level);
     return settings_model_set_regen_level(level);
+}
+
+ret_t settings_vm_set_unit(settings_unit_e unit) {
+    ret_t ret = RET_OK;
+    return_value_if_fail(unit < SETTINGS_UNIT_MAX, RET_BAD_PARAMS);
+    ret = settings_model_set(SETTINGS_FIELD_UNIT, &unit);
+    if (ret == RET_OK) {
+        /* 持久化 usr_param(HCN_PARAM_MILE_FORMAT)：值域对齐 usr_setting_t.mile_format
+         * （0:公制 1:英制）= SETTINGS_UNIT_KM/MILE */
+        vehicle_set_param_unit((uint8_t)unit);
+        global_refresh_mileage();
+    }
+    return ret;
 }

@@ -22,9 +22,11 @@ static bool_t ala_charge_low(const dashboard_model_t* m) {
     int32_t soc = m->signals[SIG_BCU_StateofCharge];
     return (soc == 20 );                  /*=20%/事件 */
 }
-static bool_t ala_eps(const dashboard_model_t* m) {
-    int32_t v = m->signals[SIG_EPS_Fault];
-    return (v == 1 || v == 2);                        /* 行12 */
+static bool_t ala_eps_1(const dashboard_model_t* m) {
+    return m->signals[SIG_EPS_Fault] == 1;           
+}
+static bool_t ala_eps_2(const dashboard_model_t* m) {
+    return m->signals[SIG_EPS_Fault] == 2;            
 }
 static bool_t ala_sun_sensor(const dashboard_model_t* m) {
     return m->signals[SIG_BCM_SunSensor] == 3;        /* 行14：=3 故障 */
@@ -83,7 +85,8 @@ static const alarm_desc_t s_descs[] = {
     { SIG_BCM_DoorOpenLock,                  18,  ALA_OPERATION, 0,     ala_lock_tip,     "alarm_lock_tip"   },
     { SIG_Brake_FluidLow,                    19,  ALA_MESSAGE,   3000,  ala_brake_fluid,  "alarm_brake_fluid" },
     { SIG_BCM_12V_LowBattery,                20,  ALA_MESSAGE,   3000,  ala_lowbatt,      "alarm_lowbatt"    },
-    { SIG_EPS_Fault,                         20,  ALA_MESSAGE,   3000,  ala_eps,          "alarm_eps"        },
+    { SIG_EPS_Fault,                         20,  ALA_MESSAGE,   3000,  ala_eps_1,        "alarm_eps"        },
+    { SIG_EPS_Fault,                         20,  ALA_MESSAGE,   3000,  ala_eps_2,        "alarm_eps"        },
     { SIG_BCM_SunSensor,                     21,  ALA_MESSAGE,   3000,  ala_sun_sensor,   "alarm_sun_sensor" },
 };
 #define ALA_DESC_NUM (sizeof(s_descs) / sizeof(s_descs[0]))
@@ -140,7 +143,7 @@ static void arbitrate(void) {
 static void on_model_changed(void* ctx, const void* value) {
     const dashboard_model_t* m = (const dashboard_model_t*)value;
     (void)ctx;
-    if (!g_t_init) return;  
+    if (!g_t_init) return;
     if (m == NULL) return;
 
     for (uint32_t i = 0; i < ALA_DESC_NUM; i++) {

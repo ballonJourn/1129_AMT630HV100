@@ -93,6 +93,7 @@ ret_t settings_model_set(settings_field_e field, const void* value) {
     return_value_if_fail(field < SETTINGS_FIELD_MAX, RET_BAD_PARAMS);
     if (!field_changed(field, value)) return RET_OK;
     apply_field(field, value);
+    //printf("settings_model_set: field=%d, value=%d\n", field, *(uint8_t*)value);
     mvvm_emitter_emit(&g_em, &g_state);
     return RET_OK;
 }
@@ -116,10 +117,8 @@ ret_t settings_model_set_time_format(uint8_t fmt) {
 }
 
 ret_t settings_model_set_regen_level(uint8_t level) {
-    // 写穿到车辆参数：调用接口预留（vehicle_set_param_regen_level 内部持久化
-    // 由底层接入），未接入前仅更新 model 内存值驱动 UI
-    if (level < 1) level = 1;
-    if (level > 2) level = 2;
+    if (level < 0) level = 0;
+    if (level > 1) level = 1;
     vehicle_set_param_regen_level(level);
     return settings_model_set(SETTINGS_FIELD_REGEN, &level);
 }

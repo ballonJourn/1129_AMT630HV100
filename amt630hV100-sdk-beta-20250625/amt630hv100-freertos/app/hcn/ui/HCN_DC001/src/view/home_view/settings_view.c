@@ -22,13 +22,14 @@ static const char* const s_menu_names[ST_PAGE_MAX] = {
     "st_menu_lang", "st_menu_sound", "st_menu_bt",
     "st_menu_display", "st_menu_system", "st_menu_time",
     "st_menu_alarm", "st_menu_bright", "st_menu_regen",
+    "st_menu_unit",
 };
 
 /* 内容卡标题 = 字符串资源名（用 locale_info_tr 查词后 set 文本） */
 static const char* const s_page_titles[ST_PAGE_MAX] = {
     "st_lang_title", "st_sound_title", "st_bt_title", "st_display_title",
     "st_system_title", "st_time_title", "st_alarm_title", "st_bright_title",
-    "st_regen_title",
+    "st_regen_title", "st_unit_title",
 };
 
 /* 互斥选项组：高亮 = opt_pill/opt_pill_on 样式切换 */
@@ -37,6 +38,7 @@ static const char* const s_disp_opts[] = { "st_disp_day", "st_disp_night" };
 static const char* const s_alarm_opts[] = { "st_alarm_off", "st_alarm_low", "st_alarm_high" };
 static const char* const s_brt_opts[] = { "st_brt_1", "st_brt_2", "st_brt_3" };
 static const char* const s_regen_opts[] = { "st_regen_1", "st_regen_2" };
+static const char* const s_unit_opts[] = { "st_unit_mile", "st_unit_km" };
 
 /* 卡页首索引 → focus_mgr 卡域链(s_settings_card_names)的下标，链序为：
  * 0 st_lang_zh, 1 st_lang_en, 2 st_lang_ja, 3 st_volume_slider, 4 st_bt_switch,
@@ -49,7 +51,7 @@ static const char* const s_regen_opts[] = { "st_regen_1", "st_regen_2" };
  * 时间页滚轮不设 focusable（SET 对 text_selector 无动作，避免按键死端，
  * 同收音机调频页取舍；调时靠触摸滚动，按键可切 12h/24h）。
  * -1 = 系统页只有 label，卡内无可聚焦控件，开卡不进卡域（焦点留在菜单域）。 */
-static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 15 };
+static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 15, 17 };
 
 typedef struct {
     const char* name;
@@ -116,6 +118,14 @@ static ret_t on_regen_2(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     return settings_vm_set_regen_level(1);
 }
+static ret_t on_unit_mile(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_set_unit(SETTINGS_UNIT_MILE);
+}
+static ret_t on_unit_km(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_set_unit(SETTINGS_UNIT_KM);
+}
 static ret_t on_time_12h(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     return settings_vm_set_time_format(1);
@@ -135,6 +145,8 @@ static const st_click_map_t s_clicks[] = {
     { "st_disp_night", on_disp_night },
     { "st_alarm_off",  on_alarm_off  },
     { "st_alarm_low",  on_alarm_low  },
+    { "st_unit_mile",  on_unit_mile  },
+    { "st_unit_km",    on_unit_km    },
     { "st_alarm_high", on_alarm_high },
     { "st_brt_1",      on_brt_1      },
     { "st_brt_2",      on_brt_2      },
@@ -310,7 +322,11 @@ static void refresh_all(void) {
     
     /* 能量回馈高亮：两档 pill 对应 1/2，越界值收敛（<1→1 档，>2→2 档） */
     pill_group(s_regen_opts, (uint32_t)(sizeof(s_regen_opts) / sizeof(s_regen_opts[0])),
-               (m->regen_level <= 1) ? 0u : 1u);
+               (m->regen_level == 0) ? 0u : 1u);
+
+    /* 单位高亮：英制落第 0 项，公制(KM)兜底落第 1 项（组序 英制/公制） */
+    pill_group(s_unit_opts, (uint32_t)(sizeof(s_unit_opts) / sizeof(s_unit_opts[0])),
+               (m->unit == SETTINGS_UNIT_MILE) ? 0u : 1u);
 
     /* 时间制式分段开关高亮：st_seg_on=当前制式（0=24h 1=12h，与 model 同量纲） */
     w = widget_lookup(s_root, "st_time_12h", TRUE);

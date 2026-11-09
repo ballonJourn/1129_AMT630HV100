@@ -138,7 +138,7 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
         return;
     }
 
-    static bool is_first_set_odo = true; 
+    static uint8_t odo_request_times = 0; 
     static bool is_first_set_trip = true;
 
     uint16_t cmd = ((data[4] << 8) + data[5]);
@@ -174,6 +174,7 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
             if (!is_hande_shake) {
                 xTimerStop(handshake_timer, 0);
                 is_hande_shake = true;
+                vTaskDelay(pdMS_TO_TICKS(100));
                 send_req_mcu_version();
                 send_checkself_state(0);
                 send_mcu_request_odo();
@@ -258,8 +259,16 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
                        (data[data_start + 2] << 8) + data[data_start + 3]);
             vehicle_set_data(VEH_MILEAGE_TOTAL, (int)odo);
             hcn_log_info("ODO data = %dm\r\n", odo);
-            if (is_first_set_odo) {
-                is_first_set_odo = false;
+            if (odo_request_times < 2) {
+                odo_request_times++;
+            }
+
+            if (odo_request_times <= 1) {
+                send_mcu_request_odo();
+            }
+
+            if (odo_request_times == 2) {
+                hcn_log_info("Set ODO param to flash:%dm\r\n", odo);
                 set_hcn_mile_param(HCN_MILE_PARAM_ODO, &odo);
             }
             #ifdef HCN_MILEAGE_MAINTENCE_ENABLE

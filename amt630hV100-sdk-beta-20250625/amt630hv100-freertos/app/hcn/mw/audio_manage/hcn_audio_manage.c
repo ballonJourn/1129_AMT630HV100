@@ -497,6 +497,45 @@ static void am_mic_gain_apply(uint8_t *buf, uint32_t bytes)
     }
 }
 
+/* ---------- FM 收音数字电平观测(实验A,排查 FM 失真) ----------
+ * 在混音/软限幅之前扫描原始采集样本,累计:
+ *   clip = 满幅样本数(|s|>=32767,含 -32768;硬削波平顶特征——软限幅输出
+ *          最小只到 -32767,故 -32768 只能来自 ES7243E 数字削波);
+ *   knee = 超 AM_OBS_LEVEL_KNEE(0.75FS,与 hcn_audio_mixer.c 的
+ *          AMX_LIMIT_KNEE 同值)样本数——软限幅压缩工作区占比;
+ *   pk   = 峰值绝对值(报告后清零)。
+ * 判读:clip 高 = ES7243E 数字削波(降 PGA,CLI es7243e gain 在线扫档);
+ *       clip≈0 而 knee 高 = mixer 软限幅常驻压缩(FM 跳过限幅);
+ *       两者都低仍失真 = 数字域排除,转硬件测 PGA 后模拟点/I2S0 SD 线。 */
+#define AM_OBS_LEVEL_KNEE        24576
+static volatile uint32_t   s_obs_clip = 0;         ///< 满幅样本数(累计)
+static volatile uint32_t   s_obs_knee = 0;         ///< 超 knee 样本数(累计)
+static volatile int32_t    s_obs_pk = 0;           ///< 峰值绝对值(报告后清零)
+static uint32_t            s_obs_clip_rep = 0;     ///< 上次已报告的 clip 值
+static uint32_t            s_obs_knee_rep = 0;     ///< 上次已报告的 knee 值
+
+static void am_radio_level_scan(const uint8_t *buf, uint32_t bytes)
+{
+    const int16_t *s = (const int16_t *)(const void *)buf;
+    uint32_t n = bytes / sizeof(int16_t);
+    uint32_t i;
+
+    for (i = 0; i < n; i++) {
+        int32_t v = s[i];
+        int32_t a = (v >= 0) ? v : -v;
+
+        if (a > AM_OBS_LEVEL_KNEE) {
+            s_obs_knee++;
+        }
+        if (a >= 32767) {
+            s_obs_clip++;
+        }
+        if (a > s_obs_pk) {
+            s_obs_pk = a;
+        }
+    }
+}
+
 static void am_uplink_thread(void *param)
 {
     int idx;
@@ -517,6 +556,8 @@ static void am_uplink_thread(void *param)
             /* 收音环回:录满帧直接写播放设备(需下行已启且有播放设备) */
 #if AM_REPLAY_EN
             if (g_active_src == AUDIO_SRC_RADIO && g_play_audio) {
+                /* 实验A:先扫原始采集电平(混音/软限幅之前),obs 行出数 */
+                am_radio_level_scan(g_ulink_buf[idx], (uint32_t)g_ulink_frame_size);
                 /* [CARBACK] 矩阵: 多媒体(FM)×提示音=混音播放 */
                 audio_mixer_mix_into((int16_t *)g_ulink_buf[idx],
                                      (uint32_t)g_ulink_frame_size,
@@ -674,6 +715,8 @@ static int am_stop_locked(audio_src_e src)
 
 #if AM_REPLAY_EN
     if (g_play_audio) {
+        /* 先清所有者再关设备: 所有者守卫只放行 owner==NULL 的 close */
+        audio_dev_set_replay_owner(g_play_audio, NULL);
         audio_dev_close(g_play_audio, AUDIO_FLAG_REPLAY);
         g_play_audio = NULL;
     }
@@ -743,6 +786,7 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
 #if AM_REPLAY_EN
     /* 播放设备若已开,先关再按新格式重配 */
     if (g_play_audio != NULL) {
+        audio_dev_set_replay_owner(g_play_audio, NULL);
         audio_dev_close(g_play_audio, AUDIO_FLAG_REPLAY);
         g_play_audio = NULL;
     }
@@ -766,6 +810,12 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
 #endif /* AM_REPLAY_EN */
 
     g_active_src = src;
+
+#if AM_REPLAY_EN
+    /* 标记本会话为回放设备所有者: 期间 BT 栈内 A2DP 播放器的静默超时
+     * audio_dev_close 被忽略(报警/通话/FM 占用设备时栈不知情) */
+    audio_dev_set_replay_owner(g_play_audio, &g_active_src);
+#endif
 
 #if AM_RECORD_EN
     if (src == AUDIO_SRC_RADIO) {
@@ -858,7 +908,14 @@ static int am_bt_play_state_cb(BT_PLAY_STATE_E state, unsigned short samplerate,
 static int am_bt_a2dp_pcm_data_cb(unsigned char *buffer, unsigned short length)
 {
 #if AM_REPLAY_EN
-    /* 蓝牙音乐下行:直接写入 I2S1 播放设备 */
+    /* 蓝牙音乐下行:直接写入 I2S1 播放设备。
+     * 写设备必须与源切换(open/close)互斥: 抢占瞬间(如报警打断音乐)设备
+     * 关闭时 BT 回调可能正持旧指针写入——replay 内存池状态被写坏, 后继源
+     * 全程失真 + "wait mempool free timeout"(run_dev 2026-11-05 实证)。
+     * 手机 PAUSE 上报有 ~1s 滞后, 该竞态窗口必现。拿不到锁=切换进行中,
+     * 本块丢弃(切换期媒体数据本就应丢弃, 且 BT 栈不可长阻塞)。 */
+    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(20)) != pdTRUE)
+        return 0;
     if (g_active_src == AUDIO_SRC_BT_MUSIC && g_play_audio && buffer && length) {
         /* [矩阵] 多媒体×按键/车辆提示音=混音播放(44.1k/48k 由 mixer 重采样) */
         audio_mixer_mix_into((int16_t *)buffer, (uint32_t)length,
@@ -866,6 +923,7 @@ static int am_bt_a2dp_pcm_data_cb(unsigned char *buffer, unsigned short length)
                              (uint32_t)g_cur_fmt.channels);
         audio_dev_write(g_play_audio, buffer, length);
     }
+    xSemaphoreGive(g_mutex);
 #endif
     (void)buffer;
     (void)length;
@@ -875,7 +933,10 @@ static int am_bt_a2dp_pcm_data_cb(unsigned char *buffer, unsigned short length)
 static int am_bt_hfp_spk_pcm_data_cb(unsigned char *buffer, unsigned short length)
 {
 #if AM_REPLAY_EN
-    /* 蓝牙通话下行:直接写入 I2S1 播放设备(1ch PCM 由 I2S 配置处理) */
+    /* 蓝牙通话下行:直接写入 I2S1 播放设备(1ch PCM 由 I2S 配置处理)。
+     * 写设备与源切换互斥, 同 a2dp 回调(竞态机理见彼处注释) */
+    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(20)) != pdTRUE)
+        return 0;
     if (g_active_src == AUDIO_SRC_BT_CALL && g_play_audio && buffer && length) {
         /* [CARBACK] 矩阵: 蓝牙电话×按键/车辆提示音=混音播放(8k/16k 由 mixer 重采样) */
         audio_mixer_mix_into((int16_t *)buffer, (uint32_t)length,
@@ -883,6 +944,7 @@ static int am_bt_hfp_spk_pcm_data_cb(unsigned char *buffer, unsigned short lengt
                              (uint32_t)g_cur_fmt.channels);
         audio_dev_write(g_play_audio, buffer, length);
     }
+    xSemaphoreGive(g_mutex);
 #endif
     (void)buffer;
     (void)length;
@@ -1062,9 +1124,27 @@ void audio_manage_param_poll(void)
         if ((now - s_obs_tick) >= pdMS_TO_TICKS(2000)) {
             s_obs_tick = now;
 #if AM_RECORD_EN
-            hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u\n",
-                         g_active_src,
-                         ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S), g_ulink_drop);
+            if (g_active_src == AUDIO_SRC_RADIO) {
+                /* 实验A:FM 数字电平观测(含义见 am_radio_level_scan 处注释),
+                 * clip/knee 为上期以来增量,pk 为本期峰值(绝对值) */
+                uint32_t clip = s_obs_clip - s_obs_clip_rep;
+                uint32_t knee = s_obs_knee - s_obs_knee_rep;
+                int32_t pk = s_obs_pk;
+
+                s_obs_clip_rep = s_obs_clip;
+                s_obs_knee_rep = s_obs_knee;
+                s_obs_pk = 0;
+                hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u "
+                             "clip=%u knee=%u pk=%d\n",
+                             g_active_src,
+                             ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S),
+                             g_ulink_drop, clip, knee, pk);
+            } else {
+                hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u\n",
+                             g_active_src,
+                             ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S),
+                             g_ulink_drop);
+            }
 #else
             hcn_log_info("[audio obs] src=%d underrun=%u\n",
                          g_active_src, ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S));
@@ -1229,7 +1309,16 @@ static int am_tone_stream_file(RomFile *file, uint32_t data_size, uint32_t *elap
         int len = RomFileRead(file, buf, want);
         if (len <= 0)
             return -1;
+        /* 写设备与源切换互斥(同 a2dp/hfp 回调); 拿不到锁=正被更高优先级源
+         * 抢占, 丢本块(锁内复核活跃源, 防把本源数据写进抢占者的新设备) */
+        if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(50)) != pdTRUE)
+            return 1;
+        if (audio_manage_get_active_src() != AUDIO_SRC_ALARM || g_play_audio == NULL) {
+            xSemaphoreGive(g_mutex);
+            return 1;
+        }
         audio_dev_write(g_play_audio, buf, len);
+        xSemaphoreGive(g_mutex);
         data_size -= len;
     }
     return 0;

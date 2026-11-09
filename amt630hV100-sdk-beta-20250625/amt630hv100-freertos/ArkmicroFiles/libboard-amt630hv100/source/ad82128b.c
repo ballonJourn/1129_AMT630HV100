@@ -662,8 +662,8 @@ static int ad_i2c_update_bits(unsigned char reg_addr,
  * 供 FreeRTOS+CLI 的 ad82128 dump 命令与内部时点打印共用 */
 int ad82128b_dump_regs(char *buf, int buflen)
 {
-	unsigned char v01 = 0, v02 = 0, v03 = 0, v1a = 0, v5b = 0;
-	unsigned char v4d = 0, v4e = 0, v51 = 0;
+	unsigned char v01 = 0, v02 = 0, v03 = 0, v04 = 0, v05 = 0;
+	unsigned char v1a = 0, v5b = 0, v4d = 0, v4e = 0, v51 = 0;
 	int fail = 0;
 
 	if (buf == NULL || buflen <= 0)
@@ -672,6 +672,8 @@ int ad82128b_dump_regs(char *buf, int buflen)
 	if (ad_i2c_read(0x01, &v01) != AD_OK) fail |= 0x01;
 	if (ad_i2c_read(0x02, &v02) != AD_OK) fail |= 0x02;
 	if (ad_i2c_read(0x03, &v03) != AD_OK) fail |= 0x04;
+	if (ad_i2c_read(0x04, &v04) != AD_OK) fail |= 0x100;  ///< Ch1 音量
+	if (ad_i2c_read(0x05, &v05) != AD_OK) fail |= 0x200;  ///< Ch2 音量
 	if (ad_i2c_read(0x1A, &v1a) != AD_OK) fail |= 0x40;
 	if (ad_i2c_read(0x5B, &v5b) != AD_OK) fail |= 0x80;
 	if (ad_i2c_read(0x4D, &v4d) != AD_OK) fail |= 0x08;
@@ -679,10 +681,36 @@ int ad82128b_dump_regs(char *buf, int buflen)
 	if (ad_i2c_read(0x51, &v51) != AD_OK) fail |= 0x20;
 
 	return snprintf(buf, (size_t)buflen,
-			"0x01=0x%02x 0x02=0x%02x 0x03=0x%02x 0x1a=0x%02x 0x5b=0x%02x "
+			"0x01=0x%02x 0x02=0x%02x 0x03=0x%02x 0x04=0x%02x 0x05=0x%02x "
+			"0x1a=0x%02x 0x5b=0x%02x "
 			"0x4d=0x%02x 0x4e=0x%02x 0x51=0x%02x%s",
-			v01, v02, v03, v1a, v5b, v4d, v4e, v51,
+			v01, v02, v03, v04, v05, v1a, v5b, v4d, v4e, v51,
 			fail ? " (i2c read fail)" : "");
+}
+
+/* 全量回读调参表寄存器(m_reg_tab 地址序列,103 项)并 printf 分行打印(8 个/行)。
+ * 供 CLI "ad82128 dumpall" 与表配置值全量核对;只读不写,不做初始化门控
+ * (未初始化时 I2C NACK,逐项打 fail 行,与 dump 同语义)。
+ * 返回 AD_OK=全部读回成功,AD_FAIL=存在读失败。 */
+int ad82128b_dump_all_regs(void)
+{
+	unsigned char val = 0;
+	int i;
+	int fail = 0;
+
+	for (i = 0; i < (int)AD82128B_REGISTER_COUNT; i++) {
+		if (ad_i2c_read(m_reg_tab[i][0], &val) != AD_OK) {
+			printf("[AD82128B]all: read 0x%02x fail\r\n", m_reg_tab[i][0]);
+			fail++;
+			continue;
+		}
+		printf("0x%02x=0x%02x%s", m_reg_tab[i][0], val,
+			(((i % 8) == 7) || (i == (int)AD82128B_REGISTER_COUNT - 1))
+				? "\r\n" : " ");
+	}
+	printf("[AD82128B]all: %d regs, %d read fail\r\n",
+		(int)AD82128B_REGISTER_COUNT, fail);
+	return (fail != 0) ? AD_FAIL : AD_OK;
 }
 
 /* 时点打印(init/pa_start/pa_stop):转调 ad82128b_dump_regs,寄存器清单唯一 */
@@ -829,7 +857,7 @@ void ad82128b_init(void)
 {
 	if (ad82128b_adap == NULL) {
 		if (!(ad82128b_adap = i2c_open("i2c0"))) {
-			ad_printf("open i2c0 fail");
+			ad_printf("open i2c0 fail\n");
 			return;
 		}
 	}
@@ -863,7 +891,7 @@ int ad82128b_pa_start(void)
 	 * FAE 口径不变。此后 dump(pa start) 显示 0x02=0x40 属预期。 */
 	ad_i2c_write(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE);
 
-	ad_dump_key_regs("pa start");
+	ad_dump_key_regs("pa start\n");
 
 	return AD_OK;
 }
@@ -874,7 +902,7 @@ void ad82128b_pa_stop(void)
 	if (ad82128b_adap == NULL)
 		return;
 
-	ad_dump_key_regs("pa stop");
+	ad_dump_key_regs("pa stop\n");
 
 	/* 停播静音:reg 0x02 写 0x40(0x40=静音),与播放时写 0x00 配对 */
 	ad_i2c_write(AD82128B_STATE_CTRL3_REG, AD82128B_MUTE);
@@ -893,7 +921,7 @@ void ad82128b_set_volume(unsigned int volume)
 
 	if (ad_i2c_write(AD82128B_VOLUME_CTRL_REG,
 				(unsigned char)volume) != AD_OK)
-		ad_printf("set volume 0x%02x fail", volume);
+		ad_printf("set volume 0x%02x fail\n", volume);
 }
 
 /* 静音/取消静音:reg 0x02 直写全字节(0x40=静音/0x00=正常)。
@@ -902,7 +930,7 @@ void ad82128b_set_mute(int mute)
 {
 	if (ad_i2c_write(AD82128B_STATE_CTRL3_REG,
 				mute ? AD82128B_MUTE : 0x00) != AD_OK)
-		ad_printf("set mute %d fail", mute);
+		ad_printf("set mute %d fail\n", mute);
 }
 
 /* 通知采样率:44.1/48k 单速(bit5=0),88.2/96k 双速(bit5=1)。

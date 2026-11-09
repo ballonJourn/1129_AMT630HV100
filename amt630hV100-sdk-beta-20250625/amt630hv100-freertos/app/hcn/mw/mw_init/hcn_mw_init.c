@@ -48,6 +48,7 @@ void hcn_mw_init(void) {
     hcn_usb_mode_init();    /* BW1.2: 上电即置充电模式(79=低, 80=高) */
     soc_version_init();
     init_backlight_pwm();
+    hcn_usb_mode_set(HCN_USB_MODE_UDISK);
 
 #ifdef HCN_NOR_FLASH_PARAM_ENABLE
     usr_param_init();

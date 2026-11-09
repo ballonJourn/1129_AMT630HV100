@@ -119,7 +119,8 @@ static void lin_sig_store(const lin_sig_desc_t *sig, uint32_t idx, uint32_t raw)
     s_sig_err_cnt[idx] = 0;
 
     float phys = (float)raw * sig->res + sig->offset;
-    int32_t v = (int32_t)phys;
+    /* 四舍五入(>=0.5 进位), 与 can_store_phys 同策略 */
+    int32_t v = (int32_t)(phys + ((phys >= 0.0f) ? 0.5f : -0.5f));
 
     if (v < sig->min) {
         v = sig->min;

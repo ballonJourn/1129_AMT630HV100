@@ -49,7 +49,9 @@ static void can_store_phys(veh_data_e id, uint32_t raw, uint16_t bit_len,
         return;
     }
     float phys = (float)raw * res + offset;
-    int32_t v = (int32_t)phys;
+    /* 四舍五入(>=0.5 进位): 浮点分辨率误差(如 raw4093*res=99.991989)不再被
+     * 截断成 99; 截断会让所有信号系统性偏小 0.5 */
+    int32_t v = (int32_t)(phys + ((phys >= 0.0f) ? 0.5f : -0.5f));
     if (v < min) v = min;
     if (v > max) v = max;
     vehicle_set_data(id, v);

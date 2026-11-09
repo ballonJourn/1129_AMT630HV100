@@ -160,14 +160,24 @@ static const tb_lamp_desc_t s_lamps[] = {
 };
 #define TB_LAMP_NUM (sizeof(s_lamps) / sizeof(s_lamps[0]))
 static widget_t* s_lamp_widgets[TB_LAMP_NUM];
-static widget_t* s_pack_bar = NULL;   /* tb_pack_low：顶栏电量进度条 */
+static widget_t* s_pack_bar = NULL;   /* tb_pack_bar：电量内嵌进度条 */
+static widget_t* s_pack_frame = NULL; /* tb_pack_frame：电量外框切图（icon_pack_*） */
+static widget_t* s_pack_box = NULL;   /* tb_pack_low：外框+内条合成容器 */
 
 /* 顶栏电量条：battery=电量百分比 0-100（VEH_TRAM_REMAIN_BATTARY），直刷进度条；
- * 分档色阈值 ELECTRI_LOW(10)/ELECTRI_MIDDLE(20) 本就是百分比量纲，原逻辑不变 */
+ * 分档色阈值 ELECTRI_LOW(10)/ELECTRI_MIDDLE(20) 本就是百分比量纲，原逻辑不变；
+ * 外框切图随分档切换（icon_pack_full/middle/low 与 electri_bar_color 同口径） */
 static void tb_render_pack(int32_t battery) {
+    const char* frame = NULL;
     if (s_pack_bar == NULL) return;
     widget_set_prop_int(s_pack_bar, WIDGET_PROP_VALUE, battery);
     widget_set_style_str(s_pack_bar, "normal:fg_color", electri_bar_color(battery));
+    frame = (battery <= ELECTRI_LOW)    ? "icon_pack_low"
+          : (battery <= ELECTRI_MIDDLE) ? "icon_pack_middle"
+          : "icon_pack_full";
+    if (s_pack_frame != NULL) {
+        widget_set_prop_str(s_pack_frame, WIDGET_PROP_IMAGE, frame);
+    }
 }
 
 static void tb_apply_time(int32_t hour, int32_t minute, bool_t colon_visible) {
@@ -205,17 +215,21 @@ static void on_dash_changed(void* ctx, const void* value) {
 
     // 回读 model 取同刻一致快照（不直接用 ch->value）
     m = dashboard_model_get_data();
+    /* 自检门禁：扫动期 model.signals 尚未填充（初值 0，SOC 恒 0），闪烁登记
+     * 必须等 CHECK_STATE_FINISHED（与灯态循环同门禁），否则顶栏电量整组
+     * 被低电闪烁逻辑锁死在隐藏相位（PC 上 SOC 恒 INVALID 解除路径失效） */
+    bool_t checking = checkself_get_state() != (int)CHECK_STATE_FINISHED;
 
     if (ch->field == DASHBOARD_FIELD_BATTERY) {
         tb_render_pack((int32_t)m->battery);
-        /* 充电提醒：SOC≤10% 电量条闪烁。
+        /* 充电提醒：SOC≤10% 电量条闪烁（外框+内条整组）。
         */
         int32_t soc = m->signals[SIG_BCU_StateofCharge];
-        if (soc != VEH_INVALID_VALUE && s_pack_bar != NULL) {
+        if (!checking && soc != VEH_INVALID_VALUE && s_pack_box != NULL) {
             if (soc <= ELECTRI_LOW) {
-                lamp_flash_register(s_pack_bar);
+                lamp_flash_register(s_pack_box);
             } else {
-                lamp_flash_unregister(s_pack_bar);
+                lamp_flash_unregister(s_pack_box);
             }
         }
         return;
@@ -232,7 +246,6 @@ static void on_dash_changed(void* ctx, const void* value) {
     /* 自检阶段（未到 CHECK_STATE_FINISHED）全灯常亮：整机自检观感，扫动期间
      * 不被 eval 数据（此时信号未就绪）熄灭；结束后按实际底层数据显示——
      * 恢复刷新由 dashboard_model 门禁解除时的首个强制 emit 保证 */
-    bool_t checking = checkself_get_state() != (int)CHECK_STATE_FINISHED;
     for (i = 0; i < TB_LAMP_NUM; i++) {
         int32_t raw = m->signals[s_lamps[i].sig];
         lamp_state_e st = checking ? LAMP_ON : s_lamps[i].eval(raw, m);
@@ -249,11 +262,11 @@ static void on_dash_changed(void* ctx, const void* value) {
     /* 充电提醒：SOC≤10% 电量条闪烁。
       */
     int32_t soc = m->signals[SIG_BCU_StateofCharge];
-    if (soc != VEH_INVALID_VALUE && s_pack_bar != NULL) {
+    if (soc != VEH_INVALID_VALUE && s_pack_box != NULL) {
         if (soc <= ELECTRI_LOW) {
-            lamp_flash_register(s_pack_bar);
+            lamp_flash_register(s_pack_box);
         } else {
-            lamp_flash_unregister(s_pack_bar);
+            lamp_flash_unregister(s_pack_box);
         }
     }
 }
@@ -299,7 +312,9 @@ ret_t top_bar_view_init(widget_t* win) {
     for (i = 0; i < TB_LAMP_NUM; i++) {
         s_lamp_widgets[i] = widget_lookup(win, s_lamps[i].widget, TRUE);
     }
-    s_pack_bar = widget_lookup(win, "tb_pack_low", TRUE);
+    s_pack_bar = widget_lookup(win, "tb_pack_bar", TRUE);
+    s_pack_frame = widget_lookup(win, "tb_pack_frame", TRUE);
+    s_pack_box = widget_lookup(win, "tb_pack_low", TRUE);
     s_tb_ready_normal = widget_lookup(win, "tb_ready_normal", TRUE);
     s_tb_ready_overlay = widget_lookup(win, "tb_ready_overlay", TRUE);
     s_tb_gear = widget_lookup(win, "tb_gear", TRUE);
@@ -334,6 +349,8 @@ ret_t top_bar_view_deinit(void) {
     memset(&s_tb_time, 0x00, sizeof(s_tb_time));
     memset(s_lamp_widgets, 0x00, sizeof(s_lamp_widgets));
     s_pack_bar = NULL;
+    s_pack_frame = NULL;
+    s_pack_box = NULL;
     s_tb_ready_normal = NULL;
     s_tb_ready_overlay = NULL;
     s_tb_gear = NULL;

@@ -7,7 +7,10 @@
   <label name="tb_time_h" x="12" y="2" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
   <label name="tb_colon" x="56" y="0" w="14" h="54" style="tb_text" text=":"/>
   <label name="tb_time_m" x="70" y="2" w="44" h="52" style="tb_text" style:normal:font_name="default_2" text="00"/>
-  <progress_bar max="100" name="tb_pack_low" x="118" y="15" w="52" h="22" style="batt_bar" show_text="true" style:normal:margin="0" style:normal:margin_top="0" style:normal:border_width="2" format="%d%%" value="100"/>
+  <view name="tb_pack_low" x="118" y="0" w="52" h="52" style:normal:bg_color="#00000000">
+    <image name="tb_pack_frame" x="0" y="0" w="52" h="52" draw_type="default" image="icon_pack_full"/>
+    <progress_bar max="100" name="tb_pack_bar" x="7" y="18" w="36" h="15" style="batt_bar_inner" show_text="false" style:normal:margin="0" style:normal:border_width="0" style:normal:bg_color="#00000000" style:normal:text_color="#00000000" value="0"/>
+  </view>
   <image name="tb_bt" x="174" y="2" w="52" h="52" image="icon_bluetooth"/>
   <image name="tb_highbeam" x="230" y="2" w="52" h="52" image="icon_highbeam"/>
   <image name="tb_lowbeam" x="230" y="2" w="52" h="52" image="icon_lowbeam" visible="false"/>

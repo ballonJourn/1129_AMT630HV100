@@ -264,6 +264,15 @@ static inline int32_t amx_soft_limit(int32_t v)
 {
     int32_t a = (v >= 0) ? v : -v;
 
+    /* 输入钳位:主源+提示音的叠加和可超 32767(如 FM 峰值 ~18k + 按键音
+     * ~23k -> 和 40k+),而下方二次曲线按 a<=32767 设计——超幅输入会使
+     * t/soft/out 发散(out 可达 5 万+),(int16_t) 强转回绕成极性翻转毛刺,
+     * 听感为按键音叠加瞬间的"咔"爆音。钳位后超幅区退化为硬削顶,仅发生
+     * 在叠加瞬间,远优于回绕;a<=32767 的正常域行为不变。 */
+    if (a > 32767) {
+        return (v >= 0) ? 32767 : -32767;
+    }
+
     if (a > AMX_LIMIT_KNEE) {
         int32_t t = (int32_t)(((int64_t)(a - AMX_LIMIT_KNEE) << 15) /
                               (32767 - AMX_LIMIT_KNEE));

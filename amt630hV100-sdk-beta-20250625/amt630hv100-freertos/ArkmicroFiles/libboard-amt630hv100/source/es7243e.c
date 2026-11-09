@@ -18,7 +18,7 @@
  * MIC 远场拾音保持高增益;收音链输入是调谐器模块输出(电平高),
  * 高增益把调谐器噪声底一并放大,听感为节目底下持续沙沙——按实例区分 */
 #define ES7243E_PGA_GAIN_MIC				0x1c	/* 通话拾音链保持原值 */
-#define ES7243E_PGA_GAIN_RADIO				0x0c	/* 收音降噪 A/B 用,若节目过小可上调 */
+#define ES7243E_PGA_GAIN_RADIO				0x13	/* 收音定档 2026-11-09:寄存器值域(bit4=输入使能恒1),强台扫档 clip=0/pk≈-6dBFS/步进≈3dB,0x14 偶碰 knee 弃用;es7243e gain CLI 可在线复调 */
 
 typedef enum adc_data_select {
 	ADC_OUTPUT_L_R,
@@ -784,6 +784,7 @@ int es7243e_select(int index)
 int es7243e_pgain(int gain)
 {
 	es7243e_client *client = g_es7243e_client;
+	unsigned char regv;
 
 	if (!client)
 	{
@@ -799,13 +800,27 @@ int es7243e_pgain(int gain)
 			return -2;
 		}
 		client->pgain = (unsigned char)gain;
-		es7243e_i2c_write(client, 0x20, client->pgain);
-		es7243e_i2c_write(client, 0x21, client->pgain);
+		/* reg 0x20/0x21 的 bit4(0x10)= mic input 使能位,由
+		 * es7243e_set_bias_level 维护(standby 置位 / off 清零)。直写全字节
+		 * 会清掉 bit4 → 输入关断、数字输出死零(2026-11-09 实测 pk=2)。
+		 * 故写入值恒置 bit4:gain>=0x10 时寄存器值=gain,<0x10 时为 gain|0x10;
+		 * init_regs 直写 pgain 的路径由随后的 bias standby 补 bit4,行为一致。
+		 * 增益域编码(全5位/低4位)待扫档定。 */
+		regv = (unsigned char)(((unsigned char)gain & 0x1f) | 0x10);
+		es7243e_i2c_write(client, 0x20, regv);
+		es7243e_i2c_write(client, 0x21, regv);
+		if (g_es7243e_sel == 0)
+		{
+			/* 提示:调收音增益须在 FM 播放中执行(实例已切到收音 0x12) */
+			printf("es7243e_pgain: note - acting on MIC instance, start FM first to tune RADIO\n");
+		}
 	}
 
-	printf("es7243e[%d] addr 0x%02x pgain=0x%02x\n",
-	       g_es7243e_sel, client->slave_addr, client->pgain);
+	printf("es7243e[%d] addr 0x%02x pgain=0x%02x reg20=0x%02x reg21=0x%02x\n",
+	       g_es7243e_sel, client->slave_addr, client->pgain,
+	       es7243e_i2c_read(client, 0x20), es7243e_i2c_read(client, 0x21));
 	return client->pgain;
 }
-
+
+
 #endif

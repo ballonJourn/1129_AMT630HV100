@@ -148,6 +148,10 @@ struct audio_replay
     uint32_t pos;
     uint8_t event;
     bool activated;
+    const void *owner;      /* 回放设备当前所有者标识; 仅 owner(或 NULL)允许
+                             * audio_dev_close(REPLAY)——挡 BT 栈内 A2DP 播放器
+                             * 在 PCM 静默 ~5.5s 后超时误关正在使用的设备
+                             * (2026-11-06 神秘 replay_stop 根因) */
 };
 
 struct audio_record
@@ -182,6 +186,7 @@ void audio_rx_done(struct audio_device *audio, uint8_t *pbuf, size_t len);
 uint32_t ulAudioGetReplayUnderrun(int id);
 struct audio_device *audio_dev_open(uint32_t oflag);
 int audio_dev_close(struct audio_device *audio, uint32_t oflag);
+void audio_dev_set_replay_owner(struct audio_device *audio, const void *owner);
 size_t audio_dev_read(struct audio_device *audio, void *buffer, size_t size);
 size_t audio_dev_write(struct audio_device *audio, const void *buffer, size_t size);
 int audio_dev_configure(struct audio_device *audio, struct audio_caps *caps);

@@ -290,6 +290,7 @@ static const CLI_Command_Definition_t xDVRFileListCommand =
 #ifdef HCN_AD82128_DEBUG_ENABLE
 #if defined(HCN_AUDIO_MANAGE_ENABLE)
 extern void audio_manage_volume_dump( char *buf, int buflen ); /* audio_manage/hcn_audio_manage.h */
+extern int  ad82128b_dump_all_regs( void );                    /* libboard ad82128b.c */
 #endif
 /*
  * Implements the "ad82128" command: ad82128 dump
@@ -327,9 +328,18 @@ char cLine[ 160 ];
 		return pdFALSE;
 	}
 
+	if( ( pcParam != NULL ) && ( xParamLen == ( BaseType_t ) strlen( "dumpall" ) ) && ( strncmp( pcParam, "dumpall", xParamLen ) == 0 ) )
+	{
+		/* 全量回读调参表寄存器: 行数多, 直接 printf 分行, 不走单输出缓冲 */
+		( void ) ad82128b_dump_all_regs();
+		pcWriteBuffer[ 0 ] = '\0';
+		return pdFALSE;
+	}
+
 	snprintf( pcWriteBuffer, xWriteBufferLen,
-		"\r\nUsage: ad82128 dump\r\n"
-		"  dump  Read key status regs (0x01/0x02/0x03/0x1a/0x5b/0x4d/0x4e/0x51)\r\n" );
+		"\r\nUsage: ad82128 dump|dumpall\r\n"
+		"  dump    Read key status regs (0x01/0x02/0x03/0x04/0x05/0x1a/0x5b/0x4d/0x4e/0x51)\r\n"
+		"  dumpall Read ALL table regs (103 entries, from m_reg_tab)\r\n" );
 	return pdFALSE;
 }
 
@@ -337,7 +347,7 @@ char cLine[ 160 ];
 static const CLI_Command_Definition_t xAd82128Command =
 {
 	"ad82128",
-	"\r\nad82128 dump:\r\n Read AD82128B amp key status regs\r\n",
+	"\r\nad82128 dump|dumpall:\r\n Read AD82128B amp key / all regs\r\n",
 	prvAd82128Command, /* The function to run. */
 	-1 /* The user can enter any number of commands. */
 };

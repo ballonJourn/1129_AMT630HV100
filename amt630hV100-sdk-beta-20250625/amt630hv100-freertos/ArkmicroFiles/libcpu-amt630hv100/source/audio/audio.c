@@ -409,12 +409,30 @@ struct audio_device *audio_dev_open(uint32_t oflag)
     return audio;
 }
 
+/* 设置/清除回放设备所有者(owner=NULL 清除)。audio_manage 起播时设置、
+ * 停止时清除; 所有者在位时仅所有者自己(或 owner==NULL)允许 close。 */
+void audio_dev_set_replay_owner(struct audio_device *audio, const void *owner)
+{
+    configASSERT(audio != NULL);
+    if (audio->replay)
+        audio->replay->owner = owner;
+}
+
 int audio_dev_close(struct audio_device *audio, uint32_t oflag)
 {
     configASSERT(audio != NULL);
 
     if ((oflag & AUDIO_FLAG_REPLAY) == AUDIO_FLAG_REPLAY)
     {
+        /* 所有者守卫: BT 栈内 A2DP 播放器在 PCM 静默 ~5.5s 后会超时调
+         * audio_dev_close——若此刻设备正被其它源(报警/通话/FM)占用,
+         * 这个 close 会停掉正在使用的设备(mempool 停排+act=0, 2026-11-06
+         * run_dev 11:29:15 实证)。owner 在位时 close 一律忽略;
+         * 所有者(audio_manage)自己停止前会先清 owner 再 close。 */
+        if (audio->replay && audio->replay->owner != NULL) {
+            printf("[audio] replay close ignored (owner busy)\r\n");
+            return 0;
+        }
         /* stop replay stream */
         audio_replay_stop(audio);
     }

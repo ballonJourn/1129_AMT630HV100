@@ -30,7 +30,7 @@ static inline int32_t electri_pct(int32_t raw) {
  * （运行时热改） */
 static inline const char* electri_bar_color(int32_t pct) {
     if (pct <= ELECTRI_LOW) return "#E53935";
-    if (pct <= ELECTRI_MIDDLE) return "#FBC02D";
+    if (pct <= ELECTRI_MIDDLE) return "#FFDD00";
     return "#22C55E";
 }
 

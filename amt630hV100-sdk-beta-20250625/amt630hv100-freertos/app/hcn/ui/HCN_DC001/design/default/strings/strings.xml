@@ -568,7 +568,7 @@ CarPlay利用のため</language>
 </string>
 <string name="st_mile">
   <language name="zh_CN">英制</language>
-  <language name="en_US">Imperial</language>
+  <language name="en_US">Mile</language>
   <language name="ja_JP">マイル</language>
 </string>
 <string name="st_km">

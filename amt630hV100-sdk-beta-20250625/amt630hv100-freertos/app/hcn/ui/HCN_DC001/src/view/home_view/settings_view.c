@@ -337,6 +337,13 @@ static void refresh_all(void) {
     if (w != NULL) {
         widget_set_prop_str(w, WIDGET_PROP_STYLE, m->time_format ? "st_seg" : "st_seg_on");
     }
+    /* 时间制式选中态图片 */
+    w = widget_lookup(s_root, "st_time_seg_on", TRUE);
+    if (w != NULL) {
+        widget_set_prop_str(w, WIDGET_PROP_IMAGE,
+                            m->time_format ? "time_12h_selected" : "time_24h_selected");
+        widget_set_visible(w, TRUE, FALSE);
+    }
     /* 时间滚轮：制式变化 → 重建时滚轮范围（12h:00-11 / 24h:00-23）并回填一次；
      * 其余 settings 事件不回填——停留在时间页时不受外部刷新抢占（用户正在调整） */
     if (m->time_format != s_time_fmt_cache) {

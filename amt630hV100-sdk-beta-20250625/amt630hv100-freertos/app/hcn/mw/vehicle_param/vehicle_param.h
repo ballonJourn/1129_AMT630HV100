@@ -236,7 +236,7 @@ typedef enum {
     VEH_POWER_MODE,            ///< 电源模式 0:OFF 1:ACC 2:ON
     VEH_POWER_MODE_VALID,      ///< 电源模式有效 0:NotAvailable 1:Invalid 2:Valid
     VEH_BATT_12V_LOW,          ///< 12V 电瓶低压故障 0:Normal 1:Failure
-    VEH_SUN_SENSOR,            ///< 光照传感器 0:LampOff 1:LampOn
+    VEH_SUN_SENSOR,            ///< 光照传感器 0:LampOff 1:LampOn 3:Invalid
     VEH_SCREEN_PRE_SLEEP,      ///< 下电屏幕预睡 0:Inactive 1:Active
     ///< BCM_SwitchStatus 0x331
     VEH_UID_CLOSER_TO_STORAGE, ///< 钥匙靠近存储提醒 0:NoWarning 1:Warning

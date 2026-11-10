@@ -57,6 +57,25 @@ static void can_store_phys(veh_data_e id, uint32_t raw, uint16_t bit_len,
     vehicle_set_data(id, v);
 }
 
+#define CRC8_MAGIC_NUM (0x1D)
+
+static uint8_t can_j1850_crc8(const uint8_t* data, uint8_t length) {
+    uint8_t crc = 0xFF;
+    for (uint8_t i = 0; i < length; i++) {
+        crc ^= data[i];
+        for (uint8_t j = 0; j < 8; j++) {
+            if (crc & 0x80) {
+                crc = (crc << 1) ^ CRC8_MAGIC_NUM;
+            } else {
+                crc <<= 1;
+            }
+        }
+        crc &= 0xFF;
+    }
+    crc ^= 0xFF;
+    return crc;
+}
+
 ///< 离散量直接落地(无缩放/偏移)
 static void can_store_raw(veh_data_e id, uint32_t raw) {
     vehicle_set_data(id, (int32_t)raw);
@@ -684,6 +703,258 @@ static int parse_can_msg_41a(const uint8_t *buf, uint8_t size) {
     return 0;
 }
 
+static int parse_can_msg_776(uint8_t* buf, uint8_t size) {
+    if (get_check_self_state() < CHECK_SELF_STATE_SUCCESS) {
+        return 0;
+    }
+
+    if ((buf == NULL) || (size < 8)) {
+        hcn_log_error("can_ecu_776 dlc[%d] or msg buff err!\r\n", size);
+        return -1;
+    }
+
+    uint8_t crc_chceck;
+    static uint8_t rx_cnt = 0;
+    static uint8_t rx_buf[8] = {0};
+#if 0
+     hcn_hex_config_data_print("can", "recv(0x):", buf, 8);
+#endif
+
+    crc_chceck = can_j1850_crc8(buf, 7);
+    if (crc_chceck != buf[7]) {
+        hcn_log_error("can_ecu_776 Error checksum = 0x%x, buf[7] = 0x%x !\r\n",
+                      crc_chceck, buf[7]);
+        return -1;
+    }
+
+    if (rx_cnt == 0) {
+        memcpy(rx_buf, buf, 8);
+        rx_cnt++;
+    } else if (rx_cnt == 1) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    } else if (rx_cnt == 2) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    }
+
+    if (rx_cnt == 3) {
+        rx_cnt = 0;
+        uint32_t trip_a;
+        uint32_t tmp = 0;
+
+        if (!get_hcn_mile_param(HCN_MILE_PARAM_TRIP_A, &tmp)) {
+            hcn_log_error("Get HCN_MILE_PARAM_TRIP_A error!\r\n");
+            return -1;
+        }
+
+        trip_a = (((uint32_t)buf[0]) << 24) | (((uint32_t)buf[1]) << 16) |
+                 (((uint32_t)buf[2]) << 8) | (((uint32_t)buf[3]) << 0);
+        if (trip_a != tmp) {
+            hcn_log_info("trip_a change: %lum -> %lum\r\n", (unsigned long)tmp, (unsigned long)trip_a);
+            set_hcn_mile_param(HCN_MILE_PARAM_TRIP_A, &trip_a);
+            vehicle_set_data(VEH_MILEAGE_CHANGE_MSG, 1);
+        }
+    }
+
+    return 0;
+}
+
+static int parse_can_msg_777(uint8_t* buf, uint8_t size) {
+    if (get_check_self_state() < CHECK_SELF_STATE_SUCCESS) {
+        return 0;
+    }
+
+    if ((buf == NULL) || (size < 8)) {
+        hcn_log_error("can_ecu_777 dlc[%d] or msg buff err!\r\n", size);
+        return -1;
+    }
+
+    uint8_t crc_chceck;
+    static uint8_t rx_cnt = 0;
+    static uint8_t rx_buf[8] = {0};
+#if 0
+     hcn_hex_config_data_print("can", "recv(0x):", buf, 8);
+#endif
+
+    crc_chceck = can_j1850_crc8(buf, 7);
+    if (crc_chceck != buf[7]) {
+        hcn_log_error("can_ecu_777 Error checksum = 0x%x, buf[7] = 0x%x !\r\n",
+                      crc_chceck, buf[7]);
+        return -1;
+    }
+
+    if (rx_cnt == 0) {
+        memcpy(rx_buf, buf, 8);
+        rx_cnt++;
+    } else if (rx_cnt == 1) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    } else if (rx_cnt == 2) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    }
+
+    if (rx_cnt == 3) {
+        rx_cnt = 0;
+        uint32_t trip_b;
+        uint32_t tmp = 0;
+
+        if (!get_hcn_mile_param(HCN_MILE_PARAM_TRIP_B, &tmp)) {
+            hcn_log_error("Get HCN_MILE_PARAM_TRIP_B error!\r\n");
+            return -1;
+        }
+
+        trip_b = (((uint32_t)buf[0]) << 24) | (((uint32_t)buf[1]) << 16) |
+                 (((uint32_t)buf[2]) << 8) | (((uint32_t)buf[3]) << 0);
+        if (trip_b != tmp) {
+            set_hcn_mile_param(HCN_MILE_PARAM_TRIP_B, &trip_b);
+            vehicle_set_data(VEH_MILEAGE_CHANGE_MSG, 2);
+        }
+    }
+
+    return 0;
+}
+
+static int parse_can_msg_778(uint8_t* buf, uint8_t size) {
+    if (get_check_self_state() < CHECK_SELF_STATE_SUCCESS) {
+        return 0;
+    }
+
+    if ((buf == NULL) || (size < 8)) {
+        hcn_log_error("can_ecu_778 dlc[%d] or msg buff err!\r\n", size);
+        return -1;
+    }
+
+    uint8_t crc_chceck;
+    static uint8_t rx_cnt = 0;
+    static uint8_t rx_buf[8] = {0};
+#if 0
+     hcn_hex_config_data_print("can", "recv(0x):", buf, 8);
+#endif
+
+    crc_chceck = can_j1850_crc8(buf, 7);
+    if (crc_chceck != buf[7]) {
+        hcn_log_error("can_ecu_778 Error checksum = 0x%x, buf[7] = 0x%x !\r\n",
+                      crc_chceck, buf[7]);
+        return -1;
+    }
+
+    if (rx_cnt == 0) {
+        memcpy(rx_buf, buf, 8);
+        rx_cnt++;
+    } else if (rx_cnt == 1) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    } else if (rx_cnt == 2) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    }
+
+    if (rx_cnt == 3) {
+        rx_cnt = 0;
+        uint32_t odo;
+        uint32_t tmp = 0;
+
+        if (!get_hcn_mile_param(HCN_MILE_PARAM_ODO, &tmp)) {
+            hcn_log_error("Get HCN_MILE_PARAM_ODO error!\r\n");
+            return -1;
+        }
+
+        odo = (((uint32_t)buf[0]) << 24) | (((uint32_t)buf[1]) << 16) |
+              (((uint32_t)buf[2]) << 8) | (((uint32_t)buf[3]) << 0);
+        if (odo != tmp) {
+            hcn_log_info("odo change: %lum -> %lum\r\n", (unsigned long)tmp, (unsigned long)odo);
+            set_hcn_mile_param(HCN_MILE_PARAM_ODO, &odo);
+            vehicle_set_data(VEH_MILEAGE_CHANGE_MSG, 3);
+        }
+    }
+
+    return 0;
+}
+
+static int parse_can_msg_779(uint8_t* buf, uint8_t size) {
+    if (get_check_self_state() < CHECK_SELF_STATE_SUCCESS) {
+        return 0;
+    }
+
+    if ((buf == NULL) || (size < 8)) {
+        hcn_log_error("can_ecu_779 dlc[%d] or msg buff err!\r\n", size);
+        return -1;
+    }
+
+    uint8_t crc_chceck;
+    static uint8_t rx_cnt = 0;
+    static uint8_t rx_buf[8] = {0};
+#if 0
+     hcn_hex_config_data_print("can", "recv(0x):", buf, 8);
+#endif
+
+    crc_chceck = can_j1850_crc8(buf, 7);
+    if (crc_chceck != buf[7]) {
+        hcn_log_error("can_ecu_779 Error checksum = 0x%x, buf[7] = 0x%x !\r\n",
+                      crc_chceck, buf[7]);
+        return -1;
+    }
+
+    if (rx_cnt == 0) {
+        memcpy(rx_buf, buf, 8);
+        rx_cnt++;
+    } else if (rx_cnt == 1) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    } else if (rx_cnt == 2) {
+        if (memcmp(rx_buf, buf, 8) == 0) {
+            rx_cnt++;
+        } else {
+            memcpy(rx_buf, buf, 8);
+            rx_cnt = 1;
+        }
+    }
+
+    if (rx_cnt == 3) {
+        if ((buf[0] == 0xa1) && (buf[1] == 0xb1) && (buf[2] == 0xc1) &&
+            (buf[3] == 0xd1) && (buf[4] == 0xe1) && (buf[5] == 0xf1) &&
+            (buf[6] == 0xee)) {
+            extern void clean_eeprom_operate(void);
+            clean_eeprom_operate();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            send_mcu_clear_eeprom();
+            hcn_log_info("clear eerpom, os will reboot...\r\n");
+        }
+    }
+
+    return 0;
+}
+
 static void can_recv_msg_process(CanMsg *pMsg) {
     if (!pMsg) {
         return;
@@ -716,13 +987,17 @@ static void can_recv_msg_process(CanMsg *pMsg) {
         case 0x32B: parse_can_msg_32b(pMsg->Data, pMsg->DLC); break;
         case 0x212: parse_can_msg_212(pMsg->Data, pMsg->DLC); break;
         case 0x331: parse_can_msg_331(pMsg->Data, pMsg->DLC); break;
-        case 0x505: parse_can_msg_505(pMsg->Data, pMsg->DLC); break;
+        //case 0x505: parse_can_msg_505(pMsg->Data, pMsg->DLC); break;
         case 0x40C: parse_can_msg_40c(pMsg->Data, pMsg->DLC); break;
         case 0x333: parse_can_msg_333(pMsg->Data, pMsg->DLC); break;
         case 0x40F: parse_can_msg_40f(pMsg->Data, pMsg->DLC); break;
         case 0x34D: parse_can_msg_34d(pMsg->Data, pMsg->DLC); break;
         case 0x341: parse_can_msg_341(pMsg->Data, pMsg->DLC); break;
         case 0x41A: parse_can_msg_41a(pMsg->Data, pMsg->DLC); break;
+        case 0x776: parse_can_msg_776(pMsg->Data, pMsg->DLC); break;
+        case 0x777: parse_can_msg_777(pMsg->Data, pMsg->DLC); break;
+        case 0x778: parse_can_msg_778(pMsg->Data, pMsg->DLC); break;
+        case 0x779: parse_can_msg_779(pMsg->Data, pMsg->DLC); break;
         default: break;
     }
 }

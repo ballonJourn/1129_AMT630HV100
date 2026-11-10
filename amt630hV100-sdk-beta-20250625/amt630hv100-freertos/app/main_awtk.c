@@ -2857,7 +2857,11 @@ static void usb_read_thread(void *para)
 			if (fp) {
 				UpFileHeader header;
 				SysInfo *sysinfo = GetSysInfo();
-				if (ff_fread(&header, 1, sizeof(header), fp) == sizeof(header)) {
+				///< update.bin 大于等于16MB视为非法升级包,拒绝升级
+				if (ff_filelength(fp) >= (16 * 1024 * 1024)) {
+					printf("update file too large(%u bytes >= 16MB), don't update.\n",
+						(unsigned int)ff_filelength(fp));
+				} else if (ff_fread(&header, 1, sizeof(header), fp) == sizeof(header)) {
 					if (header.magic != MKTAG('U', 'P', 'D', 'F')) {
 						printf("Wrong update file, don't update.\n");
 					} else {

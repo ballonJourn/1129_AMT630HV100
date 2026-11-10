@@ -79,7 +79,7 @@
 #define MSG_LONG_PRESS_PARK   1017u
 #define MSG_DRIVING_PARK      1018u
 
-/* 车速门控(>5km/h); TODO: 确认 VEH_SPEED_CURRENT 单位(km/h 还是 0.1km/h) */
+/* 车速门控(>5km/h, ALARM_CMP_GT); 单位已确认 km/h: 0x108 res 0.02443 四舍五入取整 */
 #define SPEED_GATE_SIG    VEH_SPEED_CURRENT
 #define SPEED_GATE_VAL    5
 
@@ -210,10 +210,13 @@ static const alarm_rule_t g_alarm_rules[] = {
       .lamp={ .lamp_id=VEH_CHARGE_STATE, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=0 }, .level=0, .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R15 安全带未系 (车速>5km/h 才鸣, 30s 上限) */
+    /* R15 安全带未系 (车速>5km/h 才鸣, 30s 上限; R 档中断蜂鸣,
+     *  R->D 后按 belt+车速重新评估决定是否重播 30s 循环: R 档期 cond 假=fall
+     *  (重置 played_done), 回 D 后 rise=重新入队, 由门控 fall/rise 天然实现) */
     { .id=15, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_SEATBELT, .cmp=ALARM_CMP_EQ, .trigger_val=1,
-              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GT, .gate_val=SPEED_GATE_VAL,
+              .gate2_sig=VEH_GEAR_POSITION, .gate2_cmp=ALARM_CMP_NE, .gate2_val=0x01 },
       .lamp={ .lamp_id=VEH_SEATBELT, .action=ALARM_LAMP_FLASH, .on_ms=500, .off_ms=500 },
       .tone={ .wav_id=ALARM_WAV_SEATBELT, .loops=0, .max_ms=30000 }, .level=6,
       .prompt={ .type=ALARM_PROMPT_NONE } },
@@ -258,7 +261,7 @@ static const alarm_rule_t g_alarm_rules[] = {
      * R20 车门-左 (车速>5km/h 鸣+提示; 持续至门关/车速<=5) */
     { .id=20, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_LEFT_DOOR_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
-              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GT, .gate_val=SPEED_GATE_VAL },
       .lamp={ .lamp_id=VEH_LEFT_DOOR_AJAR, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=0, .max_ms=0 }, .level=8,
       .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_CLOSE_LEFT_DOOR, .duration_s=30 } },
@@ -266,7 +269,7 @@ static const alarm_rule_t g_alarm_rules[] = {
     /* R21 车门-右 */
     { .id=21, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_RIGHT_DOOR_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
-              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GT, .gate_val=SPEED_GATE_VAL },
       .lamp={ .lamp_id=VEH_RIGHT_DOOR_AJAR, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=0, .max_ms=0 }, .level=8,
       .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_CLOSE_RIGHT_DOOR, .duration_s=30 } },
@@ -274,7 +277,7 @@ static const alarm_rule_t g_alarm_rules[] = {
     /* R22 后背门 */
     { .id=22, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_REAR_TRUNK_AJAR, .cmp=ALARM_CMP_EQ, .trigger_val=1,
-              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GE, .gate_val=SPEED_GATE_VAL },
+              .gate_sig=SPEED_GATE_SIG, .gate_cmp=ALARM_CMP_GT, .gate_val=SPEED_GATE_VAL },
       .lamp={ .lamp_id=VEH_REAR_TRUNK_AJAR, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=ALARM_WAV_600_1, .loops=0, .max_ms=0 }, .level=8,
       .prompt={ .type=ALARM_PROMPT_OP, .msg_id=MSG_CLOSE_TRUNK, .duration_s=30 } },
@@ -400,6 +403,7 @@ static bool cmp_eval(int32_t v, alarm_cmp_e cmp, int32_t a, int32_t b)
         case ALARM_CMP_EQ:     return v == a;
         case ALARM_CMP_NE:     return v != a;
         case ALARM_CMP_GE:     return v >= a;
+        case ALARM_CMP_GT:     return v > a;
         case ALARM_CMP_LE:     return v <= a;
         case ALARM_CMP_RANGE:  return (v >= a) && (v <= b);
         case ALARM_CMP_BIT:    return (v & a) != 0;
@@ -419,6 +423,10 @@ static bool eval_cond(const alarm_cond_t *c)
     if (hit && c->gate_sig != 0) {
         int32_t g = vehicle_get_data(c->gate_sig);
         hit = cmp_eval(g, c->gate_cmp, c->gate_val, 0);
+    }
+    if (hit && c->gate2_sig != 0) {
+        int32_t g2 = vehicle_get_data(c->gate2_sig);
+        hit = cmp_eval(g2, c->gate2_cmp, c->gate2_val, 0);
     }
     return hit;
 }

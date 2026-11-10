@@ -113,6 +113,7 @@ typedef enum {
     ALARM_CMP_EQ = 0,               /*!< sig == trigger_val 触发; 否则取消 */
     ALARM_CMP_NE,                   /*!< sig != trigger_val 触发 */
     ALARM_CMP_GE,                   /*!< sig >= trigger_val 触发 */
+    ALARM_CMP_GT,                   /*!< sig >  trigger_val 触发 */
     ALARM_CMP_LE,                   /*!< sig <= trigger_val 触发 */
     ALARM_CMP_RANGE,                /*!< trigger_val <= sig <= cancel_val 触发 */
     ALARM_CMP_BIT,                  /*!< (sig & trigger_val) != 0 触发 */
@@ -127,6 +128,10 @@ typedef struct {
     veh_data_e    gate_sig;         /*!< 0 = 无门控 */
     alarm_cmp_e   gate_cmp;
     int32_t       gate_val;
+    /* 可选第二门控 (与 gate 同时成立条件才真; 如 R15 安全带在 R 档抑制) */
+    veh_data_e    gate2_sig;        /*!< 0 = 无第二门控 */
+    alarm_cmp_e   gate2_cmp;
+    int32_t       gate2_val;
 } alarm_cond_t;
 
 /* ---- 规则表条目(按值持有, 表项自包含, 无需外部 static 实例) ---- */

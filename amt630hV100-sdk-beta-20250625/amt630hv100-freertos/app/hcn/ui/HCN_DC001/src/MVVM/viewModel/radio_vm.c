@@ -114,6 +114,10 @@ ret_t radio_vm_station_select(int8_t index) {
     return radio_model_station_select(index);
 }
 
+ret_t radio_vm_save_preset(uint8_t preset) {
+    return radio_model_save_preset(preset);
+}
+
 ret_t radio_vm_station_step(int8_t dir) {
     return radio_model_station_step(dir);
 }

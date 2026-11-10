@@ -20,6 +20,11 @@ int vehicle_radio_load_preset(uint8_t preset) {
     return send_mcu_radio_load_preset(preset);
 }
 
+int vehicle_radio_save_preset(uint8_t preset) {
+    // 长按列表项存台：当前频点写入指定预设位（0x9403），新表由快照回流
+    return send_mcu_radio_save_preset(preset);
+}
+
 int vehicle_radio_request_info(void) {
     // 主动获取 Tuner 频率与预设表（应答 0x1801/0x1802）
     int ret = send_mcu_radio_get_tuner_info();
@@ -130,6 +135,21 @@ int vehicle_radio_load_preset(uint8_t preset) {
     g_sim_scan = false;
     g_sim.status = UART_RADIO_ST_ST;
     g_sim.freq = g_sim.preset_freq[preset - 1];
+    g_sim.preset = preset;
+    return 0;
+}
+
+int vehicle_radio_save_preset(uint8_t preset) {
+    // 模拟 0x9403：当前频点写入指定预设位；存到现有台数之外的空位时预设表扩到该台号
+    // （等价 MCU 行为：0x9403 存台后 0x1802 上报的 preset_num/preset_freq 更新）
+    if (!g_sim_inited) sim_init();
+    if (preset < 1 || preset > UART_RADIO_PRESET_NUM_MAX) return -1;
+    g_sim_scan = false;
+    g_sim.status = UART_RADIO_ST_ST;
+    if (preset > g_sim.preset_num) {
+        g_sim.preset_num = preset;
+    }
+    g_sim.preset_freq[preset - 1] = g_sim.freq;
     g_sim.preset = preset;
     return 0;
 }

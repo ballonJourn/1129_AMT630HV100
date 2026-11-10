@@ -196,6 +196,12 @@ ret_t radio_model_station_select(int8_t index) {
     return (vehicle_radio_load_preset((uint8_t)(index + 1)) == 0) ? RET_OK : RET_FAIL;
 }
 
+ret_t radio_model_save_preset(uint8_t preset) {
+    // 存预设台 0x9403：长按列表项把当前频点写入该台号
+    if (preset < 1 || preset > RADIO_STATION_MAX) return RET_BAD_PARAMS;
+    return (vehicle_radio_save_preset(preset) == 0) ? RET_OK : RET_FAIL;
+}
+
 ret_t radio_model_station_step(int8_t dir) {
     // SEEK 语义由 MCU 执行（向高/低频点搜到台停），模型频率经轮询回流
     uint8_t key = (dir > 0) ? (uint8_t)UART_RADIO_KEY_SEEK_UP

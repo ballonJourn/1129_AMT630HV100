@@ -14,6 +14,7 @@
 #include "uart_communicate/hcn_uart_radio.h"
 #else
 /* ---- PC 桩：镜像协议头中 UI 用到的类型/常量（逐项与 hcn_uart_radio.h 一致） ---- */
+#define UART_RADIO_PRESET_NUM_MAX (18)
 #define UART_RADIO_PRESET_FREQ_MAX (18)
 #define UART_RADIO_ST_AS    (0x01)  ///< AS status: 0-No AS 1-In AS
 #define UART_RADIO_ST_PS    (0x02)  ///< PS status: 0-No PS 1-In PS
@@ -52,6 +53,7 @@ const uart_radio_info_t* vehicle_radio_get_info(void);      // 收音信息快�
 int vehicle_radio_set_freq(uint16_t freq);                  // 0x9401 设频(10kHz,FM 8750-10800)
 int vehicle_radio_ts_event(uint8_t key);                    // 0x9402 TS键(SEEK/SCAN/STOP...)
 int vehicle_radio_load_preset(uint8_t preset);              // 0x9404 取预设台(1-18)
+int vehicle_radio_save_preset(uint8_t preset);              // 0x9403 存当前频点到预设台(1-18)
 int vehicle_radio_request_info(void);                       // 0x9405+0x9406 主动请求快照(未收到上报时)
 
 #endif // VEHICLE_RADIO_H

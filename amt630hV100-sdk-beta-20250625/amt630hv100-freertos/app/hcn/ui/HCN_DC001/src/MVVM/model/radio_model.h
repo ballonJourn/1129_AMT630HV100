@@ -67,6 +67,7 @@ ret_t radio_model_scan_start(void);               // 浏览搜台：直接发 SC
 ret_t radio_model_play_toggle(void);              // 播放/停止（生效后经预留串口接口下发 MCU）
 ret_t radio_model_mcu_play_cmd(bool_t play);      // 预留：播放态下发 MCU（串口协议定后实现）
 ret_t radio_model_station_select(int8_t index);   // 点选列表中的电台（0x9404 取预设台）
+ret_t radio_model_save_preset(uint8_t preset);    // 当前频点存为预设台（0x9403，长按列表项触发）
 ret_t radio_model_station_step(int8_t dir);       // 上一台(dir<0)/下一台(dir>0)（0x9402 SEEK_DOWN/UP）
 
 END_C_DECLS

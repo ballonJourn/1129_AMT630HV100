@@ -26,6 +26,7 @@ ret_t radio_vm_scan_toggle(void);              // 搜索 开始/停止（SCAN/ST
 ret_t radio_vm_scan_start(void);               // 搜索：直接开始（页签/搜索入口共用）
 ret_t radio_vm_play_toggle(void);              // 播放/停止（预留 MCU 串口指令，与搜台无关）
 ret_t radio_vm_station_select(int8_t index);   // 点选电台（0x9404 取预设台）
+ret_t radio_vm_save_preset(uint8_t preset);    // 当前频点存为预设台（0x9403，长按列表项触发）
 ret_t radio_vm_station_step(int8_t dir);       // 上一台(dir<0)/下一台(dir>0)（SEEK_DOWN/UP）
 
 radio_band_e         radio_vm_get_band(void);

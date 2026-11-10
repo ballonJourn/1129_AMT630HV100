@@ -72,6 +72,13 @@ static ret_t on_row(void* ctx, event_t* e) {
     return radio_vm_station_select((int8_t)(intptr_t)ctx);
 }
 
+// 长按列表项：当前频点存为该台号预设（列表索引 0 起 → 协议台号 1-18），
+// 新预设表由快照 0x1802 回流经 LIST 事件重灌
+static ret_t on_row_long_press(void* ctx, event_t* e) {
+    (void)e;
+    return radio_vm_save_preset((uint8_t)((intptr_t)ctx + 1));
+}
+
 // ---- 弹层页签与换页 ---------------------------------------------------------
 
 // 页签图标态：当前页 normal 用 p 变体（pressed/focused 恒 p，见 XML）
@@ -102,51 +109,85 @@ static ret_t on_search_tab(void* ctx, event_t* e) {
 static ret_t on_tap_tab(void* ctx, event_t* e) { (void)ctx; (void)e; return show_page(1); }
 
 // ---- 调频页：四位滚轮 <-> model 频率 ----------------------------------------
+static char s_ts_opts[4][16];   // 各轮选项串缓存：与目标一致则不重建（避免打断滚动位置）
 
-// 四位滚轮 → model 频率：FM 显示值×0.1MHz（夹 87.5~108.0），AM 整数 kHz（夹 531~1629）
-static uint16_t compose_freq(void) {
-    int32_t v = 0;
-    int32_t d[4] = {0, 0, 0, 0};
+
+static void ts_read_digits(int32_t d[4]) {
     uint8_t i = 0;
     for (i = 0; i < 4; i++) {
-        if (s_ts[i] != NULL) d[i] = (int32_t)widget_get_value(s_ts[i]);
+        d[i] = (s_ts[i] != NULL) ? (int32_t)widget_get_value(s_ts[i]) : 0;
+        if (d[i] < 0) d[i] = 0;
     }
-    v = d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3];
-    if (radio_vm_get_band() == RADIO_BAND_FM) {
-        if (v < RADIO_FM_MIN / 10) v = RADIO_FM_MIN / 10;
-        if (v > RADIO_FM_MAX / 10) v = RADIO_FM_MAX / 10;
-        return (uint16_t)(v * 10);   // 0.1MHz 显示值 → 0.01MHz 量纲
-    }
-    if (v < RADIO_AM_MIN) v = RADIO_AM_MIN;
-    if (v > RADIO_AM_MAX) v = RADIO_AM_MAX;
-    return (uint16_t)v;
 }
 
+static void sync_ts_options(int32_t d[4]) {
+    radio_band_e band = radio_vm_get_band();
+    int32_t vmin = (band == RADIO_BAND_FM) ? RADIO_FM_MIN / 10 : RADIO_AM_MIN;
+    int32_t vmax = (band == RADIO_BAND_FM) ? RADIO_FM_MAX / 10 : RADIO_AM_MAX;
+    const int32_t w[4] = {1000, 100, 10, 1};
+    char opts[16];
+    uint8_t i = 0;
+    uint8_t j = 0;
+    for (i = 0; i < 4; i++) {
+        int32_t base = 0;
+        int32_t lo = 0;
+        int32_t hi = 9;
+        for (j = 0; j < i; j++) base += d[j] * w[j];
+        while (hi > 0 && base + hi * w[i] > vmax) {
+            hi--;
+        }
+        while (lo < 9 && base + lo * w[i] + (w[i] - 1) < vmin) { // 用最大补全（低位全补9）
+            lo++;
+        }
+        if (d[i] < lo || d[i] > hi) {
+            d[i] = lo;   /* 越界位回退到允许区间最小值 */
+        }
+        tk_snprintf(opts, sizeof(opts), lo == hi ? "%d" : "%d-%d", lo, hi);
+        if (s_ts[i] != NULL) {
+            if (!tk_str_eq(opts, s_ts_opts[i])) {
+                text_selector_set_options(s_ts[i], opts);
+                tk_strncpy(s_ts_opts[i], opts, sizeof(s_ts_opts[i]) - 1);
+            }
+            if ((int32_t)widget_get_value(s_ts[i]) != d[i]) {
+                widget_set_prop_int(s_ts[i], WIDGET_PROP_VALUE, d[i]);
+            }
+        }
+    }
+}
+
+// 滚轮调整（用户滚动）：读各位数字 → 重建低位选项/纠正越界位 → 组合频率回写 model
+// （sync_ts_options 内部 set_value 触发的 VALUE_CHANGED 由 s_ts_syncing 抑制）
 static ret_t on_ts_changed(void* ctx, event_t* e) {
+    int32_t d[4] = {0, 0, 0, 0};
+    radio_band_e band = radio_vm_get_band();
+    int32_t v = 0;
     (void)ctx; (void)e;
     if (s_ts_syncing) return RET_OK;   // 程序回填触发的 VALUE_CHANGED 不回写 model
-    return radio_vm_tune(compose_freq());
+    ts_read_digits(d);
+    printf("on_ts_changed: %d %d %d %d\n", d[0], d[1], d[2], d[3]);
+    s_ts_syncing = TRUE;
+    sync_ts_options(d);
+    printf("on_ts_changed after: %d %d %d %d\n", d[0], d[1], d[2], d[3]);
+    s_ts_syncing = FALSE;
+    v = d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3];
+    return radio_vm_tune((uint16_t)((band == RADIO_BAND_FM) ? v * 10 : v));
 }
 
-// model 频率 → 四位滚轮回填（仅开弹层/换频段时调用；FREQ 事件不回写，避免与用户滚动打架）
+// model 频率 → 四位滚轮回填（仅开弹层/换频段时调用；FREQ 事件不回写，避免与用户滚动打架）。
+// model 频率已在区间内，选项按其数字重建、各位原值回选。
 static void sync_selectors(void) {
     const radio_model_t* m = radio_vm_get_data();
     int32_t v = 0;
-    int32_t d[4];
-    uint8_t i = 0;
+    int32_t d[4] = {0, 0, 0, 0};
 
     if (s_ts[0] == NULL) return;
-    s_ts_syncing = TRUE;
     v = (m->band == RADIO_BAND_FM) ? (int32_t)(m->freq / 10) : (int32_t)m->freq;
     d[0] = v / 1000;
     d[1] = v / 100 % 10;
     d[2] = v / 10 % 10;
     d[3] = v % 10;
-    for (i = 0; i < 4; i++) {
-        if (s_ts[i] != NULL) {
-            widget_set_prop_int(s_ts[i], WIDGET_PROP_VALUE, d[i]);
-        }
-    }
+    s_ts_syncing = TRUE;
+    sync_ts_options(d);
     s_ts_syncing = FALSE;
 }
 
@@ -216,6 +257,10 @@ static void rebuild_list(void) {
                             ((int8_t)i == m->station_index) ? "radio_menu_item_on" : "radio_menu_item");
         s_rows[i] = row;
         widget_on(row, EVT_CLICK, on_row, (void*)(intptr_t)i);
+        // 长按列表项 2s
+        button_set_enable_long_press(row, TRUE);
+        button_set_long_press_time (row, 2000);   
+        widget_on(row, EVT_LONG_PRESS, on_row_long_press, (void*)(intptr_t)i);
     }
     for (i = shown; i < RADIO_LIST_MAX; i++) {
         s_rows[i] = NULL;
@@ -250,10 +295,12 @@ static void on_radio_change(void* ctx, const void* value) {
         if (s_last_row_index != radio_vm_get_data()->station_index) {
             refresh_row_styles();
         }
+        // 滚轮跟随频率文本
+        sync_selectors();
         break;
     case RADIO_FIELD_BAND:
         refresh_freq();
-        refresh_tune_page();   // 单位/小数点/滚轮回填；列表重灌由随之而来的 LIST 事件驱动
+        refresh_tune_page();   // 单位/小数点切换；滚轮回填由紧随的 FREQ 事件完成
         break;
     case RADIO_FIELD_LIST:
         rebuild_list();
@@ -371,5 +418,6 @@ ret_t radio_view_deinit(void) {
     for (i = 0; i < RADIO_LIST_MAX; i++) s_rows[i] = NULL;
     s_last_row_index = -2;
     s_ts_syncing = FALSE;
+    memset(s_ts_opts, 0x00, sizeof(s_ts_opts));
     return RET_OK;
 }

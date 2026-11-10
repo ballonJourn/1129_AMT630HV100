@@ -115,7 +115,7 @@
   <!-- ===== 中央仪表 ===== -->
   <!-- ===== 右面板（右列按钮驱动） ===== -->
   <!-- ===== 设置（隐藏，设置模式显示） ===== -->
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
     <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
       <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>
@@ -155,11 +155,11 @@
         </view>
         <view name="st_pg_system" x="0" y="0" w="100%" h="100%">
           <label name="st_sys_sn_label" x="10" y="10" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_sn"/>
-          <label name="st_sys_sn" x="10" y="46" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="WDW454A56WD4A56"/>
+          <label name="st_sys_sn" x="10" y="46" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="--"/>
           <label name="st_sys_mcu_label" x="10" y="100" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_mcu_ver"/>
-          <label name="st_sys_mcu" x="10" y="136" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="SS522MCU_EES_28"/>
+          <label name="st_sys_mcu" x="10" y="136" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="--"/>
           <label name="st_sys_ver_label" x="10" y="190" w="200" h="36" style="panel_tip" style:normal:font_size="30" style:normal:text_align_h="left" tr_text="st_sw_ver"/>
-          <label name="st_sys_ver" x="10" y="226" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="V1.1"/>
+          <label name="st_sys_ver" x="10" y="226" w="480" h="40" style="panel_text" style:normal:font_size="30" style:normal:text_align_h="left" text="--"/>
           <button name="st_sys_hidden" x="10" y="197" w="480" h="79" focusable="false" style:normal:bg_color="#00000000" style:normal:border_color="#00000000" style:normal:text_color="#00000000" style:pressed:border_color="#00000000" style:pressed:text_color="#00000000" style:pressed:bg_color="#00000000" style:over:border_color="#00000000" style:over:text_color="#00000000" style:over:bg_color="#00000000" style:focused:border_color="#00000000" style:focused:bg_color="#00000000"/>
         </view>
         <view name="st_pg_time" x="0" y="0" w="100%" h="100%">
@@ -199,7 +199,7 @@
        左半为 rs_radio_page 复刻（弹层自包含：展开时 lp_slider/dash_view/rp_slider 整体隐藏，
        见 mode_ctrl 联动），右半面板分列表/调频两页；显隐由 mode_ctrl overlay_set_active 管理
        （隐藏时同步 sensitive=false） ===== -->
-  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true" disg:hide="true">
+  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true">
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>
@@ -212,11 +212,11 @@
         <!-- 调频页：近实底遮罩条盖住底图列表网格线（设计图1.3.2无网格），四位滚轮调频 -->
         <view name="rs_pg_tune" x="0" y="0" w="100%" h="100%">
           <view name="rs_tune_bg" x="0" y="0" w="307" h="320" style:normal:bg_color="#FFFFFFF2" style:normal:border_color="#C9BFF0" style:normal:border_width="2" style:normal:border="top|bottom" disg:hide="true" visible="false"/>
-          <text_selector name="rs_ts_1" visible_nr="3" loop_options="false" x="17" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-1"/>
-          <text_selector name="rs_ts_2" visible_nr="3" loop_options="false" x="75" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-9"/>
+          <text_selector name="rs_ts_1" visible_nr="3" loop_options="false" x="17" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" enable_value_animator="false" options="0-1"/>
+          <text_selector name="rs_ts_2" visible_nr="3" loop_options="false" x="75" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" enable_value_animator="false" options="0-9"/>
           <label name="rs_dot" x="181" y="128" w="16" h="36" style="panel_text" style:normal:font_size="35" text="."/>
-          <text_selector name="rs_ts_3" visible_nr="3" loop_options="false" x="132" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-9"/>
-          <text_selector name="rs_ts_4" visible_nr="3" loop_options="false" x="201" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" options="0-9"/>
+          <text_selector name="rs_ts_3" visible_nr="3" loop_options="false" x="132" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" animating_time="500" enable_value_animator="false" options="0-9"/>
+          <text_selector name="rs_ts_4" visible_nr="3" loop_options="false" x="201" y="55" w="49" h="182" style="rs_ts" style:normal:font_size="30" style:normal:highlight_font_size="35" enable_value_animator="false" options="0-9"/>
           <label name="rs_unit" x="250" y="128" w="45" h="36" style="panel_text" text="MHz"/>
         </view>
       </slide_view>

@@ -14,7 +14,6 @@ typedef enum {
     ST_PAGE_DISPLAY,
     ST_PAGE_SYSTEM,
     ST_PAGE_TIME,
-    ST_PAGE_ALARM,
     ST_PAGE_BRIGHT,
     ST_PAGE_REGEN,
     ST_PAGE_UNIT,

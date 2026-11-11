@@ -501,11 +501,6 @@ CarPlay利用のため</language>
   <language name="en_US">Time</language>
   <language name="ja_JP">時刻</language>
 </string>
-<string name="st_alarm">
-  <language name="zh_CN">防盗报警器</language>
-  <language name="en_US">Alarm</language>
-  <language name="ja_JP">盗難警報器</language>
-</string>
 <string name="st_bright">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>
@@ -540,11 +535,6 @@ CarPlay利用のため</language>
   <language name="zh_CN">系统</language>
   <language name="en_US">System</language>
   <language name="ja_JP">システム</language>
-</string>
-<string name="st_alarm_title">
-  <language name="zh_CN">防盗报警器</language>
-  <language name="en_US">Alarm</language>
-  <language name="ja_JP">盗難警報器</language>
 </string>
 <string name="st_bright_title">
   <language name="zh_CN">亮度调节</language>
@@ -605,16 +595,6 @@ CarPlay利用のため</language>
   <language name="zh_CN">未连接</language>
   <language name="en_US">Disconnected</language>
   <language name="ja_JP">未接続</language>
-</string>
-<string name="st_low">
-  <language name="zh_CN">低</language>
-  <language name="en_US">Low</language>
-  <language name="ja_JP">低</language>
-</string>
-<string name="st_high">
-  <language name="zh_CN">高</language>
-  <language name="en_US">High</language>
-  <language name="ja_JP">高</language>
 </string>
 <string name="st_sn">
   <language name="zh_CN">序列号</language>

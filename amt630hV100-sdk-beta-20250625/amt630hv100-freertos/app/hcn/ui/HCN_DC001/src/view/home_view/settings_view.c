@@ -21,21 +21,19 @@
 static const char* const s_menu_names[ST_PAGE_MAX] = {
     "st_menu_lang", "st_menu_sound", "st_menu_bt",
     "st_menu_display", "st_menu_system", "st_menu_time",
-    "st_menu_alarm", "st_menu_bright", "st_menu_regen",
-    "st_menu_unit",
+    "st_menu_bright", "st_menu_regen", "st_menu_unit",
 };
 
 /* 内容卡标题 = 字符串资源名（用 locale_info_tr 查词后 set 文本） */
 static const char* const s_page_titles[ST_PAGE_MAX] = {
     "st_lang_title", "st_sound_title", "st_bt_title", "st_display_title",
-    "st_system_title", "st_time_title", "st_alarm_title", "st_bright_title",
+    "st_system_title", "st_time_title", "st_bright_title",
     "st_regen_title", "st_unit_title",
 };
 
 /* 互斥选项组：高亮 = opt_pill/opt_pill_on 样式切换 */
 static const char* const s_lang_opts[] = { "st_lang_zh", "st_lang_en", "st_lang_ja" };
 static const char* const s_disp_opts[] = { "st_disp_day", "st_disp_night" };
-static const char* const s_alarm_opts[] = { "st_alarm_off", "st_alarm_low", "st_alarm_high" };
 static const char* const s_brt_opts[] = { "st_brt_1", "st_brt_2", "st_brt_3" };
 static const char* const s_regen_opts[] = { "st_regen_1", "st_regen_2" };
 static const char* const s_unit_opts[] = { "st_unit_mile", "st_unit_km" };
@@ -44,14 +42,13 @@ static const char* const s_unit_opts[] = { "st_unit_mile", "st_unit_km" };
  * 0 st_lang_zh, 1 st_lang_en, 2 st_lang_ja, 3 st_volume_slider, 4 st_bt_switch,
  * 5 st_disp_day, 6 st_disp_night,
  * 7 st_time_12h, 8 st_time_24h,
- * 9 st_alarm_off, 10 st_alarm_low, 11 st_alarm_high,
- * 12 st_brt_1, 13 st_brt_2, 14 st_brt_3,
- * 15 st_regen_1, 16 st_regen_2。
+ * 9 st_brt_1, 10 st_brt_2, 11 st_brt_3,
+ * 12 st_regen_1, 13 st_regen_2, 14 st_unit_mile, 15 st_unit_km。
  * 蓝牙页只留开关可聚焦（当前连接名 st_bt_dev 仅展示，无焦点）；
  * 时间页滚轮不设 focusable（SET 对 text_selector 无动作，避免按键死端，
  * 同收音机调频页取舍；调时靠触摸滚动，按键可切 12h/24h）。
  * -1 = 系统页只有 label，卡内无可聚焦控件，开卡不进卡域（焦点留在菜单域）。 */
-static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 15, 17 };
+static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 14 };
 
 typedef struct {
     const char* name;
@@ -85,18 +82,6 @@ static ret_t on_disp_day(void* ctx, event_t* e) {
 static ret_t on_disp_night(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     return settings_vm_set_display(SETTINGS_DISPLAY_NIGHT);
-}
-static ret_t on_alarm_off(void* ctx, event_t* e) {
-    (void)ctx; (void)e;
-    return settings_vm_set_alarm(SETTINGS_ALARM_OFF);
-}
-static ret_t on_alarm_low(void* ctx, event_t* e) {
-    (void)ctx; (void)e;
-    return settings_vm_set_alarm(SETTINGS_ALARM_LOW);
-}
-static ret_t on_alarm_high(void* ctx, event_t* e) {
-    (void)ctx; (void)e;
-    return settings_vm_set_alarm(SETTINGS_ALARM_HIGH);
 }
 static ret_t on_brt_1(void* ctx, event_t* e) {
     (void)ctx; (void)e;
@@ -143,11 +128,8 @@ static const st_click_map_t s_clicks[] = {
     { "st_bt_switch",  on_bt_toggle  },
     { "st_disp_day",   on_disp_day   },
     { "st_disp_night", on_disp_night },
-    { "st_alarm_off",  on_alarm_off  },
-    { "st_alarm_low",  on_alarm_low  },
     { "st_unit_mile",  on_unit_mile  },
     { "st_unit_km",    on_unit_km    },
-    { "st_alarm_high", on_alarm_high },
     { "st_brt_1",      on_brt_1      },
     { "st_brt_2",      on_brt_2      },
     { "st_brt_3",      on_brt_3      },
@@ -307,9 +289,6 @@ static void refresh_all(void) {
     /* 显示高亮：本 UI 只提供日/夜两项，NIGHT 落第 1 项，DAY/AUTO 兜底落第 0 项 */
     pill_group(s_disp_opts, (uint32_t)(sizeof(s_disp_opts) / sizeof(s_disp_opts[0])),
                (m->display == SETTINGS_DISPLAY_NIGHT) ? 1u : 0u);
-    /* 报警高亮：OFF/LOW/HIGH 枚举值即组内下标（set 时已校验 0-2） */
-    pill_group(s_alarm_opts, (uint32_t)(sizeof(s_alarm_opts) / sizeof(s_alarm_opts[0])),
-               (uint32_t)m->alarm);
     /* 亮度高亮：三档 pill 对应 1/2/3，越界值收敛（<1→1 档，>3→3 档） */
     if (m->brightness >= 3) {
         brt_on = 2;

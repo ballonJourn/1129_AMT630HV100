@@ -111,11 +111,7 @@
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
-  <!-- ===== 左面板（dock 驱动） ===== -->
-  <!-- ===== 中央仪表 ===== -->
-  <!-- ===== 右面板（右列按钮驱动） ===== -->
-  <!-- ===== 设置（隐藏，设置模式显示） ===== -->
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
     <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
       <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>
@@ -124,10 +120,9 @@
       <button name="st_menu_display" w="200" h="56" y="180" style="st_menu_item" focusable="true" tr_text="st_display"/>
       <button name="st_menu_system" w="200" h="56" y="240" style="st_menu_item" focusable="true" tr_text="st_system"/>
       <button name="st_menu_time" w="200" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_time"/>
-      <button name="st_menu_alarm" w="200" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_alarm"/>
-      <button name="st_menu_bright" w="200" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_bright"/>
-      <button name="st_menu_regen" w="200" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_regen"/>
-      <button name="st_menu_unit" w="200" h="56" y="540" style="st_menu_item" focusable="true" tr_text="st_unit"/>
+      <button name="st_menu_bright" w="200" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_bright"/>
+      <button name="st_menu_regen" w="200" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_regen"/>
+      <button name="st_menu_unit" w="200" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_unit"/>
     </scroll_view>
     <image name="st_menu_down" x="101" y="402" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
     <view name="st_card" x="229" y="18" w="620" h="400" style:normal:bg_image="setting_bg" style:normal:bg_image_draw_type="default">
@@ -171,11 +166,6 @@
           <label name="st_time_colon" x="240" y="140" w="30" h="50" style="st_title" style:normal:font_size="44" text=":"/>
           <text_selector name="st_time_min" visible_nr="3" loop_options="true" x="270" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59"/>
         </view>
-        <view name="st_pg_alarm" x="0" y="0" w="100%" h="100%">
-          <button name="st_alarm_off" x="15" y="4" w="492" h="76" style="opt_pill_on" focusable="true" tr_text="ac_off"/>
-          <button name="st_alarm_low" x="15" y="92" w="492" h="76" style="opt_pill" focusable="true" tr_text="st_low"/>
-          <button name="st_alarm_high" x="15" y="180" w="492" h="76" style="opt_pill" focusable="true" tr_text="st_high"/>
-        </view>
         <view name="st_pg_bright" x="0" y="0" w="100%" h="100%">
           <button name="st_brt_1" x="15" y="4" w="492" h="76" style="opt_pill_on" focusable="true" text="1"/>
           <button name="st_brt_2" x="15" y="92" w="492" h="76" style="opt_pill" focusable="true" text="2"/>
@@ -192,14 +182,7 @@
       </slide_view>
     </view>
   </view>
-  <!-- ===== 收音机展开弹层（运行时隐藏）：容器 x=90..932 即 modal 区（本 SDK find_target 不查
-       visible，容器覆盖区吞触摸；右边界 932 让开 right_col——弹层开着右列仍可点，点按语义=
-       关弹层并执行，见 ui_state_model 不变量；dock 列同理可达，收音机再点=开关弹层）。
-       容器无命中子控件时 find_target 兜底返回容器自身，空点同样被吞，故无需遮罩控件。
-       左半为 rs_radio_page 复刻（弹层自包含：展开时 lp_slider/dash_view/rp_slider 整体隐藏，
-       见 mode_ctrl 联动），右半面板分列表/调频两页；显隐由 mode_ctrl overlay_set_active 管理
-       （隐藏时同步 sensitive=false） ===== -->
-  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true">
+  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true" disg:hide="true">
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>

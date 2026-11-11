@@ -112,19 +112,19 @@
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
   <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
-    <image name="st_menu_up" x="101" y="0" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
-    <scroll_view name="st_menu_scroll" x="19" y="29" w="200" h="360" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
-      <button name="st_menu_lang" w="200" h="56" style="st_menu_item_on" focusable="true" style:normal:font_size="38" tr_text="st_lang"/>
-      <button name="st_menu_sound" w="200" h="56" y="60" style="st_menu_item" focusable="true" tr_text="st_sound"/>
-      <button name="st_menu_bt" w="200" h="56" y="120" style="st_menu_item" focusable="true" tr_text="st_bt"/>
-      <button name="st_menu_display" w="200" h="56" y="180" style="st_menu_item" focusable="true" tr_text="st_display"/>
-      <button name="st_menu_system" w="200" h="56" y="240" style="st_menu_item" focusable="true" tr_text="st_system"/>
-      <button name="st_menu_time" w="200" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_time"/>
-      <button name="st_menu_bright" w="200" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_bright"/>
-      <button name="st_menu_regen" w="200" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_regen"/>
-      <button name="st_menu_unit" w="200" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_unit"/>
+    <image name="st_menu_up" x="94" y="25" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
+    <scroll_view name="st_menu_scroll" x="3" y="68" w="219" h="300" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
+      <button name="st_menu_lang" w="219" h="56" style="st_menu_item" focusable="true" style:normal:font_size="45" tr_text="st_lang"/>
+      <button name="st_menu_sound" w="219" h="56" y="60" style="st_menu_item" focusable="true" tr_text="st_sound"/>
+      <button name="st_menu_bt" w="219" h="56" y="120" style="st_menu_item" focusable="true" tr_text="st_bt"/>
+      <button name="st_menu_display" w="219" h="56" y="180" style="st_menu_item" focusable="true" tr_text="st_display"/>
+      <button name="st_menu_system" w="219" h="56" y="240" style="st_menu_item" focusable="true" tr_text="st_system"/>
+      <button name="st_menu_time" w="219" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_time"/>
+      <button name="st_menu_bright" w="219" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_bright"/>
+      <button name="st_menu_regen" w="219" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_regen"/>
+      <button name="st_menu_unit" w="219" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_unit"/>
     </scroll_view>
-    <image name="st_menu_down" x="101" y="402" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
+    <image name="st_menu_down" x="94" y="394" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
     <view name="st_card" x="229" y="18" w="620" h="400" style:normal:bg_image="setting_bg" style:normal:bg_image_draw_type="default">
       <label name="st_card_title" x="50" y="20" w="490" h="48" style="st_title" tr_text="st_lang_title"/>
       <image name="st_card_line" x="40" y="78" w="510" h="2" image="setting_line"/>
@@ -141,8 +141,8 @@
         <view name="st_pg_bt" x="0" y="0" w="100%" h="100%">
           <label name="st_bt_label" x="10" y="8" w="93" h="44" style="panel_text" tr_text="st_bt"/>
           <button name="st_bt_switch" x="410" y="4" w="90" h="52" style="icon_btn" style:normal:icon="icon_switch_on" style:pressed:icon="icon_switch_on" style:focused:icon="icon_switch_on" focusable="true" style:pressed:bg_color="#00000000"/>
-          <label name="st_bt_local" x="111" y="10" w="288" h="40" style="panel_text" style:normal:font_name="default_2"/>
-          <label name="st_bt_dev" x="15" y="90" w="492" h="76" style="panel_tip" visible="true" style:normal:font_name="default_2" style:normal:bg_image="setting_selected" style:normal:bg_image_draw_type="scale" style:normal:font_size="30"/>
+          <label name="st_bt_local" x="103" y="10" w="296" h="42" style="panel_text" style:normal:font_name="default_2" line_wrap="true" word_wrap="true" length="25"/>
+          <label name="st_bt_dev" x="15" y="90" w="492" h="76" style="panel_tip" visible="true" style:normal:font_name="default_2" style:normal:bg_image="setting_selected" style:normal:bg_image_draw_type="scale" style:normal:font_size="35" style:normal:text_color="#FFFFFF" length="40" line_wrap="true" word_wrap="true"/>
         </view>
         <view name="st_pg_display" x="0" y="0" w="100%" h="100%">
           <button name="st_disp_day" x="15" y="20" w="492" h="76" style="opt_pill_on" focusable="true" tr_text="st_day"/>
@@ -183,7 +183,7 @@
       </slide_view>
     </view>
   </view>
-  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true" disg:hide="true">
+  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true">
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>

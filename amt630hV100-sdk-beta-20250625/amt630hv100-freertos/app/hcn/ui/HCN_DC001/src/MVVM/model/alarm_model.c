@@ -95,12 +95,13 @@ typedef struct {
     bool_t   active;
     bool_t   done;
     uint32_t remain_ms;  
-    uint32_t seq;        
+    uint32_t seq;
 } alarm_slot_t;
 
 static bool_t             g_t_init = FALSE;
 static alarm_slot_t       s_slots[ALA_DESC_NUM];
 static const alarm_desc_t* s_display = NULL;   /* 当前显示项 */
+static uint64_t           s_display_start = 0; /* 起显时刻 */
 static bool_t             s_paused = FALSE;    /* 展示计时冻结（弹窗不在 home 前台，view 层驱动） */
 static mvvm_emitter_t     g_em;
 static uint32_t           g_timer_id = 0;
@@ -133,6 +134,8 @@ static void arbitrate(void) {
         if (best != NULL && best->duration_ms > 0) {
             uint32_t idx = (uint32_t)(best - s_descs);
             s_slots[idx].remain_ms = best->duration_ms;   /* 新显示项全额起算 */
+            /* 冻结期间上显的项不带起显时刻（0），恢复时从全额 remain 重定基准 */
+            s_display_start = s_paused ? 0 : time_now_ms();
         }
         s_display = best;
         emit_display();
@@ -164,14 +167,16 @@ static void on_model_changed(void* ctx, const void* value) {
 
 static ret_t on_alarm_tick(const timer_info_t* info) {
     (void)info;
-    if (s_paused) return RET_REPEAT;   /* 弹窗不在 home 前台展示：计时冻结 */
+    if (s_paused) return RET_REPEAT;   /* 计时冻结*/
     if (s_display != NULL && s_display->duration_ms > 0) {
         uint32_t idx = (uint32_t)(s_display - s_descs);
-        if (s_slots[idx].remain_ms > ALARM_TICK_MS) {
-            s_slots[idx].remain_ms -= ALARM_TICK_MS;
+        uint32_t elapsed = (uint32_t)(time_now_ms() - s_display_start);
+        if (elapsed < s_display->duration_ms) {
+            s_slots[idx].remain_ms = s_display->duration_ms - elapsed;   /* 真实剩余 */
         } else {
             //播完：移出展示，信号再次变化才重新入队；
             s_slots[idx].done = TRUE;
+            s_display_start = 0;
             arbitrate();
         }
     }
@@ -179,6 +184,21 @@ static ret_t on_alarm_tick(const timer_info_t* info) {
 }
 
 void alarm_model_set_paused(bool_t paused) {
+    uint64_t now = time_now_ms();
+    if (paused == s_paused) return;
+    if (s_display != NULL && s_display->duration_ms > 0) {
+        uint32_t idx = (uint32_t)(s_display - s_descs);
+        if (paused) {
+            /* 冻结：把已流逝时间固化进 remain（起显时刻清 0 作"冻结中"标记） */
+            uint32_t dur = s_display->duration_ms;
+            uint32_t elapsed = (s_display_start != 0) ? (uint32_t)(now - s_display_start) : 0;
+            s_slots[idx].remain_ms = (elapsed < dur) ? (dur - elapsed) : 0;
+            s_display_start = 0;
+        } else if (s_display_start == 0) {
+            /* 恢复：重定起显基准 = 当前时刻 - 暂停前已流逝时长 */
+            s_display_start = now - (uint64_t)(s_display->duration_ms - s_slots[idx].remain_ms);
+        }
+    }
     s_paused = paused;
 }
 
@@ -186,6 +206,7 @@ ret_t alarm_model_init(void) {
     if (g_t_init) return RET_OK;
     memset(s_slots, 0x00, sizeof(s_slots));
     s_display = NULL;
+    s_display_start = 0;
     s_paused = FALSE;
     s_seq_next = 1;
     mvvm_emitter_init(&g_em, "alarm.model");
@@ -205,6 +226,7 @@ void alarm_model_deinit(void) {
         g_timer_id = 0;
     }
     s_display = NULL;   /* deinit 后 get_display 不返回悬垂语义 */
+    s_display_start = 0;
     mvvm_emitter_deinit(&g_em);
     g_t_init = FALSE;
 }

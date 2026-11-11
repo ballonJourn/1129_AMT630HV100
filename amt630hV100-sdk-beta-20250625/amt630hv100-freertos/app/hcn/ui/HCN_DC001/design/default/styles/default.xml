@@ -110,15 +110,15 @@
     <over icon="arrow_up_o"/>
     <pressed icon="arrow_up_p"/>
   </style>
-  <style name="st_menu_item" border_color="#00000000" font_size="38" text_color="#6A6A80">
+  <style name="st_menu_item" border_color="#00000000" font_size="45" text_color="#6A6A80">
     <normal bg_color="#00000000" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#7B68C8" border_width="3" round_radius="10" text_color="#7B68C8"/>
-    <pressed bg_color="#00000000" font_size="40" text_align_h="center" text_align_v="middle"/>
+    <pressed bg_color="#00000000" font_size="47" text_align_h="center" text_align_v="middle"/>
   </style>
-  <style name="st_menu_item_on" border_color="#00000000" font_size="38" text_color="#8E70FF">
+  <style name="st_menu_item_on" border_color="#00000000" font_size="45" text_color="#8E70FF">
     <normal bg_color="#00000000" text_align_h="center" text_align_v="middle"/>
     <focused border_color="#8E70FF" border_width="2" round_radius="10"/>
-    <pressed bg_color="#00000000" font_size="40" text_align_h="center" text_align_v="middle"/>
+    <pressed bg_color="#00000000" font_size="47" text_align_h="center" text_align_v="middle"/>
   </style>
   <style name="st_seg" bg_color="#E6E2F7" font_size="26" text_color="#6A6A80">
     <normal border_color="#00000000" border_width="3" round_radius="22" text_align_h="center" text_align_v="middle"/>

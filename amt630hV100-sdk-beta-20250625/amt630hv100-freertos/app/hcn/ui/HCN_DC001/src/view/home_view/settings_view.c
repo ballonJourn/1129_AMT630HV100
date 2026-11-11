@@ -149,6 +149,7 @@ static widget_t* s_card_title = NULL;
 static widget_t* s_card_slider = NULL;
 static widget_t* s_menu_items[ST_PAGE_MAX];
 static widget_t* s_time_hour = NULL;    // 时间页滚轮：时（options 按制式 00-23/00-11 重建）
+static widget_t* s_time_ampm = NULL;    // 时间页滚轮：上/下午（仅 12h 制显示，value 0=AM 1=PM）
 static widget_t* s_time_min = NULL;     // 时间页滚轮：分（00-59 文本项，value=索引即分钟）
 static bool_t s_wheel_syncing = FALSE;  // 程序回填滚轮时抑制 VALUE_CHANGED 回写 model
 static bool_t s_time_page_active = FALSE;  // 停留在时间设置页：屏蔽外部事件对滚轮的回填抢占
@@ -170,21 +171,7 @@ static void pill_group(const char* const* names, uint32_t num, uint32_t on_index
     }
 }
 
-/* 按制式重建时滚轮 options。
- *
- * 【24h ↔ 12h 转换总则】model/vehicle 内部恒为 24h（0-23），换算只发生在显示/编辑层：
- *   24h → 12h 显示：0→12；1..12 原值；13..23 → 值-12（与顶栏 time_vm convert_hour 同式）
- *   12h → 24h 内部：钟面 D∈{12,01..11} 对应滚轮 value V∈0..11（D==12 即 V==0）；
- *                   实际小时 = V + (raw>=12 ? 12 : 0)——无 AM/PM 选择器，滚轮只调
- *                   半天内的小时，上/下午归属沿用当前时间（见 on_time_wheel_changed）
- *
- * 【为什么 value 还是 0-11】12h 钟面没有"0"但有"12"，两者的都是"那一天的第 0 个
- * 半天小时"——用 V=0 统一编号，显示文本由 options 的 value:text 对翻译（0→"12"）。
- * 这样回填(h=raw%12)/写回(V→实际小时)始终以 value 为准，与显示文本解耦，顶栏
- * convert_hour 渲染同一规则，三处口径一致。
- *
- * 24h：start=0 共 24 项，value 即小时（00..23）。
- * 重建后由 sync_time_wheels 回填当前值；s_wheel_syncing 抑制重建过程的 VALUE_CHANGED */
+
 static void rebuild_time_hour_options(uint8_t fmt) {
     if (s_time_hour == NULL) return;
     s_wheel_syncing = TRUE;
@@ -199,24 +186,22 @@ static void rebuild_time_hour_options(uint8_t fmt) {
     s_wheel_syncing = FALSE;
 }
 
-/* 时间滚轮 ← model 原始时间（24h 量纲）：12h 制下 V = raw%12（0-11 编号，0 即钟面
- * "12"），分不变。仅与滚轮当前值不同才回填（时间 emitter 冒泡含 colon 闪烁 2次/秒，
- * 值相等直接跳过）；s_wheel_syncing 抑制回填期间的 VALUE_CHANGED 回写，
- * 避免"回填→事件→再写 model"回环 */
+
 static void sync_time_wheels(void) {
     int32_t h = 0;
     int32_t m = 0;
+    bool_t is_pm = FALSE;
     if (s_time_hour == NULL || s_time_min == NULL) return;
-    time_vm_get_raw_time(&h, &m);
-    if (s_time_fmt_cache == 1) {
-        h %= 12;   /* 12h 制滚轮 0-11 */
-    }
+    time_vm_get_display_time(&h, &m, &is_pm);
     s_wheel_syncing = TRUE;
     if ((int32_t)widget_get_value(s_time_hour) != h) {
         widget_set_prop_int(s_time_hour, WIDGET_PROP_VALUE, h);
     }
     if ((int32_t)widget_get_value(s_time_min) != m) {
         widget_set_prop_int(s_time_min, WIDGET_PROP_VALUE, m);
+    }
+    if (s_time_ampm != NULL && (int32_t)widget_get_value(s_time_ampm) != (is_pm ? 1 : 0)) {
+        widget_set_prop_int(s_time_ampm, WIDGET_PROP_VALUE, is_pm ? 1 : 0);
     }
     s_wheel_syncing = FALSE;
 }
@@ -323,6 +308,11 @@ static void refresh_all(void) {
                             m->time_format ? "time_12h_selected" : "time_24h_selected");
         widget_set_visible(w, TRUE, FALSE);
     }
+    /* 上/下午选择器：仅 12h 制显示（位置在时滚轮左侧，value 0=AM 1=PM） */
+    w = widget_lookup(s_root, "st_time_ampm", TRUE);
+    if (w != NULL) {
+        widget_set_visible(w, m->time_format == 1, FALSE);
+    }
     /* 时间滚轮：制式变化 → 重建时滚轮范围（12h:00-11 / 24h:00-23）并回填一次；
      * 其余 settings 事件不回填——停留在时间页时不受外部刷新抢占（用户正在调整） */
     if (m->time_format != s_time_fmt_cache) {
@@ -387,26 +377,20 @@ static ret_t on_sys_hidden(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/* 时间滚轮滚动（触摸）→ 实际小时：
- *   24h：V 即小时（0-23）；
- *   12h：实际小时 = V + (raw>=12 ? 12 : 0)——滚轮只编辑半天内的小时（0-11），
- *        上/下午归属沿用当前时间。例：下午 15:30（raw=15）滚到"05"（V=5）→ 写 17:30，
- *        顶栏 convert_hour(17)=05；滚到"12"（V=0）→ 写 12:30，顶栏显示 12。
- * 写回时间 model → vehicle_set_time → time_vm 轮询重发 → 顶栏与本页同步刷新 */
+
 static ret_t on_time_wheel_changed(void* ctx, event_t* e) {
     int32_t h = 0;
     int32_t m = 0;
-    int32_t raw_h = 0;
+    bool_t is_pm = FALSE;
     (void)ctx; (void)e;
     if (s_wheel_syncing) return RET_OK;
     if (s_time_hour == NULL || s_time_min == NULL) return RET_OK;
     h = (int32_t)widget_get_value(s_time_hour);
     m = (int32_t)widget_get_value(s_time_min);
-    if (s_time_fmt_cache == 1) {
-        time_vm_get_raw_time(&raw_h, NULL);
-        h += (raw_h >= 12) ? 12 : 0;
+    if (s_time_ampm != NULL && s_time_fmt_cache == 1) {
+        is_pm = ((int32_t)widget_get_value(s_time_ampm) == 1);
     }
-    return time_vm_set_time(h, m);
+    return time_vm_set_time_ex(h, m, is_pm);
 }
 
 /* 时间 emitter（与顶栏同源，colon 闪烁 2次/秒也会冒泡）：停留在时间设置页时
@@ -487,9 +471,13 @@ ret_t settings_view_init(widget_t* win) {
 
     /* 时间滚轮：滚动即调时（程序回填由 s_wheel_syncing 抑制） */
     s_time_hour = widget_lookup(s_root, "st_time_hour", TRUE);
+    s_time_ampm = widget_lookup(s_root, "st_time_ampm", TRUE);
     s_time_min = widget_lookup(s_root, "st_time_min", TRUE);
     if (s_time_hour != NULL) {
         widget_on(s_time_hour, EVT_VALUE_CHANGED, on_time_wheel_changed, NULL);
+    }
+    if (s_time_ampm != NULL) {
+        widget_on(s_time_ampm, EVT_VALUE_CHANGED, on_time_wheel_changed, NULL);
     }
     if (s_time_min != NULL) {
         widget_on(s_time_min, EVT_VALUE_CHANGED, on_time_wheel_changed, NULL);
@@ -590,10 +578,12 @@ static ret_t settings_view_refresh_sys_text(const char* name, const char* text) 
     if (s_root == NULL || text == NULL) return RET_OK;
     w = widget_lookup(s_root, name, TRUE);
     if (w == NULL) return RET_OK;
+    printf("settings_view_refresh_sys_text: %s = %s\n", name, text);
     return widget_set_text_utf8(w, text);
 }
 
 ret_t settings_view_refresh_sn(const char* sn) {
+    // printf("settings_view_refresh_sn: %s\n", sn);
     return settings_view_refresh_sys_text("st_sys_sn", sn);
 }
 
@@ -612,6 +602,7 @@ ret_t settings_view_deinit(void) {
     s_card_title = NULL;
     s_card_slider = NULL;
     s_time_hour = NULL;
+    s_time_ampm = NULL;
     s_time_min = NULL;
     s_wheel_syncing = FALSE;
     s_time_page_active = FALSE;

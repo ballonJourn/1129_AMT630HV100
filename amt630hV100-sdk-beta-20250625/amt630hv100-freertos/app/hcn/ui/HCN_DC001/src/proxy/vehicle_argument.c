@@ -18,6 +18,11 @@ bool vehicle_get_param_recovery()
     return true ;
 }
 
+#if ON_PC_CACLE
+/* PC 桩：时间制式模拟寄存器（UI 域 0=24h 1=12h），12/24h 切换往返验证用 */
+static uint8_t s_sim_time_format = 0 ;
+#endif
+
 ///< 语言 0:中文 1:英文,预留位
 uint8_t vehicle_get_param_language()
 {
@@ -167,13 +172,16 @@ void vehicle_set_param_carlink_type(uint8_t value)
 
 //时间制式（UI 域：0:24小时制 1:12小时制）。
 //注意 usr_setting_t.time_format 注释为准：0:12小时制 1:24小时制——两域相反，
-//读写各做一次取反换算（消费方 settings_model/time_vm 均按 UI 域，零改动）
+//读写各做一次取反换算
 uint8_t vehicle_get_param_time_format()
 {
     uint8_t value ;
 #if !ON_PC_CACLE
     if (get_hcn_usr_param(HCN_PARAM_TIME_FORMAT, &value) )
         return (uint8_t)!value ;   /* usr 0=12h → UI 1；usr 1=24h → UI 0 */
+#else
+    /* PC 桩：本地模拟寄存器（UI 域），支持 12/24h 制切换往返验证 */
+    return s_sim_time_format ;
 #endif
     return 0 ; ///< 默认24小时制
 }
@@ -181,8 +189,10 @@ uint8_t vehicle_get_param_time_format()
 void vehicle_set_param_time_format(uint8_t value)
 {
 #if !ON_PC_CACLE
-    uint8_t raw = (uint8_t)!value ;  
+    uint8_t raw = (uint8_t)!value ;
     set_hcn_usr_param(HCN_PARAM_TIME_FORMAT, (void*)&raw) ;
+#else
+    s_sim_time_format = (value == 1) ? 1 : 0 ;
 #endif
     return ;
 }

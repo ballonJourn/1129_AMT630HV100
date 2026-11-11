@@ -501,6 +501,16 @@ CarPlay利用のため</language>
   <language name="en_US">Time</language>
   <language name="ja_JP">時刻</language>
 </string>
+<string name="st_am">
+  <language name="zh_CN">上午</language>
+  <language name="en_US">AM</language>
+  <language name="ja_JP">午前</language>
+</string>
+<string name="st_pm">
+  <language name="zh_CN">下午</language>
+  <language name="en_US">PM</language>
+  <language name="ja_JP">午後</language>
+</string>
 <string name="st_bright">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>

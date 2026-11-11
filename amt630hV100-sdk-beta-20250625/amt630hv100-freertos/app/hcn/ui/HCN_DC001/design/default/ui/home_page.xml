@@ -162,9 +162,10 @@
           <button name="st_time_12h" x="302" y="8" w="108" h="44" style="st_seg" focusable="true" visible="false" text="12h"/>
           <button name="st_time_24h" x="414" y="8" w="108" h="44" style="st_seg" focusable="true" visible="false" text="24h"/>
           <image name="st_time_seg_on" x="302" y="3" w="220" h="54" draw_type="scale" image="time_12h_selected" sensitive="false" visible="true"/>
-          <text_selector name="st_time_hour" visible_nr="3" loop_options="true" x="140" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23"/>
+          <text_selector name="st_time_ampm" localize_options="true" visible_nr="3" loop_options="false" x="22" y="70" w="112" h="190" style="st_ts" style:normal:font_name="default_2" style:normal:font_size="28" style:normal:highlight_font_size="34" style:focused:font_size="28" visible="true" enable_value_animator="false" options="0:st_am;1:st_pm"/>
+          <text_selector name="st_time_hour" visible_nr="3" loop_options="true" x="140" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" enable_value_animator="false" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23"/>
           <label name="st_time_colon" x="240" y="140" w="30" h="50" style="st_title" style:normal:font_size="44" text=":"/>
-          <text_selector name="st_time_min" visible_nr="3" loop_options="true" x="270" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59"/>
+          <text_selector name="st_time_min" visible_nr="3" loop_options="true" x="270" y="70" w="100" h="190" style="st_ts" style:normal:font_size="35" style:normal:highlight_font_size="44" style:focused:font_size="35" enable_value_animator="false" options="00;01;02;03;04;05;06;07;08;09;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59"/>
         </view>
         <view name="st_pg_bright" x="0" y="0" w="100%" h="100%">
           <button name="st_brt_1" x="15" y="4" w="492" h="76" style="opt_pill_on" focusable="true" text="1"/>

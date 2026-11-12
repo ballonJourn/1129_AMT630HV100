@@ -27,13 +27,13 @@ static uint64_t s_last_rotate_ms = 0;
 #define CHARGE_ROTATE_PER_MS (6.2831853f / 3000)       /* 3s/圈（想更快改小分母，更慢改大） */
 
 
-static const char* gear_text(dashboard_gear_e g) {
+static const char* gear_image(dashboard_gear_e g) {
     switch (g) {
-    case DASHBOARD_GEAR_PARK:     return "P";
-    case DASHBOARD_GEAR_NEUTRAL:  return "N";
-    case DASHBOARD_GEAR_DRIVE:    return "D";
-    case DASHBOARD_GEAR_REVERSE:  return "R";
-    default: return "--";  
+    case DASHBOARD_GEAR_PARK:     return "icon_p";
+    case DASHBOARD_GEAR_NEUTRAL:  return "icon_n";
+    case DASHBOARD_GEAR_DRIVE:    return "icon_d";
+    case DASHBOARD_GEAR_REVERSE:  return "icon_r";
+    default: return "icon_invaild";
     }
 }
 
@@ -274,7 +274,7 @@ static void on_dash_changed(void* ctx, const void* value) {
         dash_render_power((int32_t)m->power);
     }
     if (ch->field == DASHBOARD_FIELD_GEAR && s_gear != NULL) {
-        widget_set_text_utf8(s_gear, gear_text(m->gear));
+        widget_set_prop_str(s_gear, WIDGET_PROP_IMAGE, gear_image(m->gear));
     }
     if (ch->field == DASHBOARD_FIELD_SIGNALS) {
         charge_sync(m);
@@ -301,7 +301,7 @@ ret_t dash_view_init(widget_t* win) {
     s_ramp_timer = timer_add(on_ramp_tick, NULL, SPEED_RAMP_TICK_MS);
 
     m = dashboard_model_get_data();
-    if (s_gear != NULL) widget_set_text_utf8(s_gear, gear_text(m->gear));
+    if (s_gear != NULL) widget_set_prop_str(s_gear, WIDGET_PROP_IMAGE, gear_image(m->gear));
     dash_set_speed((int32_t)m->speed, TRUE);
     dash_render_power((int32_t)m->power);
     /* 充电防御初始态：开机即充电中/完成则直接进入对应显示 */

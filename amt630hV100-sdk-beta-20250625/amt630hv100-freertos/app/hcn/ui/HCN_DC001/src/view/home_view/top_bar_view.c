@@ -24,17 +24,17 @@ static widget_t* s_top_bar_win = NULL;   /* top_bar 常驻窗口（popup 生命�
 
 static widget_t* s_tb_ready_normal = NULL;   /* 正常态 view（单独 READY 图标） */
 static widget_t* s_tb_ready_overlay = NULL;  /* 覆盖层模式 view（边框+READY小图+档位） */
-static widget_t* s_tb_gear = NULL;           /* 覆盖层模式的档位字母 */
+static widget_t* s_tb_gear = NULL;           /* 覆盖层模式的档位切图 */
 static bool_t s_tb_overlay = FALSE;          /* 当前覆盖层模式（去抖，防重复切显隐） */
 
 /* 档位文本映射与 dash_view.c 的 gear_text 一致（P/N/D/R，无效 --） */
-static const char* tb_gear_text(dashboard_gear_e g) {
+static const char* tb_gear_image(dashboard_gear_e g) {
     switch (g) {
-    case DASHBOARD_GEAR_PARK:    return "P";
-    case DASHBOARD_GEAR_NEUTRAL: return "N";
-    case DASHBOARD_GEAR_DRIVE:   return "D";
-    case DASHBOARD_GEAR_REVERSE: return "R";
-    default: return "--";
+    case DASHBOARD_GEAR_PARK:    return "icon_p_n";
+    case DASHBOARD_GEAR_NEUTRAL: return "icon_n_n";
+    case DASHBOARD_GEAR_DRIVE:   return "icon_d_n";
+    case DASHBOARD_GEAR_REVERSE: return "icon_r_n";
+    default: return "icon_invaild_n";
     }
 }
 
@@ -238,7 +238,7 @@ static void on_dash_changed(void* ctx, const void* value) {
     if (ch->field == DASHBOARD_FIELD_GEAR) {
         /* 仅更新字母；显隐由 tb_ready_sync 按 READY 灯态+覆盖层模式统一控制 */
         if (s_tb_gear != NULL) {
-            widget_set_text_utf8(s_tb_gear, tb_gear_text(m->gear));
+            widget_set_prop_str(s_tb_gear, WIDGET_PROP_IMAGE, tb_gear_image(m->gear));
         }
         return;
     }
@@ -326,7 +326,7 @@ ret_t top_bar_view_init(widget_t* win) {
     tb_apply_time(hour, minute, TRUE);
     tb_render_pack((int32_t)dashboard_model_get_data()->battery);   // 电量条初值+分档色
     if (s_tb_gear != NULL) {
-        widget_set_text_utf8(s_tb_gear, tb_gear_text(dashboard_model_get_data()->gear));
+        widget_set_prop_str(s_tb_gear, WIDGET_PROP_IMAGE, tb_gear_image(dashboard_model_get_data()->gear));
     }
     s_tb_overlay = !tb_overlay_active();  /* 取反强制首次 tb_ready_sync 生效 */
     tb_ready_sync();

@@ -26,8 +26,8 @@
        切换逻辑见 top_bar_view.c tb_ready_sync -->
   <view name="tb_ready_overlay" x="450" y="2" w="130" h="59" visible="false">
     <image name="tb_ready_frame" x="0" y="0" w="130" h="52" image="icon_outline_n"/>
-    <image name="tb_ready_small" x="16" y="20" w="49" h="12" image="icon_ready_small"/>
-    <label name="tb_gear" x="63" y="3" w="57" h="54" style="dash_gear" style:normal:font_size="52" text="--"/>
+    <image name="tb_ready_small" x="18" y="20" w="49" h="12" image="icon_ready_small" draw_type="default"/>
+    <image name="tb_gear" x="76" y="7" w="36" h="36" draw_type="center" image="icon_invaild_n"/>
   </view>
   <image name="tb_arrow_r" x="586" y="5" w="44" h="46" image="icon_right"/>
   <image name="tb_charge" x="640" y="2" w="52" h="52" image="icon_charge_plug" visible="true"/>

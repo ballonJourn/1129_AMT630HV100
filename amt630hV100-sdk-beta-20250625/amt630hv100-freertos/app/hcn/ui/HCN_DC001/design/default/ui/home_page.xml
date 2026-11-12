@@ -67,11 +67,11 @@
     <progress_circle max="360" name="dash_ring" x="0" y="0" w="418" h="418" start_angle="-90" line_width="45" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_progress_n" counter_clock_wise="false" value="0"/>
     <!-- 左环：功率为负（回馈）时显示，从 12 点位逆时针画弧，弧色图 dashboard_regen_n -->
     <progress_circle max="360" name="dash_ring_regen" x="0" y="0" w="418" h="418" start_angle="-90" line_width="45" show_text="false" line_cap="butt" style:normal:fg_color="#00000000" style:normal:bg_color="#00000000" visible="false" style:normal:bg_image="" style:normal:bg_image_draw_type="default" style:normal:text_color="#00000000" style:normal:fg_image="dashboard_regen_n" counter_clock_wise="true" value="0"/>
-    <label name="dash_gear" x="160" y="68" w="100" h="60" style="dash_gear" style:normal:font_size="50" style:normal:border_width="1" text="D"/>
+    <image name="dash_gear" x="186" y="74" w="48" h="48" draw_type="default" image="icon_invaild"/>
     <image_value name="dash_speed_img" x="89" y="132" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
     <label name="dash_unit" x="149" y="288" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
     <!-- 充电状态：首帧光晕图旋转模拟流光（55帧序列帧板端内存不可行，弃用）+ SOC% + 状态文字 -->
-    <image name="dash_charge_anim" x="0" y="0" w="418" h="418" image="__0" visible="false"/>
+    <image name="dash_charge_anim" x="0" y="0" w="418" h="418" image="__0" visible="false" disg:hide="true"/>
     <label name="dash_soc" x="82" y="106" w="256" h="163" style:normal:font_size="125" style:normal:font_name="robot" style:normal:text_align_h="center" style:normal:text_align_v="middle" visible="false" style="bb_value" text="100%"/>
     <label name="dash_charge_status" x="109" y="267" w="200" h="51" style:normal:font_size="50" style:normal:text_align_h="center" style:normal:text_align_v="middle" visible="false" style="bb_value" text="Charging"/>
   </view>
@@ -111,7 +111,7 @@
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
     <image name="st_menu_up" x="94" y="25" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="3" y="68" w="219" h="300" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
       <button name="st_menu_lang" w="219" h="56" style="st_menu_item" focusable="true" style:normal:font_size="45" tr_text="st_lang"/>
@@ -183,7 +183,7 @@
       </slide_view>
     </view>
   </view>
-  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true">
+  <view name="radio_search_view" x="90" y="0" w="842" h="100%" visible="true" sensitive="true" disg:hide="true">
     <view name="rs_panel" x="10" y="142" w="612" h="320" style:normal:bg_image="radio_table_bg_01" style:normal:bg_image_draw_type="default">
       <button name="rs_search_btn" x="225" y="22" w="60" h="60" style="icon_btn" style:normal:icon="icon_search_n" style:pressed:icon="icon_search_p" style:focused:icon="icon_search_p" focusable="true"/>
       <button name="rs_tap_btn" x="225" y="128" w="60" h="60" style="icon_btn" style:normal:icon="icon_tap_n" style:pressed:icon="icon_tap_p" style:focused:icon="icon_tap_p" focusable="true"/>

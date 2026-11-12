@@ -88,6 +88,11 @@ ret_t ui_state_model_set_settings_mode(bool_t on) {
     if (on && g_model.radio_search) {
         ui_state_model_set_radio_search(FALSE);
     }
+
+    // 右列双"聚焦"）；先复位（rp_slider 落回车图页、rc 高亮清掉）再进设置。
+    if (on && g_model.right_panel != UI_RIGHT_CAR) {
+        ui_state_model_set_right_panel(UI_RIGHT_CAR);
+    }
     return ui_state_model_set(UI_FIELD_SETTINGS_MODE, &on);
 }
 

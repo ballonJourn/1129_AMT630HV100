@@ -24,6 +24,8 @@ static int32_t s_cur_speed = 0;
 
 static widget_t* s_body = NULL;       /* hd_body slide_view */
 static widget_t* s_pwd_show = NULL;   /* hd_pwd_show 输入显示框 */
+static widget_t* s_tip = NULL;        /* hd_tip 密码错误/过长提示 */
+static uint32_t  s_tip_timer = 0;     /* 提示消失定时器 */
 static widget_t* s_speed_btns[4] = {0}; /* hd_speed_20/25/40/45 */
 
 /* ---------------- 密码页 ---------------- */
@@ -72,20 +74,57 @@ static ret_t on_symbol(void* ctx, event_t* e) {
     return RET_OK;
 }
 
+static ret_t on_tip_hide(const timer_info_t* info) {
+    (void)info;
+    if (s_tip != NULL) {
+        widget_set_visible(s_tip, FALSE, FALSE);
+    }
+    s_tip_timer = 0;
+    return RET_REMOVE;
+}
+
+static void tip_show(const char* tr_key) {
+    if (s_tip == NULL) return;
+    widget_set_tr_text(s_tip, tr_key);
+    widget_set_visible(s_tip, TRUE, FALSE);
+    if (s_tip_timer != 0) {
+        timer_remove(s_tip_timer);
+    }
+    s_tip_timer = timer_add(on_tip_hide, NULL, 1500);
+}
+
+static void tip_hide(void) {
+    if (s_tip_timer != 0) {
+        timer_remove(s_tip_timer);
+        s_tip_timer = 0;
+    }
+    if (s_tip != NULL) {
+        widget_set_visible(s_tip, FALSE, FALSE);
+    }
+}
+
+static void input_clear(void) {
+    s_input_len = 0;
+    s_input[0] = '\0';
+    input_refresh();
+}
+
 static ret_t on_confirm(void* ctx, event_t* e) {
     (void)ctx;
     (void)e;
     if (tk_str_eq(s_input, PASSWORD)) {
         /* 匹配成功：切车速设置页并复位输入 */
-        s_input_len = 0;
-        s_input[0] = '\0';
-        input_refresh();
+        tip_hide();
+        input_clear();
         slide_view_set_active_ex(s_body, 1, FALSE);
+    } else if (s_input_len > tk_strlen(PASSWORD)) {
+        /* 超过密码长度：提示过长（输入含 #/* 等字符也算长度） */
+        tip_show("hd_pwd_toolong");
+        input_clear();
     } else {
-        /* 不匹配：清空重新输入 */
-        s_input_len = 0;
-        s_input[0] = '\0';
-        input_refresh();
+        /* 不匹配：提示错误并清空重新输入 */
+        tip_show("hd_pwd_wrong");
+        input_clear();
     }
     return RET_OK;
 }
@@ -160,9 +199,21 @@ static ret_t on_mcu_btn_click(void* ctx, event_t* e) {
   return RET_OK;
 }
 
+static ret_t on_back(void* ctx, event_t* e) {
+    (void)ctx;
+    (void)e;
+    return navigator_request_close(HIDDEN_PAGE);
+}
+
 static ret_t on_hidden_page_window_close(void* ctx, event_t* e) {
   // TODO: 在此添加控件事件处理程序代码
     printf("on_hidden_page_window_close\n");
+    /* 提示定时器随窗口销毁 */
+    if (s_tip_timer != 0) {
+        timer_remove(s_tip_timer);
+        s_tip_timer = 0;
+    }
+    s_tip = NULL;
 #if !ON_PC_CACLE
     hcn_usb_mode_set(HCN_USB_MODE_CHARGE_ONLY);
 #endif
@@ -179,6 +230,10 @@ static ret_t visit_init_child(void* ctx, const void* iter) {
     if (name != NULL && *name != '\0') {
         if (tk_str_eq(name, "hd_pwd_show")) {
             s_pwd_show = widget;
+        } else if (tk_str_eq(name, "hd_tip")) {
+            s_tip = widget;
+        } else if (tk_str_eq(name, "hd_back")) {
+            widget_on(widget, EVT_CLICK, on_back, ctx);
         } else if (tk_str_eq(name, "hd_body")) {
             s_body = widget;
         } else if (tk_str_eq(name, "hd_speed_20")) {
@@ -215,6 +270,7 @@ ret_t hidden_page_init(widget_t* win, void* ctx) {
     s_cur_speed = 0;
 
     widget_foreach(win, visit_init_child, win);
+    tip_hide();   /* 每次打开隐藏残留提示 */
 
 
     /* 数字键 1-9/0 统一回调，ctx=键面字符 */

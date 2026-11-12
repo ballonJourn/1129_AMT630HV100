@@ -24,7 +24,7 @@ static float s_rotate_angle = 0;
 static uint64_t s_last_rotate_ms = 0;
 
 #define CHARGE_ROTATE_MS     50                        /* 旋转步进周期（帧率低时自动加大角度步长补偿） */
-#define CHARGE_ROTATE_PER_MS (6.2831853f / 3000)       /* 3s/圈（想更快改小分母，更慢改大） */
+#define CHARGE_ROTATE_PER_MS (6.2831853f / 3000)       /* 3s/圈 */
 
 
 static const char* gear_image(dashboard_gear_e g) {
@@ -136,7 +136,26 @@ static void charge_rotate_stop(bool_t freeze) {
     }
 }
 
+/* 充电光晕随 SOC 分档换图（控件 418×418 与图一致、在 dash_view 内居中，XML 已定）：
+ * [0,10] 红（低电）、(10,20] 黄、(20,100] 绿；SOC 无效兜底绿色 */
+static const char* charge_anim_image(int32_t soc) {
+    if (soc < 0) {
+        return "charging_green";
+    }
+    if (soc <= 10) {
+        return "charging_red";
+    }
+    if (soc <= 20) {
+        return "charging_yellow";
+    }
+    return "charging_green";
+}
+
 static void charge_soc_refresh(const dashboard_model_t* m) {
+    if (s_charge_anim != NULL) {
+        widget_set_prop_str(s_charge_anim, WIDGET_PROP_IMAGE,
+                            charge_anim_image(m->signals[SIG_BCU_StateofCharge]));
+    }
     if (s_soc != NULL) {
         char buf[16];
         tk_snprintf(buf, sizeof(buf), "%d%%", (int)m->signals[SIG_BCU_StateofCharge]);

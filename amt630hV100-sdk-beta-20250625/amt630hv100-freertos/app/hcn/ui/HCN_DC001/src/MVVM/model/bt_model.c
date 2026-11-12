@@ -4,6 +4,7 @@
 #include "proxy/bluetooth_data.h"
 #include "proxy/vehicle_argument.h"
 #include "audio_manage/hcn_audio_manage.h"
+#include "MVVM/viewModel/ui_state_vm.h"
 #include <string.h>
 
 
@@ -15,6 +16,7 @@ static bool_t         g_t_init = FALSE;
 static bt_model_t     g_state;
 static mvvm_emitter_t g_em;
 static uint32_t       g_timer_id = 0;
+static bool_t         s_call_switched = FALSE;   /* 本次来电/去电已自动切电话页*/   
 
 /* 名字同步：源串与快照不同才拷贝（NULL/空 → 空串兜底；比较仍需读源串，
  * 省的是未变化时的写入，稳态零写） */
@@ -73,6 +75,15 @@ static ret_t on_bt_poll(const timer_info_t* info) {
         g_state.in_call = in_call;
         changed = TRUE;
     }
+    /* 来电/去电沿：home 自动切到电话视图—— */
+    if (incoming || in_call) {
+        if (!s_call_switched) {
+            s_call_switched = TRUE;
+            ui_state_vm_set_dock_tab(UI_DOCK_PHONE);
+        }
+    } else {
+        s_call_switched = FALSE;
+    }
     sync_name(g_state.caller_name, (call != NULL) ? call->btCallPerson1 : NULL, &changed);
     sync_name(g_state.caller_number, (call != NULL) ? call->btCallNumber1 : NULL, &changed);
 
@@ -114,6 +125,7 @@ ret_t bt_model_init(void) {
 
     mvvm_emitter_init(&g_em, "bt.model");
     memset(&g_state, 0x00, sizeof(g_state));
+    s_call_switched = FALSE;
 
     g_timer_id = timer_add(on_bt_poll, NULL, BT_MODEL_POLL_MS);
     if (g_timer_id == 0) {                  

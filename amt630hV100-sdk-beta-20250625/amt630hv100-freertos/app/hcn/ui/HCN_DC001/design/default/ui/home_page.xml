@@ -40,17 +40,17 @@
     <!-- 电话页：三态 -->
     <view name="lp_phone_page" x="0" y="0" w="100%" h="100%">
       <view name="lp_phone_incoming" x="0" y="0" w="100%" h="100%" visible="true" disg:hide="true">
-        <label name="lp_phone_num" x="85" y="46" w="203" h="48" style="panel_text" style:normal:font_name="default_2" text=""/>
-        <label name="lp_phone_name" x="95" y="129" w="169" h="36" style="panel_tip" style:normal:font_name="default_2" text="unknown"/>
+        <label name="lp_phone_num" x="85" y="46" w="203" h="48" style="tb_text" style:normal:font_name="default_2" style:normal:font_size="38" text="0737 0000 0000"/>
+        <label name="lp_phone_name" x="85" y="99" w="186" h="68" style="tb_text" style:normal:font_name="default_2" style:normal:font_size="30" word_wrap="true" line_wrap="true" text="unknown"/>
         <button name="lp_phone_accept" x="95" y="200" w="72" h="72" style="icon_btn" style:normal:icon="icon_call_accept_n" style:pressed:icon="icon_call_accept_p" style:focused:icon="icon_call_accept_p" focusable="true"/>
         <button name="lp_phone_end" x="206" y="200" w="72" h="72" style="icon_btn" style:normal:icon="icon_call_end_n" style:pressed:icon="icon_call_end_p" style:focused:icon="icon_call_end_p" focusable="true"/>
       </view>
-      <view name="lp_phone_calling" x="0" y="0" w="100%" h="100%" visible="true" disg:hide="true">
-        <label name="lp_phone_call_tip" x="82" y="66" w="197" h="36" style="panel_tip" style:normal:font_name="default_2" tr_text="phone_calling_tip"/>
-        <button name="lp_phone_call_icon" x="141" y="112" w="78" h="78" style="icon_btn" style:normal:icon="icon_call_end_n" style:pressed:icon="icon_call_end_p" style:focused:icon="icon_call_end_p" focusable="true"/>
-        <label name="lp_phone_call_num" x="82" y="212" w="197" h="44" style="panel_text" style:normal:font_name="default_2" text=""/>
+      <view name="lp_phone_calling" x="0" y="0" w="100%" h="100%" visible="true">
+        <label name="lp_phone_call_num" x="85" y="46" w="203" h="48" style="tb_text" style:normal:font_name="default_2" style:normal:font_size="38" text="0737 0000 0000"/>
+        <label name="lp_phone_call_tip" x="85" y="99" w="186" h="68" style="tb_text" style:normal:font_name="default_2" style:normal:font_size="30" word_wrap="true" line_wrap="true" text="unknown"/>
+        <button name="lp_phone_call_icon" x="147" y="195" w="78" h="78" style="icon_btn" style:normal:icon="icon_call_end_n" style:pressed:icon="icon_call_end_p" style:focused:icon="icon_call_end_p" focusable="true"/>
       </view>
-      <view name="lp_phone_idle" x="0" y="0" w="100%" h="100%" visible="true">
+      <view name="lp_phone_idle" x="0" y="0" w="100%" h="100%" visible="true" disg:hide="true">
         <image name="lp_phone_idle_icon" x="129" y="69" w="100" h="100" draw_type="default" image="icon_call"/>
         <label name="lp_phone_idle_tip" x="86" y="200" w="190" h="47" style="panel_tip" style:normal:font_size="35" tr_text="phone_idle"/>
       </view>
@@ -71,7 +71,7 @@
     <image_value name="dash_speed_img" x="89" y="132" w="240" h="140" image="speed_" format="%d" value="0" max="199" visible="true"/>
     <label name="dash_unit" x="149" y="288" w="123" h="51" style="dash_unit" style:normal:font_name="default" style:normal:font_size="50" text="km/h"/>
     <!-- 充电状态：首帧光晕图旋转模拟流光（55帧序列帧板端内存不可行，弃用）+ SOC% + 状态文字 -->
-    <image name="dash_charge_anim" x="0" y="0" w="418" h="418" image="__0" visible="false" disg:hide="true"/>
+    <image name="dash_charge_anim" x="0" y="0" w="418" h="418" image="charging_green" visible="false" disg:hide="true"/>
     <label name="dash_soc" x="82" y="106" w="256" h="163" style:normal:font_size="125" style:normal:font_name="robot" style:normal:text_align_h="center" style:normal:text_align_v="middle" visible="false" style="bb_value" text="100%"/>
     <label name="dash_charge_status" x="109" y="267" w="200" h="51" style:normal:font_size="50" style:normal:text_align_h="center" style:normal:text_align_v="middle" visible="false" style="bb_value" text="Charging"/>
   </view>
@@ -111,7 +111,7 @@
     <button name="rc_light" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_light_off_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_light_off_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_light_off_n" style:normal:bg_image_draw_type="center"/>
     <button name="rc_settings" h="108" style="dock_item" focusable="true" style:pressed:bg_image="icon_settings_p" style:pressed:bg_image_draw_type="center" style:focused:bg_image="icon_settings_p" style:focused:bg_image_draw_type="center" style:normal:bg_image="icon_settings_n" style:normal:bg_image_draw_type="center"/>
   </view>
-  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true" disg:hide="true">
+  <view name="settings_view" x="85" y="90" w="859" h="420" visible="true">
     <image name="st_menu_up" x="94" y="25" w="36" h="16" draw_type="default" image="setting_page_up_n"/>
     <scroll_view name="st_menu_scroll" x="3" y="68" w="219" h="300" yslidable="true" style:normal:bg_color="#00000000" move_to_page="false" snap_to_page="false" slide_limit_ratio="0">
       <button name="st_menu_lang" w="219" h="56" style="st_menu_item" focusable="true" style:normal:font_size="45" tr_text="st_lang"/>
@@ -135,7 +135,7 @@
           <button name="st_lang_ja" x="15" y="200" w="492" h="76" style="opt_pill" focusable="true" text="日本語"/>
         </view>
         <view name="st_pg_sound" x="0" y="0" w="100%" h="100%">
-          <slider min="0" max="100" name="st_volume_slider" x="15" y="90" w="480" h="64" style="volume_slider" vertical="false" focusable="true" style:normal:icon="volume_thumb" dragger_size="20" bar_size="40" style:pressed:icon="volume_thumb" style:focused:icon="volume_thumb" line_cap="round" style:focused:round_radius="20" style:pressed:round_radius="20" style:normal:round_radius="20" style:over:round_radius="20" style:disable:round_radius="20" style:over:icon="volume_thumb" value="50"/>
+          <slider min="0" max="40" name="st_volume_slider" x="15" y="90" w="480" h="64" style="volume_slider" vertical="false" focusable="true" style:normal:icon="volume_thumb" dragger_size="20" bar_size="40" style:pressed:icon="volume_thumb" style:focused:icon="volume_thumb" line_cap="round" style:focused:round_radius="20" style:pressed:round_radius="20" style:normal:round_radius="20" style:over:round_radius="20" style:disable:round_radius="20" style:over:icon="volume_thumb" value="0"/>
           <label name="st_volume_value" x="191" y="144" w="129" h="76" style="panel_text" style:normal:font_size="70" style:normal:text_align_v="top" text="100"/>
         </view>
         <view name="st_pg_bt" x="0" y="0" w="100%" h="100%">

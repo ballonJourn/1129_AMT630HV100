@@ -511,6 +511,16 @@ CarPlay利用のため</language>
   <language name="en_US">PM</language>
   <language name="ja_JP">午後</language>
 </string>
+<string name="hd_pwd_wrong">
+  <language name="zh_CN">密码输入错误，请重新输入!</language>
+  <language name="en_US">Wrong password, please re-enter!</language>
+  <language name="ja_JP">パスワードが間違っています。再入力してください！</language>
+</string>
+<string name="hd_pwd_toolong">
+  <language name="zh_CN">密码长度过长，请重新输入!</language>
+  <language name="en_US">Password too long, please re-enter!</language>
+  <language name="ja_JP">パスワードが長すぎます。再入力してください！</language>
+</string>
 <string name="st_bright">
   <language name="zh_CN">亮度调节</language>
   <language name="en_US">Brightness</language>

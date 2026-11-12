@@ -12,7 +12,7 @@
 #include "view/home_view/focus_mgr.h"
 #include "MVVM/core/binding.h"
 #include "common/navigator.h"
-
+#include "proxy/vehicle_data.h"
 // ------------------------------------------------------------------
 // 文件级常量表（C89：全部静态初始化，不用 designated initializer）
 // ------------------------------------------------------------------
@@ -226,6 +226,8 @@ static void refresh_bt_names(void) {
             widget_set_text_utf8(w, bt->phone_name);
         }
     }
+
+    settings_view_refresh_sn(veicle_get_data_sn());
 }
 
 /* 蓝牙开关图标：只认 bt_model 底层快照（点击后等底层回报才翻转，不做乐观刷新）。

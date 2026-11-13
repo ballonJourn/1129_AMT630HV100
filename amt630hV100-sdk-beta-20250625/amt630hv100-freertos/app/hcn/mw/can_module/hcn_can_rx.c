@@ -987,7 +987,6 @@ static void can_recv_msg_process(CanMsg *pMsg) {
         case 0x32B: parse_can_msg_32b(pMsg->Data, pMsg->DLC); break;
         case 0x212: parse_can_msg_212(pMsg->Data, pMsg->DLC); break;
         case 0x331: parse_can_msg_331(pMsg->Data, pMsg->DLC); break;
-        //case 0x505: parse_can_msg_505(pMsg->Data, pMsg->DLC); break;
         case 0x40C: parse_can_msg_40c(pMsg->Data, pMsg->DLC); break;
         case 0x333: parse_can_msg_333(pMsg->Data, pMsg->DLC); break;
         case 0x40F: parse_can_msg_40f(pMsg->Data, pMsg->DLC); break;

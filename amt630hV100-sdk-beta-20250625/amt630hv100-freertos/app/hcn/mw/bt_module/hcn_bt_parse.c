@@ -22,6 +22,7 @@
 #include "utils/hcn_utils.h"
 #include "log/hcn_log.h"
 #include "config/hcn_config.h"
+#include "mw_init/hcn_mw_common.h"
 #include "carlink_cb/hcn_carlink_cb.h"
 #include "carlink_cb/hcn_carlink_provide.h"
 #include "vehicle_param/vehicle_param.h"
@@ -598,6 +599,24 @@ static void on_bt_update_addr(char *addr_str) {
     }
 }
 
+/* 取字符串中下一个十进制整数并推进指针; 无数字返回 -1 (蓝牙时间解析用) */
+static int bt_parse_next_int(const char **pp) {
+    const char *p = *pp;
+
+    while (*p != '\0' && (*p < '0' || *p > '9')) {
+        p++;
+    }
+    if (*p == '\0') {
+        return -1;
+    }
+    int val = atoi(p);
+    while (*p >= '0' && *p <= '9') {
+        p++;
+    }
+    *pp = p;
+    return val;
+}
+
 static void on_bt_str_parse(char *at_str) {
     if (at_str == NULL) {
         hcn_log_error("\r\nbt at_str is NULL!\r\n");
@@ -721,6 +740,35 @@ static void on_bt_str_parse(char *at_str) {
         on_cur_music_play_state(prama_data);
     } else if (strstr(cmd_str, "+PLAYMODE")) {
         on_music_play_mode(prama_data);
+    } else if (strstr(cmd_str, "+PHONETIME")) {
+        /* 蓝牙时间同步: +PHONETIME="YY/MM/DD, HH:MM:SS"
+         * 解析后走 set_os_date_time: HCN_UART_COMM_ENABLE 下即发 MCU(0x8001 BCD),
+         * 否则写 SoC 本地 RTC(与 carlink EC_queryTime 同路) */
+        const char *pt = prama_data;
+        int year2 = bt_parse_next_int(&pt);
+        int mon = bt_parse_next_int(&pt);
+        int day = bt_parse_next_int(&pt);
+        int hour = bt_parse_next_int(&pt);
+        int min = bt_parse_next_int(&pt);
+        int sec = bt_parse_next_int(&pt);
+        if (year2 < 0 || year2 > 99 || mon < 1 || mon > 12 ||
+            day < 1 || day > 31 || hour < 0 || hour > 23 ||
+            min < 0 || min > 59 || sec < 0 || sec > 59) {
+            hcn_log_error("+PHONETIME invalid: %s\r\n", prama_data);
+        } else {
+            SystemTime_t sys_time;
+            memset(&sys_time, 0, sizeof(sys_time));
+            sys_time.tm_year = 2000 + year2;  /* 模组下发两位年; 口径同 carlink: 全年 */
+            sys_time.tm_mon = mon;            /* 1-based, 与 send_mcu_set_time BCD 直转一致 */
+            sys_time.tm_mday = day;
+            sys_time.tm_hour = hour;
+            sys_time.tm_min = min;
+            sys_time.tm_sec = sec;
+            hcn_log_info("phone time set: %04d/%02d/%02d %02d:%02d:%02d\r\n",
+                         sys_time.tm_year, sys_time.tm_mon, sys_time.tm_mday,
+                         sys_time.tm_hour, sys_time.tm_min, sys_time.tm_sec);
+            set_os_date_time(sys_time);
+        }
     } else {
         char param_array[UART_BT_PARAM_NUMBER][TEXT_PARAM_LEN] = {0};
         char delimit[2] = {0xFF, '\0'};

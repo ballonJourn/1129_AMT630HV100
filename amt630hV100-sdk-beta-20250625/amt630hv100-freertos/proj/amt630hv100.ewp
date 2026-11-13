@@ -3136,7 +3136,7 @@
                     <state>$PROJ_DIR$\..\lib\opus\opus.a</state>
                     <state>$PROJ_DIR$\..\lib\wolfssl\wolfssl.a</state>
                     <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocGsp.a</state>
-                    <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocStack__HCN_090401.a</state>
+                    <state>$PROJ_DIR$\..\lib\bt\fsc_bt\lib\gocStack__HCN_111102.a</state>
                 </option>
                 <option>
                     <name>IlinkOverrideProgramEntryLabel</name>
@@ -4434,6 +4434,9 @@
                 </group>
                 <group>
                     <name>audio_manage</name>
+                    <file>
+                        <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_dump.c</name>
+                    </file>
                     <file>
                         <name>$PROJ_DIR$\..\app\hcn\mw\audio_manage\hcn_audio_manage.c</name>
                     </file>

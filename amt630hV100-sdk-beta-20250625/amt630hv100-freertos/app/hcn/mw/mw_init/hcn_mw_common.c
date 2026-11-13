@@ -178,6 +178,14 @@ static void carback_trigger_poll(void)
         hcn_log_info("[CARBACK] gear=%d (R=%d)", gear, VEH_GEAR_R_VALUE);
     }
 
+    /* 自检门控(2026-11-13): 自检未完成(SUCCESS 前)不进倒车界面——
+     * 上电即挂 R 档时, 挂档信号可能在自检/开机动画期就到, 此处不触发,
+     * 自检结束后下一轮询拍 is_r 仍成立即自动进入。
+     * 退出路径不受此限(已在倒车中则随时响应退出, 安全优先)。 */
+    if (!in_carback && get_check_self_state() < CHECK_SELF_STATE_SUCCESS) {
+        return;
+    }
+
     if (is_r && !in_carback) {
         in_carback = 1;
         notify_enter_carback();

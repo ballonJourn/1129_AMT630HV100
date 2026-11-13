@@ -197,16 +197,21 @@ void vehicle_set_param_time_format(uint8_t value)
     return ;
 }
 
-//音量等级 0-100: 开机初值读 usr_param(HCN_PARAM_VOLUME,audio_manage_param_poll 停调落盘);
-//读取失败或 PC 返回 30(= HCN_AUDIO_DFL_VOLUME,hcn_config.h 出厂默认)
+//音量等级 0-40(2026-11-12 重刻度): 开机初值读 usr_param(HCN_PARAM_VOLUME,audio_manage_param_poll 停调落盘);
+//读取失败或 PC 返回 15(= HCN_AUDIO_DFL_VOLUME,hcn_config.h 出厂默认);
+//存储值 41~100 为旧 0-100 刻度,响度保持迁移(v<50 归格 1,50..100 线性铺 1..40)
+//——与 audio_manage am_volume_restore_from_param 的迁移公式一致
 uint8_t vehicle_get_param_volume()
 {
     uint8_t value ;
 #if !ON_PC_CACLE
-    if (get_hcn_usr_param(HCN_PARAM_VOLUME, &value) )
+    if (get_hcn_usr_param(HCN_PARAM_VOLUME, &value) ) {
+        if (value > 40)
+            value = (value < 50) ? 1u : (uint8_t)(1u + ((value - 50u) * 39u + 25u) / 50u);
         return value ;
+    }
 #endif
-    return 30 ;
+    return 5 ;
 }
 
 //音量写穿功放: audio_manage_set_volume 立即生效并打脏标记,持久化由

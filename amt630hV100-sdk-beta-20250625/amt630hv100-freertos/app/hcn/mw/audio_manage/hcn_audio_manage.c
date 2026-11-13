@@ -43,6 +43,7 @@
 #include "audio_manage/hcn_audio_manage.h"
 #include "audio_manage/hcn_audio_mixer.h"
 #include "audio_manage/hcn_audio_priority.h"
+#include "audio_manage/hcn_audio_dump.h"
 #include "carlink_cb/hcn_carlink_cb.h"
 #include "romfile.h"
 #if defined(HCN_NOR_FLASH_PARAM_ENABLE)
@@ -146,6 +147,70 @@
 /* ====== 模块内部状态(单例) ====== */
 static SemaphoreHandle_t   g_mutex = NULL;       ///< 保护源切换/配置
 static audio_src_e         g_active_src = AUDIO_SRC_NONE;
+
+/* ---- g_mutex 持有者追踪(2026-11-13 UI 滑条卡死定位) ----
+ * 卡死形态: UI 线程 set_volume 永远等不到 g_mutex(200ms 重试刷屏), 元凶任务
+ * 持锁不放且无任何 start/stop/tone 日志。am_mutex_take 在成功持锁时记录标签,
+ * 等锁方超时打印当前持有者与持锁时长, 一次复现即可定罪。
+ * timeout_ms = 0 表示永久等待; 短超时按剩余时间切分 200ms 重试。 */
+static const char *g_mutex_holder = "none";
+static TickType_t  g_mutex_hold_tick = 0;
+
+static bool am_mutex_take(const char *tag, uint32_t timeout_ms)
+{
+    TickType_t start = xTaskGetTickCount();
+
+    for (;;) {
+        TickType_t elapsed = xTaskGetTickCount() - start;
+        TickType_t wait = (timeout_ms == 0u)
+                          ? pdMS_TO_TICKS(200)
+                          : pdMS_TO_TICKS(timeout_ms) - elapsed;
+        TickType_t took;
+
+        if (wait > pdMS_TO_TICKS(200)) {
+            wait = pdMS_TO_TICKS(200);
+        }
+        took = xTaskGetTickCount();
+        if (xSemaphoreTake(g_mutex, wait) == pdTRUE) {
+            g_mutex_holder = tag;
+            g_mutex_hold_tick = took;
+            return true;
+        }
+#if defined(HCN_UI_HANG_DIAG)
+        {
+            TickType_t waited = xTaskGetTickCount() - start;
+
+            /* 每 ~1s 打一行: 谁在等 / 谁持着锁 / 持了多久。
+             * 短超时调用者(a2dp/hfp 20ms)频繁失败属正常丢帧路径, 不打印
+             * ——只对 >=500ms 或永久等待的等锁方打点, 防日志刷屏 */
+            if ((timeout_ms == 0u || waited >= pdMS_TO_TICKS(500)) &&
+                ((waited % pdMS_TO_TICKS(1000)) < pdMS_TO_TICKS(200))) {
+                hcn_log_warn("mutex wait %s >%ums: holder=%s held=%ums\n",
+                             tag, (unsigned)waited, g_mutex_holder,
+                             (unsigned)(xTaskGetTickCount() - g_mutex_hold_tick));
+            }
+        }
+#endif
+        if ((timeout_ms != 0u) &&
+            ((xTaskGetTickCount() - start) >= pdMS_TO_TICKS(timeout_ms))) {
+            return false;
+        }
+    }
+}
+
+static void am_mutex_give(void)
+{
+    g_mutex_holder = "none";
+    xSemaphoreGive(g_mutex);
+}
+
+/* 持锁期间推进阶段子标签(仅诊断观察用, 不改持锁计时起点):
+ * am_start/am_stop 持锁区内步骤多(AT 命令/设备开关/I2C/消抖延时),
+ * holder 停在哪个子标签, 卡点就在哪一步 */
+static void am_mutex_stage(const char *tag)
+{
+    g_mutex_holder = tag;
+}
 
 #if AM_REPLAY_EN
 static struct audio_device *g_play_audio = NULL; ///< I2S1 播放设备(->AD82128B,惰性 open)
@@ -260,34 +325,74 @@ static void am_pa_close(void)
     }
 }
 
+/* ============== 音量刻度表(0-40 格,2026-11-12 重刻度) ==============
+ * 声学工程师响度曲线(doc/音量曲线.png,y 轴=声功率线性,python 逐格提取)
+ * 锚点:格 1 = 旧 0-100 刻度的 50(reg 0x52,-31dB)、格 40 = 旧 100(reg 0x14,
+ * 12W 定版工作点,0x00~0x13 退为调参余量)。0 = 静音(0xFF)。
+ * 底部首步 -4.5dB(至旧 50% 行程)与顶部 2~3 格死行程(<0.5dB/格,PA 分辨率
+ * 即 0.5dB/码)均为曲线原始设计,工程师已确认可接受。 */
+static const uint8_t s_vol40_reg[41] = {
+    0xFF,  /* 0 = mute */
+    0x52, 0x49, 0x45, 0x42, 0x42, 0x3F, 0x3E, 0x3D,  /*  1- 8 */
+    0x3C, 0x3A, 0x39, 0x38, 0x36, 0x35, 0x33, 0x32,  /*  9-16 */
+    0x31, 0x2F, 0x2E, 0x2D, 0x2B, 0x2A, 0x28, 0x27,  /* 17-24 */
+    0x25, 0x24, 0x23, 0x21, 0x20, 0x1E, 0x1D, 0x1C,  /* 25-32 */
+    0x1A, 0x19, 0x18, 0x16, 0x15, 0x15, 0x14, 0x14,  /* 33-40 */
+};
+
+/* 分源响度修正(dB,正值=该源偏响需多衰减):FM 为 0 基准,1dB=2 码(reg 域
+ * 加法偏移,全行程恒定;刻度乘法会随音量漂移已否)。值待台架标定(格 16
+ * 四源同格测 SPL 差),暂全 0 即与曲线一致。 */
+#define AM_VOL_TRIM_CODE_PER_DB   (2)
+static const int8_t s_src_trim_db[AUDIO_SRC_ALARM + 1] = {
+    [AUDIO_SRC_NONE]     = 0,
+    [AUDIO_SRC_BT_MUSIC] = 0,   /* TODO 标定 */
+    [AUDIO_SRC_BT_CALL]  = 0,   /* TODO 标定 */
+    [AUDIO_SRC_RADIO]    = 0,   /* 基准,恒 0 */
+    [AUDIO_SRC_ALARM]    = 0,   /* TODO 标定 */
+};
+
+/* 报警安全下限:报警音即使音量格为 0(静音)也至少以格 1 响度播放,保证
+ * 安全提示不随静音消失(硬件 mute 接口不豁免,仍是绝对静音)。 */
+#define AM_VOL_ALARM_MIN_STEP   (1u)
+
+/* 有效音量格:按活跃源修正(报警下限钳位);g_volume 本体永远是用户基线 */
+static uint8_t am_effective_volume(void)
+{
+    uint8_t vol = g_volume;
+
+    if ((g_active_src == AUDIO_SRC_ALARM) && (vol < AM_VOL_ALARM_MIN_STEP)) {
+        vol = AM_VOL_ALARM_MIN_STEP;
+    }
+    return vol;
+}
+
 static void am_pa_apply_volume(void)
 {
     /* AD82128B 音量寄存器(0x03 主音量 / 0x04~0x09 通道音量)是"衰减型"
      * (datasheet Rev1.6 p42):0x00 = +12.0dB(最大),每 +1 = -0.5dB,
-     * 0x18 = 0.0dB,0xE7~0xFF = -∞dB(静音)。与"音量 0-100"方向相反。
-     * 2026-10-21 重映射:原 0x00(+12dB)~0x40(-20dB) 行程太浅,低音量档压不住
-     * (音量 5 落在 0x3C = -18dB,听感仍很响)。改为只取 0x18(0dB)~0x90(-60dB)
-     * 区间,100 档约 0.57dB/档:
-     *   音量 100 -> 0x18(0dB,满幅不削波) / 50 -> 0x51(-28.5dB) /
-     *   音量 5   -> 0x84(-54dB) / 0 -> 0xFF(静音)。
-     * 上限收至 0x18 避免 +12dB 满幅削波;-60dB 行程与最终上限待台架
-     * 1kHz 0dBFS 正弦实测定案(见音量定案记录)。
-     * AW88082 方向相反(0 等效静音),维持原正向映射。 */
+     * 0xE7~0xFF = -∞dB(静音)。UI 0-40 格经 s_vol40_reg[] 查表映射,
+     * 叠加分源 trim(reg 域加码)后钳位 [0x14, 0x90]。
+     * AW88082 方向相反(0 等效静音),维持正向线性。 */
 #if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
     uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
-    if (!g_mute && g_volume > 0) {
-        /* 2026-11-05 定版(12W 指标在 0x03=0x14 下标定):0x14 是声学调参
-         * 默认工作点(GUI -10dB), 实测 0x14 驱动 -5dB=12.0W 达标, 而 0x00
-         * (芯片最大增益)驱动为 12.4W 超指标——故 UI 100 恒对应 0x14, 与
-         * GUI 导入工具的寄存器状态完全一致; 芯片 0x00~0x13(+12~+1dB)区间
-         * 退为调参余量, UI 不再进入。衰减段 UI 99~0 线性铺到 0x90
-         * (GUI -72dB), 约 0.62dB/格。声学参数(eq/drc 表)不动。 */
-        reg = 0x14 + (((uint32_t)(100 - g_volume) * (0x90 - 0x14)) / 100);
+    if (!g_mute) {                                         /* vol=0 经表即 0xFF */
+        uint8_t vol = am_effective_volume();
+        int32_t r = (int32_t)s_vol40_reg[vol] +
+                    (int32_t)s_src_trim_db[g_active_src] * AM_VOL_TRIM_CODE_PER_DB;
+
+        if (r < 0x14) {                                    /* 不进 0x00~0x13 调参余量 */
+            r = 0x14;
+        }
+        if (r > 0x90) {
+            r = 0x90;
+        }
+        reg = (uint32_t)r;
     }
 #else
     uint32_t reg = 0;                                      /* AW88082:0 等效静音 */
     if (!g_mute && g_volume > 0) {
-        reg = ((uint32_t)g_volume * 0xFF) / 100;
+        reg = ((uint32_t)g_volume * 0xFF) / 40u;
     }
 #endif
 #if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
@@ -558,11 +663,19 @@ static void am_uplink_thread(void *param)
             if (g_active_src == AUDIO_SRC_RADIO && g_play_audio) {
                 /* 实验A:先扫原始采集电平(混音/软限幅之前),obs 行出数 */
                 am_radio_level_scan(g_ulink_buf[idx], (uint32_t)g_ulink_frame_size);
+                /* FM 失真排查: 采集原始 PCM 落盘(ES7243E ADC 输出, 混音前) */
+                hcn_audio_dump_note_format((unsigned int)g_cur_fmt.samplerate,
+                                           (unsigned int)g_cur_fmt.channels);
+                hcn_audio_dump_feed_cap(g_ulink_buf[idx],
+                                        (unsigned int)g_ulink_frame_size);
                 /* [CARBACK] 矩阵: 多媒体(FM)×提示音=混音播放 */
                 audio_mixer_mix_into((int16_t *)g_ulink_buf[idx],
                                      (uint32_t)g_ulink_frame_size,
                                      (uint32_t)g_cur_fmt.samplerate,
                                      (uint32_t)g_cur_fmt.channels);
+                /* FM 失真排查: 投放功放 PCM 落盘(混音后, 与 cap 路同源对比) */
+                hcn_audio_dump_feed_pa(g_ulink_buf[idx],
+                                       (unsigned int)g_ulink_frame_size);
                 audio_dev_write(g_play_audio, g_ulink_buf[idx],
                                 (unsigned short)g_ulink_frame_size);
             }
@@ -709,6 +822,7 @@ static int am_stop_locked(audio_src_e src)
         /* 收音停:先释放上行环回采集,断掉回放队列的数据源——
          * 队列排空后关回放设备时 audio_replay_stop 的完成通知立即到达;
          * 若后关,环回自喂会让其 xQueueReceive(cmp, 2000) 每次吃满超时 */
+        am_mutex_stage("am_stop:uplink_close");
         am_uplink_close();
     }
 #endif
@@ -716,6 +830,7 @@ static int am_stop_locked(audio_src_e src)
 #if AM_REPLAY_EN
     if (g_play_audio) {
         /* 先清所有者再关设备: 所有者守卫只放行 owner==NULL 的 close */
+        am_mutex_stage("am_stop:dev_close");
         audio_dev_set_replay_owner(g_play_audio, NULL);
         audio_dev_close(g_play_audio, AUDIO_FLAG_REPLAY);
         g_play_audio = NULL;
@@ -725,11 +840,13 @@ static int am_stop_locked(audio_src_e src)
     if (src == AUDIO_SRC_RADIO) {
         /* 切换器恢复默认 MIC */
 #if AM_RECORD_EN
+        am_mutex_stage("am_stop:mux");
         am_adc_mux_default();
 #endif
     }
 
 #if AM_REPLAY_EN
+    am_mutex_stage("am_stop:pa_close");
     am_pa_close();
 #endif
     g_active_src = AUDIO_SRC_NONE;
@@ -776,22 +893,27 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
      * 对已暂停手机 PAUSE 是 no-op,不会形成上报回路;同源格式重配
      * (src==BT_MUSIC)不暂停,否则重配后无人恢复播放。 */
     if (g_active_src == AUDIO_SRC_BT_MUSIC && src != AUDIO_SRC_BT_MUSIC) {
+        am_mutex_stage("am_start:pause_cmd");
         hcn_send_music_cmd(BT_MUSIC_CMD_PAUSE);
     }
 
     /* 互斥:停旧源(收音被停时其上行采集与 mux 一并释放) */
-    if (g_active_src != AUDIO_SRC_NONE)
+    if (g_active_src != AUDIO_SRC_NONE) {
+        am_mutex_stage("am_start:stopold");
         am_stop_locked(g_active_src);
+    }
 
 #if AM_REPLAY_EN
     /* 播放设备若已开,先关再按新格式重配 */
     if (g_play_audio != NULL) {
+        am_mutex_stage("am_start:close");
         audio_dev_set_replay_owner(g_play_audio, NULL);
         audio_dev_close(g_play_audio, AUDIO_FLAG_REPLAY);
         g_play_audio = NULL;
     }
 
     /* 打开 I2S1 播放设备(参考 wavplay_thread) */
+    am_mutex_stage("am_start:open");
     g_play_audio = audio_dev_open(AUDIO_FLAG_REPLAY);
     if (g_play_audio == NULL) {
         hcn_log_error("open replay audio fail");
@@ -804,6 +926,7 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
     caps.udata.config.samplerate = fmt->samplerate;
     caps.udata.config.channels   = fmt->channels;
     caps.udata.config.samplebits = fmt->samplebits;
+    am_mutex_stage("am_start:cfg");
     audio_dev_configure(g_play_audio, &caps);
 
     g_cur_fmt = *fmt;
@@ -820,6 +943,7 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
 #if AM_RECORD_EN
     if (src == AUDIO_SRC_RADIO) {
         /* 收音:打开收音 ES7243E 采集环回(内部含 mux 切换+消抖延时) */
+        am_mutex_stage("am_start:uplink");
         if (am_uplink_open(UPLINK_SRC_RADIO, fmt) < 0) {
             hcn_log_error("radio uplink open fail");
 #if AM_REPLAY_EN
@@ -841,8 +965,10 @@ static int am_start_locked(audio_src_e src, const audio_format_t *fmt)
      *  - AW88082:供 PLL 锁定参考时钟;
      *  - AD82128B:chip_init 内的 I2C 初始化要求 BCLK/LRCK 已稳定。
      * 须在 audio_dev_configure 之后,使 I2S 参数已就绪。 */
+    am_mutex_stage("am_start:prime");
     AM_PA_PRIME_BCLK();
     vTaskDelay(pdMS_TO_TICKS(AM_PA_BCLK_SETTLE_MS));  /* 等 BCLK/LRCK 稳定后再碰 I2C */
+    am_mutex_stage("am_start:paopen");
     if (am_pa_open() < 0) {
         hcn_log_error("pa open fail, src=%d", src);
     } else {
@@ -914,16 +1040,19 @@ static int am_bt_a2dp_pcm_data_cb(unsigned char *buffer, unsigned short length)
      * 全程失真 + "wait mempool free timeout"(run_dev 2026-11-05 实证)。
      * 手机 PAUSE 上报有 ~1s 滞后, 该竞态窗口必现。拿不到锁=切换进行中,
      * 本块丢弃(切换期媒体数据本就应丢弃, 且 BT 栈不可长阻塞)。 */
-    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(20)) != pdTRUE)
+    if (!am_mutex_take("a2dp_cb", 20))
         return 0;
     if (g_active_src == AUDIO_SRC_BT_MUSIC && g_play_audio && buffer && length) {
         /* [矩阵] 多媒体×按键/车辆提示音=混音播放(44.1k/48k 由 mixer 重采样) */
         audio_mixer_mix_into((int16_t *)buffer, (uint32_t)length,
                              (uint32_t)g_cur_fmt.samplerate,
                              (uint32_t)g_cur_fmt.channels);
+        hcn_audio_dump_note_format((unsigned int)g_cur_fmt.samplerate,
+                                   (unsigned int)g_cur_fmt.channels);
+        hcn_audio_dump_feed_pa(buffer, (unsigned int)length);
         audio_dev_write(g_play_audio, buffer, length);
     }
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
 #endif
     (void)buffer;
     (void)length;
@@ -935,16 +1064,19 @@ static int am_bt_hfp_spk_pcm_data_cb(unsigned char *buffer, unsigned short lengt
 #if AM_REPLAY_EN
     /* 蓝牙通话下行:直接写入 I2S1 播放设备(1ch PCM 由 I2S 配置处理)。
      * 写设备与源切换互斥, 同 a2dp 回调(竞态机理见彼处注释) */
-    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(20)) != pdTRUE)
+    if (!am_mutex_take("hfp_cb", 20))
         return 0;
     if (g_active_src == AUDIO_SRC_BT_CALL && g_play_audio && buffer && length) {
         /* [CARBACK] 矩阵: 蓝牙电话×按键/车辆提示音=混音播放(8k/16k 由 mixer 重采样) */
         audio_mixer_mix_into((int16_t *)buffer, (uint32_t)length,
                              (uint32_t)g_cur_fmt.samplerate,
                              (uint32_t)g_cur_fmt.channels);
+        hcn_audio_dump_note_format((unsigned int)g_cur_fmt.samplerate,
+                                   (unsigned int)g_cur_fmt.channels);
+        hcn_audio_dump_feed_pa(buffer, (unsigned int)length);
         audio_dev_write(g_play_audio, buffer, length);
     }
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
 #endif
     (void)buffer;
     (void)length;
@@ -952,6 +1084,15 @@ static int am_bt_hfp_spk_pcm_data_cb(unsigned char *buffer, unsigned short lengt
 }
 
 /* ============== 公开 API ============== */
+#if AM_REPLAY_EN
+/* 音量/静音异步应用(设计说明见 set_volume 段 am_volapply_task 处注释):
+ * 应用任务优先级必须高于 bt_main(=MAX/3), give 唤醒时才能抢占接管互斥量 */
+#define AM_VOLAPPLY_TASK_PRIORITY  (configMAX_PRIORITIES / 3 + 1)  /* > bt_main(=MAX/3) */
+static SemaphoreHandle_t g_vol_apply_sem = NULL;
+static volatile uint8_t  g_vol_apply_req = 0;      ///< 待应用请求(非 0 即需 apply_volume)
+static void am_volapply_task(void *param);   /* 定义在 set_volume 段, init 里创建 */
+#endif
+
 int audio_manage_init(void)
 {
     if (g_mutex) {
@@ -980,6 +1121,14 @@ int audio_manage_init(void)
     g_mute = 0;
     g_play_audio = NULL;
     g_pa_ref = 0;
+
+    /* 音量/静音异步应用任务(见 g_vol_apply_req 处注释) */
+    g_vol_apply_sem = xSemaphoreCreateCounting(8, 0);
+    if (g_vol_apply_sem == NULL ||
+        xTaskCreate(am_volapply_task, "am_volapply", configMINIMAL_STACK_SIZE * 3,
+                    NULL, AM_VOLAPPLY_TASK_PRIORITY, NULL) != pdPASS) {
+        hcn_log_error("volapply task create fail (volume apply degraded)");
+    }
 #endif /* AM_REPLAY_EN */
 
 #if AM_RECORD_EN
@@ -1044,14 +1193,14 @@ int audio_manage_start(audio_src_e src, const audio_format_t *fmt)
         return -1;
     }
 
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE) {
+    if (!am_mutex_take("am_start", 0)) {
         hcn_log_error("take mutex fail\n");
         return -1;
     }
 
     ret = am_start_locked(src, fmt);
 
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
     return ret;
 }
 
@@ -1059,39 +1208,67 @@ int audio_manage_stop(audio_src_e src)
 {
     int ret;
 
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE) {
+    if (!am_mutex_take("am_stop", 0)) {
         hcn_log_error("take mutex fail\n");
         return -1;
     }
 
     ret = am_stop_locked(src);
 
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
     return ret;
 }
 
 #if AM_REPLAY_EN
+/* ============== 音量/静音异步应用(UI 滑条卡死修复, 2026-11-13) ==============
+ * UI 线程优先级(3)低于 BT 栈任务 bt_main(=configMAX_PRIORITIES/3=10,
+ * a2dp_cb 在其上每 ~23ms 取还 g_mutex 一次)。拖动滑条时 set_volume 在
+ * UI 线程直抢 g_mutex 会被 barging 饿死: FreeRTOS 互斥量的优先级继承只
+ * 保护"持有者", 不保护"等待者"——give 唤醒低优先级等待者后, give 者继续
+ * 运行并在等待者被调度前重新 take(计数>0 直接成功不排队), 等待者永远
+ * 轮空(2026-11-13 日志实证: holder=a2dp_cb held=0~14ms 持续 26s+, UI
+ * 一轮未胜, set_volume 卡死 26s+)。
+ * 修复: set_volume/set_mute 只更新变量并投递请求, 立即返回(UI 零阻塞);
+ * 由本任务拿锁应用——其优先级高于 bt_main, give 唤醒它时立即抢占接管
+ * 互斥量, 确定性胜出。 */
+static void am_volapply_task(void *param)
+{
+    (void)param;
+    for (;;) {
+        /* 事件驱动 + 500ms 兜底轮询(偶发丢信号量也能补应用) */
+        xSemaphoreTake(g_vol_apply_sem, pdMS_TO_TICKS(500));
+        if (g_vol_apply_req) {
+            g_vol_apply_req = 0;
+            if (am_mutex_take("volapply", 0)) {
+                am_pa_apply_volume();              /* g_volume/g_mute 已由 API 更新 */
+                am_mutex_give();
+            } else {
+                g_vol_apply_req = 1;               /* 拿锁失败: 下轮兜底补应用 */
+            }
+        }
+    }
+}
+
 int audio_manage_set_volume(uint8_t vol)
 {
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
-        return -1;
-    g_volume = (vol > 100) ? 100 : vol;
-    am_pa_apply_volume();
+    g_volume = (vol > 40) ? 40 : vol;                      /* 2026-11-12 重刻度 0-40 */
+    /* 异步应用(UI 线程不再直抢 g_mutex, 见 am_volapply_task 处注释) */
+    g_vol_apply_req = 1;
+    if (g_vol_apply_sem != NULL)
+        xSemaphoreGive(g_vol_apply_sem);
     /* 打脏标记,由 audio_manage_param_poll() 停调 3s 后统一持久化 */
     g_volume_dirty = true;
     g_volume_dirty_tick = xTaskGetTickCount();
-    xSemaphoreGive(g_mutex);
     hcn_log_info("set volume %d\n", g_volume);
     return 0;
 }
 
 int audio_manage_set_mute(int mute)
 {
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
-        return -1;
     g_mute = mute ? 1 : 0;
-    am_pa_apply_volume();
-    xSemaphoreGive(g_mutex);
+    g_vol_apply_req = 1;
+    if (g_vol_apply_sem != NULL)
+        xSemaphoreGive(g_vol_apply_sem);
     hcn_log_info("set mute %d\r\n", g_mute);
     return 0;
 }
@@ -1311,14 +1488,14 @@ static int am_tone_stream_file(RomFile *file, uint32_t data_size, uint32_t *elap
             return -1;
         /* 写设备与源切换互斥(同 a2dp/hfp 回调); 拿不到锁=正被更高优先级源
          * 抢占, 丢本块(锁内复核活跃源, 防把本源数据写进抢占者的新设备) */
-        if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(50)) != pdTRUE)
+        if (!am_mutex_take("tone_write", 50))
             return 1;
         if (audio_manage_get_active_src() != AUDIO_SRC_ALARM || g_play_audio == NULL) {
-            xSemaphoreGive(g_mutex);
+            am_mutex_give();
             return 1;
         }
         audio_dev_write(g_play_audio, buf, len);
-        xSemaphoreGive(g_mutex);
+        am_mutex_give();
         data_size -= len;
     }
     return 0;
@@ -1327,7 +1504,10 @@ static int am_tone_stream_file(RomFile *file, uint32_t data_size, uint32_t *elap
 /* 音量掉电记忆恢复(am_tone_thread 启动时调用一次,不在 init 阻塞):
  * usr_param 由异步线程读取,就绪以 get_recovery_usr_param() 置位为准。
  * 就绪后取存储值;等待期间用户已调节过(g_volume_dirty)则以用户值为准;
- * 超时(2s)/出厂态/异常值(>100)保持出厂默认等级。 */
+ * 超时(2s)/出厂态/异常值(>100)保持出厂默认等级。
+ * 2026-11-12 刻度迁移:存储值 41~100 视为旧 0-100 刻度,响度保持折算
+ * (v<50 归格 1,50..100 线性铺到 1..40);<=40 视为新刻度直用。
+ * UI 侧读数迁移见 vehicle_get_param_volume(两处公式须一致)。 */
 static void am_volume_restore_from_param(void)
 {
 #if defined(HCN_NOR_FLASH_PARAM_ENABLE)
@@ -1338,17 +1518,20 @@ static void am_volume_restore_from_param(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
+    if (!am_mutex_take("vol_restore", 0))
         return;
     if (!g_volume_dirty &&
         get_hcn_usr_param(HCN_PARAM_VOLUME, &stored) && stored <= 100) {
+        if (stored > 40) {
+            stored = (stored < 50) ? 1u : 1u + ((stored - 50u) * 39u + 25u) / 50u;
+        }
         g_volume = (uint8_t)stored;
         am_pa_apply_volume();
         hcn_log_info("restore volume %d from param\n", g_volume);
     } else if (!g_volume_dirty) {
         hcn_log_warn("usr param not ready or invalid, keep default volume\n");
     }
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
 #endif
 }
 
@@ -1357,11 +1540,11 @@ static void am_volume_restore_from_param(void)
  * 若走 audio_manage_set_volume 会被误当成用户调节持久化下来。 */
 static void am_volume_set_nosave(uint8_t vol)
 {
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
+    if (!am_mutex_take("setvol_nosave", 0))
         return;
-    g_volume = (vol > 100) ? 100 : vol;
+    g_volume = (vol > 40) ? 40 : vol;
     am_pa_apply_volume();
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
 }
 
 /* 提示音播放任务: 取请求 -> 解析 WAV -> start(ALARM) -> 循环写入 -> stop */
@@ -1540,24 +1723,24 @@ int audio_manage_uplink_start(audio_uplink_src_e src, const audio_format_t *fmt)
         return -1;
     }
 
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
+    if (!am_mutex_take("uplink_start", 0))
         return -1;
 
     ret = am_uplink_open(src, fmt);
 
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
     return ret;
 }
 
 int audio_manage_uplink_stop(void)
 {
-    if (xSemaphoreTake(g_mutex, portMAX_DELAY) != pdTRUE)
+    if (!am_mutex_take("uplink_stop", 0))
         return -1;
 
     am_uplink_close();
     am_adc_mux_default();
 
-    xSemaphoreGive(g_mutex);
+    am_mutex_give();
     hcn_log_info("uplink stop\n");
     return 0;
 }

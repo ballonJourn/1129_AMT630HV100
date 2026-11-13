@@ -99,7 +99,7 @@ ret_t settings_model_set(settings_field_e field, const void* value) {
 }
 
 ret_t settings_model_set_volume(uint8_t volume) {
-    if (volume > 100) volume = 100;
+    if (volume > 40) volume = 40;   /* 2026-11-12 重刻度 0-40 */
     return settings_model_set(SETTINGS_FIELD_VOLUME, &volume);
 }
 

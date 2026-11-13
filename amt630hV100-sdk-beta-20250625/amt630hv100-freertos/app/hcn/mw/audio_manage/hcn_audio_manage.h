@@ -85,7 +85,7 @@ int  audio_manage_stop(audio_src_e src);
 
 /**
  * @brief  设置音量(AUDIO_REPLAY 关闭时本接口不导出)
- * @param  vol  0-100
+ * @param  vol  0-40(2026-11-12 重刻度,0=静音;超界钳位)
  * @return 0:成功 -1:失败
  */
 int  audio_manage_set_volume(uint8_t vol);

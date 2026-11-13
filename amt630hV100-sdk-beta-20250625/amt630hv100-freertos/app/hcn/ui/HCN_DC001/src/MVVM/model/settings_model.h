@@ -43,7 +43,7 @@ typedef enum {
     SETTINGS_FIELD_BRIGHTNESS,
     SETTINGS_FIELD_DISPLAY,
     SETTINGS_FIELD_BLUETOOTH,
-    SETTINGS_FIELD_VOLUME,      // 音量 0-100
+    SETTINGS_FIELD_VOLUME,      // 音量 0-40(2026-11-12 重刻度)
     SETTINGS_FIELD_ALARM,       // 防盗报警器
     SETTINGS_FIELD_TIME_FORMAT, // 时间制式 0=24h 1=12h
     SETTINGS_FIELD_REGEN,       // 能量回馈等级 1-2
@@ -56,7 +56,7 @@ typedef struct {
     uint8_t            brightness;
     settings_display_e display;
     bool_t             bluetooth;
-    uint8_t            volume;      // 音量 0-100
+    uint8_t            volume;      // 音量 0-40(2026-11-12 重刻度)
     settings_alarm_e   alarm;       // 防盗报警器档位
     uint8_t            time_format; // 时间制式 0=24h 1=12h（与 vehicle 参数同量纲）
     uint8_t            regen_level; // 能量回馈等级 1-2（与 vehicle 参数同量纲）

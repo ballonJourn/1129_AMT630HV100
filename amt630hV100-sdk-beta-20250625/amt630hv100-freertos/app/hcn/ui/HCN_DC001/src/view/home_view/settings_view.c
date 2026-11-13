@@ -580,7 +580,6 @@ static ret_t settings_view_refresh_sys_text(const char* name, const char* text) 
     if (s_root == NULL || text == NULL) return RET_OK;
     w = widget_lookup(s_root, name, TRUE);
     if (w == NULL) return RET_OK;
-    printf("settings_view_refresh_sys_text: %s = %s\n", name, text);
     return widget_set_text_utf8(w, text);
 }
 

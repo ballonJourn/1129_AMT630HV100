@@ -423,8 +423,9 @@ static const CLI_Command_Definition_t xEs7243eCommand =
 #include "../../app/hcn/mw/audio_manage/hcn_audio_manage.h"
 #include "../../app/hcn/mw/audio_manage/hcn_audio_priority.h"
 #include "../../app/hcn/mw/audio_manage/hcn_audio_mixer.h"
+#include "../../app/hcn/mw/audio_manage/hcn_audio_dump.h"
 /*
- * Implements the "audio" command: audio vol <0-100> / audio src mic|radio|off
+ * Implements the "audio" command: audio vol <0-40> / audio src mic|radio|off
  * 功放音量设置 + I2S 上行输入源(mic/收音)切换调试接口。
  * vol 走 audio_manage_set_volume(3s 停调后自动持久化到 usr_param);
  * src 走 audio_manage_uplink_start/stop(内部含 GPIO99 mux 切换 + 500ms 消抖
@@ -444,14 +445,15 @@ char cLine[ 128 ];
 	{
 		snprintf( pcWriteBuffer, xWriteBufferLen,
 			"\r\nUsage: audio <subcmd>\r\n"
-			"  vol <0-100>   Set output volume (persist after 3s idle)\r\n"
+			"  vol <0-40>    Set output volume (persist after 3s idle)\r\n"
 			"  radio start   FM loopback full chain start (hear radio/noise)\r\n"
 			"  radio stop    FM loopback stop\r\n"
 			"  src mic       Uplink input -> MIC (16k/1ch/16bit)\r\n"
 			"  src radio     Uplink input -> Radio (44.1k/2ch/16bit)\r\n"
 			"  src off       Stop uplink & restore MIC default\r\n"
 "  micgain <x>   MIC uplink digital gain 0.1-4.0 (default 1.3)\r\n"
-"  chime         Play key chime via mixer overlay\r\n" );
+"  chime         Play key chime via mixer overlay\r\n"
+"  dump <sec>    Dump cap+PA PCM to /usb wav, FM debug (dump stop=end)\r\n" );
 		return pdFALSE;
 	}
 
@@ -466,9 +468,9 @@ char cLine[ 128 ];
 	{
 		int v = atoi( cArg );
 
-		if( ( cArg[ 0 ] == '\0' ) || ( v < 0 ) || ( v > 100 ) )
+		if( ( cArg[ 0 ] == '\0' ) || ( v < 0 ) || ( v > 40 ) )
 		{
-			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] usage: audio vol <0-100>\r\n" );
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] usage: audio vol <0-40>\r\n" );
 		}
 		else if( audio_manage_set_volume( ( unsigned char ) v ) != 0 )
 		{
@@ -537,6 +539,27 @@ char cLine[ 128 ];
 		snprintf( pcWriteBuffer, xWriteBufferLen,
 			"\r\n[audio] chime %s (mix overlay; play music/radio first)\r\n",
 			( iRet == 0 ) ? "requested" : "fail" );
+		return pdFALSE;
+	}
+
+	if( ( xSubLen == 4 ) && ( strncmp( pcSub, "dump", 4 ) == 0 ) )
+	{
+		/* FM 失真排查: 双路抓盘 → /usb/am_dump_cap.wav(ES7243E 采集原始) +
+		 * am_dump_pa.wav(投放功放, 混音后); audio dump stop 提前结束 */
+		if( strcmp( cArg, "stop" ) == 0 )
+		{
+			hcn_audio_dump_stop();
+			snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] dump stop requested\r\n" );
+		}
+		else
+		{
+			unsigned int sec = ( unsigned int ) atoi( cArg );
+
+			hcn_audio_dump_start( sec );
+			snprintf( pcWriteBuffer, xWriteBufferLen,
+				"\r\n[audio] dump %us (0=default 10s), files: /usb/am_dump_{cap,pa}.wav\r\n",
+				sec ? sec : 10u );
+		}
 		return pdFALSE;
 	}
 

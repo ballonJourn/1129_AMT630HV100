@@ -368,7 +368,6 @@ int can_msg_tx_msg_init(CanPort_t *cap) {
     }
 
 #ifdef HCN_CAN_TX_ENABLE
-    vehicle_set_data(VEH_AUTO_HEADLIGH, 1);  ///< 默认自动大灯开启(矩阵 Initial Value 0x3)
     int ret = xTaskCreate(can_txdemo_thread,
                      "can_tx_cycle",
                      configMINIMAL_STACK_SIZE,

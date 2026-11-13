@@ -57,7 +57,7 @@ static const Signal_Lamp_Mapping_t signalMaps[] = {
     /* ---- Excel 外保留项 ---- */
     { SIG_BT_Connected,                       VEH_BT_CONNECTED_STATUS   } ,
     { SIG_BCM_LowBeam,                        VEH_LIGHT_LOW_BEAM        } ,
-    { SIG_BCM_AutoHeadlight,                  VEH_AUTO_HEADLIGH         } ,
+    { SIG_BCM_AutoHeadlight,                  VEH_SUN_SENSOR          } ,
     { SIG_BCM_BrakeLight,                     VEH_LIGHT_BRAKE           } ,
     { SIG_ABS_Lamp,                           VEH_LIGHT_ABS             } ,
 };

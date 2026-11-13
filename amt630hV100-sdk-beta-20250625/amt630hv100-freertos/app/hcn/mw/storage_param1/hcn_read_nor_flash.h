@@ -28,7 +28,7 @@ extern "C" {
 #define NOR_FLASH_SECTOR_SIZE           (4096)          ///< 扇区大小
 #define NOR_FALSH_MAGIC_NUM             (0xdd112233)    ///< 魔数，不同项目不一样
 #define NOR_FLASH_EMPTY_FLAG            (0xffffffff)
-#define PARAM_RECORD_HEADER_MAGIC       (0xAA55AA57)    ///< 记录头魔数,骐骥7寸项目
+#define PARAM_RECORD_HEADER_MAGIC       (0xAA55AA56)    ///< 记录头魔数,骐骥7寸项目
 #define PARAN_RECORD_HEADER_MAGIC_PREFIX (0xAA)
 
 /**

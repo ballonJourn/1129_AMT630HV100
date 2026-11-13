@@ -134,8 +134,8 @@ static void check_usr_param(void) {
         usr_param.usr_set.brightness = 3;
     }
 
-    if (usr_param.usr_set.language > 1) {
-        usr_param.usr_set.language = 1;
+    if (usr_param.usr_set.language > 2) {
+        usr_param.usr_set.language = 0;
     }
 
     if (usr_param.usr_set.uuid_active_staus > 1) {
@@ -218,6 +218,7 @@ void check_start_source(uint8_t start_src) {
         hcn_log_info("\r\nStart by acc\n");
     } else {
         hcn_log_info("\r\nStart by bat\n");
+        #if 0
         usr_param.usr_set.mile_format = 0;
         usr_param.usr_set.mile_display = 0;
         usr_param.usr_set.language = 0;
@@ -227,10 +228,10 @@ void check_start_source(uint8_t start_src) {
         usr_param.usr_set.brightness = 3;
         usr_param.usr_set.auto_headlight = 0;
         usr_param.usr_set.carlink_type = 0;
+        #endif
     }
     check_usr_param();
     is_recovery_usr_param = true;
-    usr_param.usr_set.carlink_type = 1;
     hcn_log_info("get sys log:%d\r\n", get_system_log());
 }
 

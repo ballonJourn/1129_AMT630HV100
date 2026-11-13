@@ -67,7 +67,7 @@ typedef struct {
     uint32_t mile_display :2; ///< 里程显示模式 0：显示ODO 1:trip_a 2:trip_b
     uint32_t theme :2;        ///< 显示主题 0：白天 1:黑夜 2:自动
     uint32_t brightness :3;  ///< 亮度等级 0:自动 1-5级
-    uint32_t language   :3; ///< 语言 0:中文 1:英文,预留位
+    uint32_t language   :3; ///< 语言 0:中文 1:英文, 2:日文
     uint32_t bt_switch :1;  ///< 蓝牙开关 0：关闭 1:打开
     uint32_t uuid_active_staus :1; ///< uuid激活状态 0:未激活 1:已激活
     uint32_t start_src :1;       ///< 启动源 0:bat 1:ign
@@ -92,8 +92,9 @@ typedef struct {
     tpms_param_t tpms[MAX_WHEEL_POS_NUM];
     char carlink_uuid[MAX_UUID_LEN];
     uint32_t mcu_update_len;   ///< mcu更新文件长度
-    uint8_t volume;            ///< 音量等级 0-100,出厂默认 HCN_AUDIO_DFL_VOLUME
-                               ///< (取自预留区尾部,旧数据该字节无效由读取方 vol<=100 兜底)
+    uint8_t volume;            ///< 音量等级 0-40(2026-11-12 重刻度),出厂默认 HCN_AUDIO_DFL_VOLUME
+                               ///< (取自预留区尾部;旧数据 41~100 为旧 0-100 刻度,读取方响度保持迁移
+                               ///< ——audio_manage 与 vehicle_get_param_volume 两处公式须一致)
     uint8_t ac_mode;           ///< ac模式 0：关闭  1；制冷 2：制热 3；除霜 4：除雾 5：通风
     uint8_t intake_air_state;  ///< 进气循环状态 0:Fresh 外循环 1:Recirc内循环
     uint8_t blower_level_state; ///< 风机等级状态 0:Off 1-3级，通风模式下，风机等级只有1-3级

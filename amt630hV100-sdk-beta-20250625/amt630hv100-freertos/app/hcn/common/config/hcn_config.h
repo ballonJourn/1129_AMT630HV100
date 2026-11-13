@@ -151,7 +151,7 @@ extern "C" {
 
 ///< 音频管理使能(蓝牙音乐/通话下行、通话上行MIC、收音预留)
 ///< 出厂默认音量等级(0-100):用户调节后经 usr_param 掉电记忆,此值仅出厂态/参数异常时生效
-#define HCN_AUDIO_DFL_VOLUME   (30)
+#define HCN_AUDIO_DFL_VOLUME   (5)
 #define HCN_AUDIO_MANAGE_ENABLE
 #ifdef HCN_AUDIO_MANAGE_ENABLE
 ///< 触摸/按键提示音(经混音叠加通道)使能; 关闭后触摸事件不播按键音(报警蜂鸣不受影响)
@@ -273,6 +273,13 @@ extern "C" {
 ///< AD82128B 功放调试命令 (ad82128 dump, 注册到 FreeRTOS+CLI, 回读功放关键状态寄存器)
 #define HCN_AD82128_DEBUG_ENABLE
 #endif
+
+///< 双路音频抓盘 (audio dump <sec>: ES7243E 采集原始 + 投放功放 PCM → /usb/*.wav, FM 失真排查)
+#define HCN_AUDIO_DUMP_ENABLE
+
+///< UI 卡死诊断(音量滑条拖动后触摸无响应定位): 主循环逐段计时+2s 心跳,
+///  复现时看 [UI-HB](主循环心跳)/[UI-DIAG](卡点段)。定位后可关。
+#define HCN_UI_HANG_DIAG
 
 ///< 毫米波雷达使能 (BSD/CVW/RCW)
 //#define HCN_MMWAVE_RADAR_ENABLE

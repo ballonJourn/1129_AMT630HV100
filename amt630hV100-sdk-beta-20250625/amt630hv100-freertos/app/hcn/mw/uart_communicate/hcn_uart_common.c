@@ -228,6 +228,10 @@ uint8_t uart_mcu_calc_crc(uint8_t *buffer) {
     int i = 0;
     uint8_t calc_crc = 0;
     uint16_t data_len = ((buffer[6] << 8) + buffer[7]);
+    /* 加固(2026-11-11): 线上长度字段未校验会造成读越界, 与 rx 线程帧长校验同源 */
+    if (data_len > UART_MCU_MSG_MAX_LEN - UART_MCU_MSG_MIN_LEN) {
+        data_len = UART_MCU_MSG_MAX_LEN - UART_MCU_MSG_MIN_LEN;
+    }
 
     if (buffer) {
         for (i = 0; i <= data_len + UART_MCU_MSG_MIN_LEN - 3; i++) {
@@ -255,7 +259,8 @@ static void uart_mcu_rx_thread(void *param) {
         return;
     }
 
-    uint8_t uart_rx[UART_MCU_MSG_MAX_LEN];
+    /* 加固(2026-11-11): 移出任务栈(栈仅 MINIMAL*2, 260B 数组已占其半); 单 rx 线程独占 */
+    static uint8_t uart_rx[UART_MCU_MSG_MAX_LEN];
     int uart_rx_pos = 0;
     int need_min_len = 0;
     int read_len = 0;
@@ -288,6 +293,16 @@ static void uart_mcu_rx_thread(void *param) {
         }
 
         uint16_t data_len = ((uart_rx[6] << 8) + uart_rx[7]);
+        if (data_len > UART_MCU_MSG_MAX_LEN - UART_MCU_MSG_MIN_LEN) {
+            /* 加固(2026-11-11): 回退版本崩溃.log Data Abort 根因 —— 失步垃圾流中
+             * 撞上"24 24 + 超长长度字段"时, iUartRead 按该长度往栈上 260B 数组灌数
+             * 据导致栈溢出/野地址崩溃. 非法长度按失步处理: 滑动丢一字节重新找帧头 */
+            memmove(uart_rx, uart_rx + 1, uart_rx_pos - 1);
+            uart_rx_pos -= 1;
+            need_min_len = 1;
+            hcn_log_error("Uart mcu frame len %u invalid!\n", data_len);
+            continue;
+        }
         need_min_len = data_len;
         uint8_t count = 0;
 

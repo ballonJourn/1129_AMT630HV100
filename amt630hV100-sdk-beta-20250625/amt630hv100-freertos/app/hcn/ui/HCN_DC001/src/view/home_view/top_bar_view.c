@@ -344,6 +344,16 @@ ret_t top_bar_view_init(widget_t* win) {
     return RET_OK;
 }
 
+ret_t top_bar_view_set_visible(bool_t visible) {
+    if (s_top_bar_win != NULL) {
+        widget_set_visible(s_top_bar_win, visible, FALSE);
+        if (visible) {
+            widget_invalidate_force(s_top_bar_win, NULL);
+        }
+    }
+    return RET_OK;
+}
+
 ret_t top_bar_view_deinit(void) {
     // 不在此处清订阅：MVVM_BIND 已注册 EVT_DESTROY，随窗口销毁自动注销
     memset(&s_tb_time, 0x00, sizeof(s_tb_time));

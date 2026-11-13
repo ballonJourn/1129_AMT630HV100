@@ -5,6 +5,7 @@
 #include "proxy/vehicle_data.h"
 #include "proxy/mirror_data.h"
 #include "proxy/vehicle_ota.h"
+#include "view/home_view/top_bar_view.h"
 
 #define REFRESH_INTERVAL_100_MS   (100)
 
@@ -45,7 +46,8 @@ static ret_t on_update_page_changed(void* ctx, event_t* e)
     if (e->type == EVT_WINDOW_CLOSE)
     {
         printf("on_update_page_changed EVT_WINDOW_CLOSE\n") ;
-        if(timer_array[REFRESH_TIMER_100_MS] != 0 
+        top_bar_view_set_visible(TRUE);
+        if(timer_array[REFRESH_TIMER_100_MS] != 0
             && timer_find(timer_array[REFRESH_TIMER_100_MS]))
         {
             timer_remove(timer_array[REFRESH_TIMER_100_MS]) ;
@@ -58,8 +60,10 @@ static ret_t on_update_page_changed(void* ctx, event_t* e)
     else if(e->type == EVT_WINDOW_WILL_OPEN)
     {
         printf("on_update_page_changed EVT_WINDOW_WILL_OPEN\n") ;
+        /* 全屏升级页临时隐藏常驻顶栏，关闭时恢复（top_bar 未创建时为空操作） */
+        top_bar_view_set_visible(FALSE);
         timer_refresh_100_ms(NULL);
-    
+
     }
 
   return RET_OK ;

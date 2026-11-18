@@ -23,6 +23,7 @@
 #include "uart_communicate/hcn_uart_send_cmd.h"
 #include "uart_communicate/hcn_uart_radio.h"
 #include "vehicle_param/vehicle_param.h"
+#include "can_module/hcn_can_tx.h"   ///< can_tx_get_ac_mode(握手后上报 AC 状态)
 #include "storage_param1/hcn_usr_param.h"
 #include "storage_param2/hcn_mile_param.h"
 #include "maintence/hcn_mileage_maintence.h"
@@ -179,6 +180,12 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
                 send_checkself_state(0);
                 send_mcu_request_odo();
                 send_mcu_request_trip(0);
+                /* 串口握手后上报一次当前 AC 模式(2026-11-16)——与恢复路径互斥:
+                 * 状态未落定(usr_param 恢复未完成)时跳过, 由 ac_state_restore
+                 * 完成后补发, 保证 MCU 启动期恰好收到一帧 AC 状态 */
+                if (can_tx_ac_state_ready()) {
+                    send_mcu_ac_mode(can_tx_get_ac_mode());
+                }
 #ifdef HCN_UART_RADIO_ENABLE
                 send_mcu_radio_get_tuner_info();
                 send_mcu_radio_get_preset_info();
@@ -420,6 +427,11 @@ static void uart_mcu_parse_msg_process(uint8_t *data) {
         case UART_MCU_CMD_TORQUE_INFO:
             break;
 
+        case UART_MCU_CMD_BLW_PLAY_STATE:{
+                vehicle_set_data(VEH_BLW_PLAY_STATE, (int)data[data_start]);
+            }
+            break;
+            
         default:
             break;
     }

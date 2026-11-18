@@ -143,11 +143,11 @@ int send_mcu_request_trip(uint8_t type);
 int send_mcu_clear_eeprom(void);
 
 /**
- * @brief  BLW风机控制状态
- * @param  state 0x00:关闭 0x01:开启
+ * @brief  发送ac模式给mcu
+ * @param  mode 0：关闭  1；制冷 2：制热 3；除霜 4：除雾 5：通风
  * @return 0:success -1:failed
  */
-int send_mcu_blw_ctrl_state(uint8_t state);
+int send_mcu_ac_mode(uint8_t mode);
 
 #endif
 

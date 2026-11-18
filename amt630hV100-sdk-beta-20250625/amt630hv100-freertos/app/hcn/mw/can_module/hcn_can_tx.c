@@ -24,6 +24,7 @@
 #include "can_module/hcn_can_sig.h"
 #include "log/hcn_log.h"
 #include "vehicle_param/vehicle_param.h"
+#include "uart_communicate/hcn_uart_send_cmd.h"   ///< send_mcu_ac_mode(AC 模式变化/恢复同步串口上报)
 #include "storage_param2/hcn_mile_param.h"
 #if defined(HCN_NOR_FLASH_PARAM_ENABLE)
 #include "storage_param1/hcn_usr_param.h"
@@ -87,6 +88,17 @@ static void ac_state_restore(void)
             s_ctrl.intake_air = (uint8_t)intake;
             hcn_log_info("ac state restore: ac=%u blower=%u intake=%u",
                          s_ctrl.ac_mode, s_ctrl.blower_level, s_ctrl.intake_air);
+            /* 恢复值串口上报 MCU——与握手上报互斥(见 can_tx_ac_state_ready):
+             * 握手尚未完成时跳过(由握手路径上报), 已完成才在此补发,
+             * 保证 MCU 启动期恰好收到一帧 AC 状态 */
+#if defined(HCN_UART_COMM_ENABLE)
+            {
+                extern bool get_handshake_state(void);
+                if (get_handshake_state()) {
+                    send_mcu_ac_mode(s_ctrl.ac_mode);
+                }
+            }
+#endif
         }
     }
 }
@@ -137,15 +149,36 @@ static uint8_t tx_oneshot_proc(tx_oneshot_t *o) {
 void can_tx_set_light_key(uint8_t val)   { s_ctrl.light_key = val; }
 
 /* ===== AC 空调控制 API(UI 设置模块调用):写镜像 + 同步持久化 ===== */
+uint8_t can_tx_get_ac_mode(void)
+{
+    return s_ctrl.ac_mode;
+}
+
+uint8_t can_tx_ac_state_ready(void)
+{
+#if defined(HCN_NOR_FLASH_PARAM_ENABLE)
+    return !s_ac_restore_pending;   ///< 0=仍待从 usr_param 恢复(状态未落定)
+#else
+    return 1;                       ///< 无参数区, 镜像值即最终值
+#endif
+}
+
 void can_tx_set_ac_mode(uint8_t mode)
 {
     if (mode > 5) {
         return;             ///< 0:关 1:制冷 2:制热 3:除霜 4:除雾 5:通风
     }
+    if (mode == s_ctrl.ac_mode) {
+        return;             ///< 未变化不重发(RESTORE/握手路径另行上报)
+    }
     s_ctrl.ac_mode = mode;
 #if defined(HCN_NOR_FLASH_PARAM_ENABLE)
     s_ac_restore_pending = 0;   ///< 显式设置后以当前值为准,不再回放存储值
     ac_param_save(mode, HCN_PARAM_AC_MODE);
+#endif
+    /* AC 模式变化同步串口上报 MCU(UART_MCU_CMD_AC_MODE, 2026-11-16) */
+#if defined(HCN_UART_COMM_ENABLE)
+    send_mcu_ac_mode(mode);
 #endif
 }
 

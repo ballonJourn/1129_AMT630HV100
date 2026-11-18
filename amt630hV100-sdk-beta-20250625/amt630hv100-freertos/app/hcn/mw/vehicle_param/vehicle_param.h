@@ -230,6 +230,8 @@ typedef enum {
     VEH_AC_INTAKE_AIR,         ///< 进气循环 0:Fresh 外循环 1:Recirc内循环
     VEH_AC_BLOWER_LEVEL,      ///< 鼓风机档位 0:Off 1-3
     VEH_AC_WARM,               ///< 暖风 0:Off 1:On
+    VEH_BLW_PLAY_STATE,        ///< 空调风机播放状态 0:未运行 1:运行中
+
     ///< BCM_LightStatus 0x212
     VEH_ALARM_INDICATOR,       ///< 防盗指示灯 0:Disarm 1:Remind 2:Prearm 3:Armed 4:Alarm
     VEH_REAR_TRUNK_AJAR,       ///< 后备箱 0:Closed 1:Ajar
@@ -268,7 +270,7 @@ typedef enum {
     VEH_EPB_EMERGENCY_PARK,    ///< EPB 紧急驻车 0:Inactive 1:Active
     VEH_EPB_LONG_PRESS_PARK,   ///< EPB 长按驻车指示 0:Inactive 1:Active
     VEH_EPB_DRIVING_PARK,      ///< EPB 行车驻车 0:Inactive 1:Active
-    VEH_EPB_SHIFT_GEAR_WARN,   ///< EPB 换挡警告 0:Inactive 1:Active
+    VEH_EPB_SHIFT_GEAR_WARN,   ///< EPB 换挡警告 0:Inactive 1:Active    
     VEH_DATA_END,
 } veh_data_e;
 

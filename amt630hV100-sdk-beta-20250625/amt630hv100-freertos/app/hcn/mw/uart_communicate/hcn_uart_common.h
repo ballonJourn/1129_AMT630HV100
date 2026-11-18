@@ -126,7 +126,7 @@ extern "C" {
 #define UART_MCU_CMD_CTRL_SYSTEM_MODE (0x8006)
 #define UART_MCU_CMD_CLAER_SUB_MILEAGE (0x8007)
 #define UART_MCU_CMD_CLAER_EEPROM (0x8008)
-#define UART_MCU_CMD_BLW_CTL (0x8009) ///< 0x8009 空调风机控制命令
+#define UART_MCU_CMD_AC_MODE (0x8009) ///< 0x8009 soc端发送ac模式给mcu
 
 #define UART_MCU_CMD_SET_ODO_DATA (0x9002)
 #define UART_MCU_CMD_REQUEST_ODO_DATA (0x9003)
@@ -152,6 +152,7 @@ extern "C" {
 #define UART_MCU_CMD_VEH_LIGHT_INFO (0x000F)
 #define UART_MCU_CMD_ABS_INFO (0x0010)
 #define UART_MCU_CMD_TORQUE_INFO (0x0011)
+#define UART_MCU_CMD_BLW_PLAY_STATE (0x0012)
 
 /**
  * @brief 时间设置相关命令

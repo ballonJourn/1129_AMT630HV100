@@ -36,6 +36,11 @@ void can_tx_set_light_key(uint8_t val);
 ///< AC 模式: 0:关闭 1:制冷 2:制热 3:除霜 4:除雾 5:通风
 ///< (矩阵 AcKeyState 仅 0~4;5=通风映射发 AcKeyState=0,仅风机工作)
 void can_tx_set_ac_mode(uint8_t mode);
+///< 当前 AC 模式镜像值(串口握手后经 send_mcu_ac_mode 上报 MCU 用)
+uint8_t can_tx_get_ac_mode(void);
+///< AC 状态是否已落定(上电 usr_param 恢复完成或被显式设置, 无 NOR 参数区恒 1)。
+///< 串口握手与恢复路径用它互斥上报, 保证 MCU 启动期恰好收到一帧 AC 状态
+uint8_t can_tx_ac_state_ready(void);
 ///< 风机等级: 0:Off 1~3:Level1~3(矩阵 HMI_BlowerLevelKey)
 ///< 注:通风模式(ac_mode=5)下仅允许 1~3 级,设 0 被拒绝(关风机须经模式切出)
 void can_tx_set_blower_level(uint8_t val);

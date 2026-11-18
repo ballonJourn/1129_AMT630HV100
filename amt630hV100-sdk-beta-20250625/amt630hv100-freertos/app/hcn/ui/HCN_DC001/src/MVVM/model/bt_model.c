@@ -23,6 +23,7 @@ static bool_t         s_call_switched = FALSE;   /* 本次来电/去电已自动
 static void sync_name(char* dst, const char* src, bool_t* changed) {
     if (src == NULL) src = "";
     if (strcmp(src, dst) != 0) {
+        printf("\r\n[ui music]sync_name changed: %s\r\n", src);
         tk_strncpy(dst, src, BT_NAME_LEN - 1);
         dst[BT_NAME_LEN - 1] = '\0';
         *changed = TRUE;

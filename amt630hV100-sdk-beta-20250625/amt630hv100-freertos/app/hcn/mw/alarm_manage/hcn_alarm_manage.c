@@ -12,6 +12,11 @@
 *        - 仲裁(单通道: 蜂鸣 & 弹窗): 按优先级桶 + S10 level 取最高优先级者播放/显示,
 *          实现规则1(高打断低, 高结束后低重新计时) / 规则3(操作提示同) / 规则4(完成
 *          周期后移出, 自身状态再变化才重入). 指示灯为多通道, 不仲裁, 各自独立 ON/OFF.
+*        - 音域拆分(2026-11-17, 客户分类: S10 编号 1-14=报警音 / 15-32=车辆提示音):
+*          蜂鸣仲裁拆两域各自选顶 —— 报警音域走抢占通道(静音媒体/提示音), 车辆
+*          提示音域由适配层按主源路由混音/回退通道; 报警音活跃时提示音静音即停止,
+*          解除后重发当前顶(矩阵"报警×提示音"行). 通话压制两域同冻(混音器一期
+*          不混 8k 通话流).
 *        - 解耦: 发声/弹窗/点灯经 sink 回调下发; sink 未注册时静默丢弃.
 *        - 蜂鸣音=预制 WAV(随 UI 资源打包), 播放经 sink 适配层(mw_init/hcn_alarm_audio)
 *          转 audio_manage 提示音接口. 固定次数音的"完成"靠 max_ms 计时(按 S10 on/off×
@@ -362,7 +367,8 @@ static const alarm_rule_t g_alarm_rules[] = {
 static alarm_sinks_t s_sinks;
 static uint8_t s_work_mode = 0;        /* 0 = 未设置(按全模式处理, 见 mode_allows) */
 static bool s_inited = false;
-static uint8_t s_top_tone = ALARM_TOP_NONE;    /* 当前播放的蜂鸣规则索引 */
+static uint8_t s_top_tone = ALARM_TOP_NONE;    /* 报警音域当前蜂鸣规则索引(编号 1-14) */
+static uint8_t s_top_ptone = ALARM_TOP_NONE;   /* 车辆提示音域当前蜂鸣规则索引(编号 15-32) */
 static uint8_t s_top_prompt = ALARM_TOP_NONE;  /* 当前显示的弹窗规则索引 */
 
 typedef struct {
@@ -444,8 +450,14 @@ static bool rule_applies(const alarm_rule_t *r)
     return mode_allows(r->mode_mask) && eval_cond(&r->cond);
 }
 
+/* 蜂鸣/弹窗选顶的域过滤: -1=全表(弹窗用, 不拆域) 0=报警音域(编号 1-14)
+ * 1=车辆提示音域(编号 15-32) —— 两蜂鸣域各自独立仲裁, 报警音域恒压提示音域 */
+#define PICK_DOM_ALL    (-1)
+#define PICK_DOM_ALARM  0
+#define PICK_DOM_PROMPT 1
+
 /* 在 cond_now && !played_done 的规则中选最高优先级(蜂鸣或弹窗通道) */
-static uint8_t pick_top(bool want_tone)
+static uint8_t pick_top(bool want_tone, int dom)
 {
     uint8_t best = ALARM_TOP_NONE;
     alarm_prio_e best_prio = ALARM_PRIO_LOW;
@@ -454,6 +466,11 @@ static uint8_t pick_top(bool want_tone)
     for (uint8_t i = 0; i < (uint8_t)ALARM_RULE_COUNT; i++) {
         const alarm_rule_t *r = &g_alarm_rules[i];
         if (!s_state[i].cond_now || s_state[i].played_done)
+            continue;
+        /* 域过滤: 客户分类 1-14=报警音 / 15-32=车辆提示音(弹窗不拆域) */
+        if (dom == PICK_DOM_ALARM && r->id >= ALARM_ID_PROMPT_BASE)
+            continue;
+        if (dom == PICK_DOM_PROMPT && r->id < ALARM_ID_PROMPT_BASE)
             continue;
         if (want_tone) {
             if (r->tone.wav_id == 0) continue;
@@ -470,7 +487,7 @@ static uint8_t pick_top(bool want_tone)
     return best;
 }
 
-static void sink_tone(uint8_t idx, bool start)
+static void sink_tone(uint8_t idx, bool start, bool is_prompt)
 {
     if (s_sinks.emit_tone == NULL || idx == ALARM_TOP_NONE) return;
     const alarm_rule_t *r = &g_alarm_rules[idx];
@@ -479,7 +496,7 @@ static void sink_tone(uint8_t idx, bool start)
         /* 交替音: 按 rise 计数选用本次文件(1=wav_id/0=alt_wav_id) */
         spec.wav_id = s_state[idx].tone_alt ? spec.wav_id : spec.alt_wav_id;
     }
-    s_sinks.emit_tone(&spec, level_to_prio(r->level), r->id, start);
+    s_sinks.emit_tone(&spec, level_to_prio(r->level), r->id, start, is_prompt);
 }
 
 static void sink_prompt(uint8_t idx, bool show)
@@ -509,6 +526,7 @@ int alarm_manage_init(void)
     memset(&s_sinks, 0, sizeof(s_sinks));
     s_work_mode = 0;
     s_top_tone = ALARM_TOP_NONE;
+    s_top_ptone = ALARM_TOP_NONE;
     s_top_prompt = ALARM_TOP_NONE;
     s_tone_deferred = false;
     s_inited = true;
@@ -564,13 +582,14 @@ void alarm_manage_poll(void)
         }
     }
 
-    /* ---- 2. 蜂鸣仲裁(单通道: 仅最高优先级者发声) ----
+    /* ---- 2a. 报警音域仲裁(S10 编号 1-14, 单通道抢占: 走 audio_manage
+     *     AUDIO_SRC_ALARM 通道, 静音多媒体/提示音 —— 矩阵"报警提示音"行) ----
      * 通话压制(矩阵"电话保持, 通话结束后条件仍在则播"): 压制期顶随条件
      * 照常更新, 但不下发 sink、不推进计时、不置 played_done——否则通话中
      * 蜂鸣被 audio 层拒绝却照常消费(max_ms 到即 played_done), 通话结束后
      * 条件仍在也不再重播。解除后的第一拍重发当前顶(从头计播)。 */
     bool tone_defer = (s_sinks.tone_deferred != NULL && s_sinks.tone_deferred());
-    uint8_t top = pick_top(true);
+    uint8_t top = pick_top(true, PICK_DOM_ALARM);
     if (tone_defer) {
         s_tone_deferred = true;
         if (top != s_top_tone) {
@@ -585,16 +604,16 @@ void alarm_manage_poll(void)
             s_top_tone = top;
         if (s_top_tone != ALARM_TOP_NONE) {
             s_state[s_top_tone].tone_elapsed = 0;
-            sink_tone(s_top_tone, true);
+            sink_tone(s_top_tone, true, false);
         }
     } else {
         if (top != s_top_tone) {
             /* 顶变更: 停旧(若有), 启新(重新计时, 规则1) */
-            sink_tone(s_top_tone, false);
+            sink_tone(s_top_tone, false, false);
             s_top_tone = top;
             if (top != ALARM_TOP_NONE) {
                 s_state[top].tone_elapsed = 0;   /* 重新计时 */
-                sink_tone(top, true);
+                sink_tone(top, true, false);
             }
         }
         if (s_top_tone != ALARM_TOP_NONE) {
@@ -604,14 +623,59 @@ void alarm_manage_poll(void)
                 && s_state[s_top_tone].tone_elapsed >= r->tone.max_ms) {
                 /* 播放完成(规则4): 移出警示队列, 不再播直到自身状态再变化 */
                 s_state[s_top_tone].played_done = true;
-                sink_tone(s_top_tone, false);
+                sink_tone(s_top_tone, false, false);
                 s_top_tone = ALARM_TOP_NONE;   /* 下拍 pick_top 重选(低优先级接力, 重新计时) */
             }
         }
     }
 
+    /* ---- 2b. 车辆提示音域仲裁(S10 编号 15-32, 混音: 矩阵"车辆提示音"行) ----
+     * 路由由适配层决定: 主源(媒体/通话)在播 → audio_mixer 混音叠加(不打断
+     * 主源); 无主源 → 回退抢占通道(preemptible, 媒体起播可抢占)。
+     * 压制条件: 报警音域在播(矩阵"报警静音提示音, 报警结束后恢复")或通话
+     * 压制(混音器一期不混 8k 通话流, 同报警域冻结)——压制期静音即停止
+     * (停 sink/清顶), 解除后下拍按 pick_top 重发当前顶(重新计时)。
+     * 可闻查询: prompt_active 为假 = 已下发但播放链丢失(回退通道被媒体
+     * 起播抢占/主源消失混音停喂) → 重发当前顶, 适配层按当前主源重选路由,
+     * 实现"提示音活跃 + 目的媒体起播 = 迁入混音通道继续播"(矩阵混音行)。 */
+    uint8_t ptop = pick_top(true, PICK_DOM_PROMPT);
+    bool ptone_muted = tone_defer || (top != ALARM_TOP_NONE);
+    if (ptone_muted) {
+        if (s_top_ptone != ALARM_TOP_NONE) {
+            sink_tone(s_top_ptone, false, true);   /* 静音即停止 */
+            s_top_ptone = ALARM_TOP_NONE;
+        }
+    } else if (ptop != s_top_ptone) {
+        sink_tone(s_top_ptone, false, true);       /* 顶变更: 停旧 */
+        s_top_ptone = ptop;
+        if (ptop != ALARM_TOP_NONE) {
+            s_state[ptop].tone_elapsed = 0;        /* 重新计时(规则1) */
+            sink_tone(ptop, true, true);
+        }
+    } else if (s_top_ptone != ALARM_TOP_NONE) {
+        const alarm_rule_t *rp = &g_alarm_rules[s_top_ptone];
+        alarm_rule_state_t *st = &s_state[s_top_ptone];
+        bool audible = (s_sinks.prompt_active == NULL)
+                       || s_sinks.prompt_active(rp->id);
+        /* 播放链丢失且尚未临近完成 → 重发(路由迁移/恢复); 临近完成不重发,
+         * 防固定次数音在完成边界被 restart 延长 */
+        bool near_done = (rp->tone.max_ms > 0)
+                         && (st->tone_elapsed + ALARM_POLL_MS >= rp->tone.max_ms);
+        if (!audible && !near_done) {
+            st->tone_elapsed = 0;
+            sink_tone(s_top_ptone, true, true);
+        }
+        st->tone_elapsed += ALARM_POLL_MS;
+        if (rp->tone.max_ms > 0 && st->tone_elapsed >= rp->tone.max_ms) {
+            /* 播放完成(规则4): 移出警示队列 */
+            st->played_done = true;
+            sink_tone(s_top_ptone, false, true);
+            s_top_ptone = ALARM_TOP_NONE;
+        }
+    }
+
     /* ---- 3. 弹窗仲裁(单通道: 仅最高优先级者显示; 操作提示同蜂鸣等级, 规则3) ---- */
-    uint8_t topp = pick_top(false);
+    uint8_t topp = pick_top(false, PICK_DOM_ALL);
     if (topp != s_top_prompt) {
         sink_prompt(s_top_prompt, false);   /* 旧顶被覆盖(规则3: 高覆盖低) */
         s_top_prompt = topp;

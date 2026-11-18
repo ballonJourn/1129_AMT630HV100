@@ -146,11 +146,17 @@ typedef struct {
                                         prompt.type==ALARM_PROMPT_NONE => 无弹窗 */
 } alarm_rule_t;
 
+/* ---- S10 编号分类(客户 2026-11-17 确认): 1-14=报警音(抢占通道, 静音
+ *      多媒体/提示音), 15-32=车辆提示音(混音通道, 与媒体/通话叠加) ---- */
+#define ALARM_ID_PROMPT_BASE    15u
+
 /* ---- 输出 sink: 由 audio_manage / msg_manage / UI 注册 ---- */
 typedef struct {
-    /** 蜂鸣音: start=true 开始播放规格, false 停止该 rule 的发声 */
+    /** 蜂鸣音: start=true 开始播放规格, false 停止该 rule 的发声.
+     *  is_prompt=true 为车辆提示音(S10 编号>=15, 走混音通道/回退通道),
+     *  false 为报警音(编号 1-14, 走抢占通道静音媒体). */
     void (*emit_tone)(const alarm_tone_spec_t *spec, alarm_prio_e prio,
-                      uint8_t rule_id, bool start);
+                      uint8_t rule_id, bool start, bool is_prompt);
     /** 弹窗: show=true 显示, false 收起 */
     void (*emit_prompt)(const alarm_prompt_t *p, alarm_prio_e prio,
                         uint8_t rule_id, bool show);
@@ -160,6 +166,11 @@ typedef struct {
      *  蜂鸣仲裁(不下发 sink/不计时/不置 played_done), 解除后下一拍重发
      *  当前顶(矩阵: 电话保持, 通话结束后条件仍在则播)。可为 NULL */
     bool (*tone_deferred)(void);
+    /** 车辆提示音可闻查询(可选): true=该规则的提示音当前实际在发声.
+     *  报警音域仲裁用于检测"已下发 start 但播放链丢失"(回退通道被媒体
+     *  起播抢占/主源消失混音停喂), 为假时重发当前顶并重选路由.
+     *  NULL = 视为恒可闻(沿用下发即认为在播). */
+    bool (*prompt_active)(uint8_t rule_id);
 } alarm_sinks_t;
 
 /**

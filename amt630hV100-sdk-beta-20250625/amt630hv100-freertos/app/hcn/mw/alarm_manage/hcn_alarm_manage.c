@@ -631,15 +631,18 @@ void alarm_manage_poll(void)
 
     /* ---- 2b. 车辆提示音域仲裁(S10 编号 15-32, 混音: 矩阵"车辆提示音"行) ----
      * 路由由适配层决定: 主源(媒体/通话)在播 → audio_mixer 混音叠加(不打断
-     * 主源); 无主源 → 回退抢占通道(preemptible, 媒体起播可抢占)。
-     * 压制条件: 报警音域在播(矩阵"报警静音提示音, 报警结束后恢复")或通话
-     * 压制(混音器一期不混 8k 通话流, 同报警域冻结)——压制期静音即停止
-     * (停 sink/清顶), 解除后下拍按 pick_top 重发当前顶(重新计时)。
+     * 主源; 混音器内置 44100->主源率 Q16 重采样, 8k/16k 单声道通话流可混);
+     * 无主源 → 回退抢占通道(preemptible, 媒体起播可抢占)。
+     * 压制条件: 仅报警音域在播(矩阵"报警静音提示音, 报警结束后恢复")。
+     * 通话期不压制(矩阵"电话×提示音=混音"): 2026-11-18 起混音器支持通话
+     * 流重采样, 通话中提示音经混音通道与通话叠加。
+     * 压制期静音即停止(停 sink/清顶), 解除后下拍按 pick_top 重发当前顶
+     * (重新计时)。
      * 可闻查询: prompt_active 为假 = 已下发但播放链丢失(回退通道被媒体
      * 起播抢占/主源消失混音停喂) → 重发当前顶, 适配层按当前主源重选路由,
      * 实现"提示音活跃 + 目的媒体起播 = 迁入混音通道继续播"(矩阵混音行)。 */
     uint8_t ptop = pick_top(true, PICK_DOM_PROMPT);
-    bool ptone_muted = tone_defer || (top != ALARM_TOP_NONE);
+    bool ptone_muted = (top != ALARM_TOP_NONE);
     if (ptone_muted) {
         if (s_top_ptone != ALARM_TOP_NONE) {
             sink_tone(s_top_ptone, false, true);   /* 静音即停止 */

@@ -71,6 +71,10 @@
 
 #define AM_ULINK_BUF_COUNT   4     ///< 上行录音缓冲数(DMA 1 块 + 空闲/待处理池,留 3 帧余量)
 #define AM_ULINK_FRAME_SIZE  1024  ///< 上行每帧字节(参考 wavrecord RECORD_REQ_SIZE)
+/* 每缓冲实分配字节:超配(2026-11-18 FM 毛刺修复实证)。精确 1024 分配时池边缘
+ * 与热写堆邻居共享 cache 行,录制路径读旧遮蔽 DMA 数据→周期性波形毛刺;
+ * 4128 超配改变堆布局断开共享,功放端频率跳动/毛刺实测消失。布局敏感,勿改回。 */
+#define AM_ULINK_BUF_ALLOC   (4096u + 32u)
 #define AM_ULINK_STACK_SIZE  (configMINIMAL_STACK_SIZE * 3)   ///< 上行搬运任务栈
 #define AM_ULINK_PRIO        (configMAX_PRIORITIES / 2)       ///< 高于 common_io,低于 BT 栈
 
@@ -489,7 +493,10 @@ static void am_ulink_wait_idle(void)
     }
 }
 
-/* 分配缓冲并把全部下标放入空闲队列(任务上下文;可重复调用,已分配的复用) */
+/* 分配缓冲并把全部下标放入空闲队列(任务上下文;可重复调用,已分配的复用)。
+ * 分配尺寸 AM_ULINK_BUF_ALLOC(4096+32 超配):2026-11-18 FM 毛刺修复实证,
+ * 超配改变堆布局使缓冲池边缘 cache 行不再与热写堆邻居共享,根除录制路径
+ * 边缘读旧毛刺;对同帧长实测功放端频率跳动/毛刺消失。布局敏感,勿改回精确尺寸。 */
 static int am_ulink_alloc_buffers(int size)
 {
     int i;
@@ -504,7 +511,7 @@ static int am_ulink_alloc_buffers(int size)
 
     for (i = 0; i < AM_ULINK_BUF_COUNT; i++) {
         if (g_ulink_buf[i] == NULL) {
-            g_ulink_buf[i] = pvPortMalloc(size);
+            g_ulink_buf[i] = pvPortMalloc(AM_ULINK_BUF_ALLOC);
             if (g_ulink_buf[i] == NULL) {
                 hcn_log_error("ulink buf malloc fail");
                 return -1;

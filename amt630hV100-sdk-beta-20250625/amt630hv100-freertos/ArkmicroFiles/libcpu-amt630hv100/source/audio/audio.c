@@ -197,7 +197,10 @@ static int audio_flush_replay_frame(struct audio_device *audio)
     if (audio->replay->write_index)
     {
     	struct audio_queue_data qdata = {audio->replay->write_data, audio->replay->write_index};
-        result = xQueueSend(audio->replay->queue, &qdata, portMAX_DELAY);
+        /* 有界等待(100ms): 本函数仅 stop 排空路径调用, 满队列时永久阻塞会把
+         * 调用方(audio_replay_stop<-audio_dev_close<-持 g_mutex 的 am_stop_locked)
+         * 一并锁死 -> UI 音频触摸操作全卡(2026-11-18 实测)。失败丢尾帧, 停止语义不变。 */
+        result = xQueueSend(audio->replay->queue, &qdata, pdMS_TO_TICKS(100));
         audio->replay->write_index = 0;
     }
 
@@ -237,6 +240,13 @@ static int audio_replay_stop(struct audio_device *audio)
 		xQueueReset(audio->replay->cmp);
 		xQueueReceive(audio->replay->cmp, NULL, pdMS_TO_TICKS(200)); /* 兜底 200ms:先断数据源后关回放时,排空通知毫秒级即到达 */
         audio->replay->event &= ~REPLAY_EVT_STOP;
+
+        /* 清残留队列: 排空通知超时退出(消费链卡死)时队列尚存未消费块条目,
+         * 下次 open 重置 mpstatus 后新旧条目与内存池状态错位, 写线程
+         * xQueueSend(满队列)永久阻塞 -> am_uplink 卡死(run_dev 2026-11-16/18
+         * 两次实证: radio stop->start 后 wait mempool free timeout + ulink_drop
+         * 全速攀升)。流已停, 丢弃残留尾帧无害。 */
+        xQueueReset(audio->replay->queue);
 
         /* stop playback hardware device */
         if (audio->ops->stop)
@@ -389,6 +399,11 @@ struct audio_device *audio_dev_open(uint32_t oflag)
             audio->replay->event = REPLAY_EVT_NONE;
 			for (int i = 0; i < AUDIO_REPLAY_MP_BLOCK_COUNT; i++)
 				audio->replay->mpstatus[i] = 0;
+			/* 与 mpstatus/write_index 复位同步清残留队列条目(指向旧 mempool 块,
+			 * 不清则新旧状态错位导致写线程死锁, 见 audio_replay_stop 处注释);
+			 * 兜底: 上次 close 未走到 audio_replay_stop 的异常路径 */
+			xQueueReset(audio->replay->queue);
+
         }
     }
 #endif

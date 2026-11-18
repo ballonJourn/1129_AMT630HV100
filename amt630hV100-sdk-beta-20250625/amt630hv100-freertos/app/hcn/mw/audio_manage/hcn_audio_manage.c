@@ -348,7 +348,8 @@ static const uint8_t s_vol40_reg[41] = {
  * 加法偏移,全行程恒定;刻度乘法会随音量漂移已否)。值待台架标定(格 16
  * 四源同格测 SPL 差),暂全 0 即与曲线一致。 */
 #define AM_VOL_TRIM_CODE_PER_DB   (2)
-static const int8_t s_src_trim_db[AUDIO_SRC_ALARM + 1] = {
+/* 非 const: 标定期经 audio_manage_set_src_trim 在线调整, 定标后固化回这里 */
+static int8_t s_src_trim_db[AUDIO_SRC_ALARM + 1] = {
     [AUDIO_SRC_NONE]     = 0,
     [AUDIO_SRC_BT_MUSIC] = 0,   /* TODO 标定 */
     [AUDIO_SRC_BT_CALL]  = 0,   /* TODO 标定 */
@@ -1278,6 +1279,33 @@ int audio_manage_set_mute(int mute)
         xSemaphoreGive(g_vol_apply_sem);
     hcn_log_info("set mute %d\r\n", g_mute);
     return 0;
+}
+
+/* ============== 分源响度 trim 在线标定(2026-11-16) ==============
+ * UI 同一格各音源响度不齐的修正量: 正值=该源偏响需多衰减, 负值=偏弱需
+ * 增益, 单位 dB(apply_volume 内 1dB=2 码加进 reg, clamp [0x14,0x90])。
+ * FM 为 0 基准。标定流程: CLI audio trim 在线调 → 听感/SPL 对齐 → 固化。 */
+int audio_manage_set_src_trim(int src, int db)
+{
+    if ((src <= AUDIO_SRC_NONE) || (src > AUDIO_SRC_ALARM) ||
+        (db < -24) || (db > 24)) {
+        return -1;
+    }
+    s_src_trim_db[src] = (int8_t)db;
+    /* 经异步应用任务立即生效(拿不到锁由任务兜底重试) */
+    g_vol_apply_req = 1;
+    if (g_vol_apply_sem != NULL)
+        xSemaphoreGive(g_vol_apply_sem);
+    hcn_log_info("set src trim %d -> %d dB\n", src, db);
+    return 0;
+}
+
+int audio_manage_get_src_trim(int src)
+{
+    if ((src < AUDIO_SRC_NONE) || (src > AUDIO_SRC_ALARM)) {
+        return 0;
+    }
+    return s_src_trim_db[src];
 }
 #endif /* AM_REPLAY_EN */
 

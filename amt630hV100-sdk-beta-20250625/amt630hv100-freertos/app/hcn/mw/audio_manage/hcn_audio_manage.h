@@ -97,6 +97,21 @@ int  audio_manage_set_volume(uint8_t vol);
  */
 int  audio_manage_set_mute(int mute);
 
+/**
+ * @brief  分源响度 trim 在线标定(audio_manage.h 同版说明见 s_src_trim_db)。
+ *         正值=该源偏响需多衰减, 负值=偏弱需增益, 单位 dB, FM 为 0 基准。
+ *         设置后经异步应用任务立即生效; 定标后把值固化进 s_src_trim_db。
+ * @param  src  audio_src_e(1=BT_MUSIC 2=BT_CALL 3=RADIO 4=ALARM)
+ * @param  db   -24..24
+ * @return 0:成功 -1:参数非法
+ */
+int  audio_manage_set_src_trim(int src, int db);
+
+/**
+ * @brief  查询当前分源 trim(dB)
+ */
+int  audio_manage_get_src_trim(int src);
+
 /* ========================================================================
  * 提示音播放(报警蜂鸣 WAV, RomFS 内文件): 事件驱动, 经 AUDIO_SRC_ALARM
  * 下行源走标准 I2S+功放时序. 接口随总开关 HCN_AUDIO_MANAGE_ENABLE 导出,
@@ -172,6 +187,7 @@ int  audio_manage_uplink_start(audio_uplink_src_e src, const audio_format_t *fmt
  * @return 0:成功 -1:失败
  */
 int  audio_manage_uplink_stop(void);
+
 
 /**
  * @brief  查询/设置 MIC 上行数字增益(Q15 定点,运行时即时生效)。

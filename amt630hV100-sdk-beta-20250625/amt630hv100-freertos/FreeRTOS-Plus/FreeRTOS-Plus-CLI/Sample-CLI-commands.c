@@ -446,6 +446,7 @@ char cLine[ 128 ];
 		snprintf( pcWriteBuffer, xWriteBufferLen,
 			"\r\nUsage: audio <subcmd>\r\n"
 			"  vol <0-40>    Set output volume (persist after 3s idle)\r\n"
+"  trim <s> <db> Per-source loudness trim, s:1music 2call 3fm 4alarm\r\n"
 			"  radio start   FM loopback full chain start (hear radio/noise)\r\n"
 			"  radio stop    FM loopback stop\r\n"
 			"  src mic       Uplink input -> MIC (16k/1ch/16bit)\r\n"
@@ -453,7 +454,8 @@ char cLine[ 128 ];
 			"  src off       Stop uplink & restore MIC default\r\n"
 "  micgain <x>   MIC uplink digital gain 0.1-4.0 (default 1.3)\r\n"
 "  chime         Play key chime via mixer overlay\r\n"
-"  dump <sec>    Dump cap+PA PCM to /usb wav, FM debug (dump stop=end)\r\n" );
+"  dump <sec>    Dump cap+PA PCM to /usb wav, FM debug (dump stop=end)\r\n"
+);
 		return pdFALSE;
 	}
 
@@ -464,7 +466,52 @@ char cLine[ 128 ];
 		cArg[ xArgLen ] = '\0';
 	}
 
-	if( ( xSubLen == 3 ) && ( strncmp( pcSub, "vol", 3 ) == 0 ) )
+		if( ( xSubLen == 4 ) && ( strncmp( pcSub, "trim", 4 ) == 0 ) )
+		{
+			/* audio trim              -> dump 全部分源 trim
+			   audio trim <src> <db>   -> 设置(1=bt_music 2=bt_call 3=fm 4=alarm) */
+			const char *pcDb = FreeRTOS_CLIGetParameter( pcCommandString, 3, &xArgLen );
+			char cDb[ 12 ];
+
+			cDb[ 0 ] = '\0';
+			if( ( pcDb != NULL ) && ( xArgLen > 0 ) && ( xArgLen < ( BaseType_t ) sizeof( cDb ) ) )
+			{
+				memcpy( cDb, pcDb, ( size_t ) xArgLen );
+				cDb[ xArgLen ] = '\0';
+			}
+
+			if( ( cArg[ 0 ] == '\0' ) || ( atoi( cArg ) == 0 ) )
+			{
+				int i;
+				static const char * const pcTrimNames[] =
+					{ "", "bt_music", "bt_call", "radio(fm)", "alarm" };
+
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] src trim(dB, FM=0 base):\r\n" );
+				for( i = 1; i <= 4; i++ )
+				{
+					size_t xUsed = strlen( pcWriteBuffer );
+
+					snprintf( pcWriteBuffer + xUsed, xWriteBufferLen - xUsed,
+						"[audio] %d %-10s = %d dB\r\n", i, pcTrimNames[ i ],
+						audio_manage_get_src_trim( i ) );
+				}
+			}
+			else if( ( cDb[ 0 ] == '\0' ) ||
+					 ( audio_manage_set_src_trim( atoi( cArg ), atoi( cDb ) ) != 0 ) )
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] usage: audio trim <src 1-4> <-24..24 dB>\r\n" );
+			}
+			else
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] set trim src=%s db=%s ok\r\n", cArg, cDb );
+			}
+			return pdFALSE;
+		}
+
+		if( ( xSubLen == 3 ) && ( strncmp( pcSub, "vol", 3 ) == 0 ) )
 	{
 		int v = atoi( cArg );
 

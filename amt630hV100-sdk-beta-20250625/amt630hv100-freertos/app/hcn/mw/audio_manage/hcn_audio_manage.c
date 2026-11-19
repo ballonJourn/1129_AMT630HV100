@@ -344,6 +344,12 @@ static const uint8_t s_vol40_reg[41] = {
     0x1A, 0x19, 0x18, 0x16, 0x15, 0x15, 0x14, 0x14,  /* 33-40 */
 };
 
+/* ---- 音量标定覆盖(CLI audio volcal, 台架工具, 2026-11-18) ----
+ * 硬件逐格用万用表测输出 mV, 凑"相邻梯度<=2dB"曲线: volcal <vol> <reg>
+ * 覆盖该格 PA 寄存器码并切到该格, 测准后把码值报回, 固化进 s_vol40_reg[]。
+ * RAM 覆盖, 重启即失效回 ROM 表。0 = 该格无覆盖。 */
+static uint8_t s_volcal_ovr[41] = {0};
+
 /* 分源响度修正(dB,正值=该源偏响需多衰减):FM 为 0 基准,1dB=2 码(reg 域
  * 加法偏移,全行程恒定;刻度乘法会随音量漂移已否)。值待台架标定(格 16
  * 四源同格测 SPL 差),暂全 0 即与曲线一致。 */
@@ -383,7 +389,9 @@ static void am_pa_apply_volume(void)
     uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
     if (!g_mute) {                                         /* vol=0 经表即 0xFF */
         uint8_t vol = am_effective_volume();
-        int32_t r = (int32_t)s_vol40_reg[vol] +
+        int32_t r = (int32_t)(s_volcal_ovr[vol] != 0u
+                              ? s_volcal_ovr[vol]        /* 标定覆盖优先 */
+                              : s_vol40_reg[vol]) +
                     (int32_t)s_src_trim_db[g_active_src] * AM_VOL_TRIM_CODE_PER_DB;
 
         if (r < 0x14) {                                    /* 不进 0x00~0x13 调参余量 */
@@ -1745,6 +1753,76 @@ bool audio_manage_tone_playing(void)
 bool audio_manage_tone_preemptible(void)
 {
     return g_tone_preemptible != 0;
+}
+
+/* ============== 音量标定覆盖(CLI audio volcal, 台架工具) ============== */
+int audio_manage_volcal_set(uint8_t vol, uint8_t reg)
+{
+    if (vol > 40u || reg == 0u) {
+        return -1;
+    }
+    if (!am_mutex_take("volcal", 0)) {
+        return -2;
+    }
+    s_volcal_ovr[vol] = reg;
+    g_volume = vol;                     /* 切到该格, 便于逐格测量 */
+    am_pa_apply_volume();
+    am_mutex_give();
+    return 0;
+}
+
+int audio_manage_volcal_clear(uint8_t vol)          /* 0xFF = 清全部 */
+{
+    int ret = 0;
+
+    if (!am_mutex_take("volcal", 0)) {
+        return -2;
+    }
+    if (vol == 0xFFu) {
+        memset(s_volcal_ovr, 0, sizeof(s_volcal_ovr));
+    } else if (vol <= 40u) {
+        s_volcal_ovr[vol] = 0;
+    } else {
+        ret = -1;
+    }
+    if (ret == 0) {
+        am_pa_apply_volume();
+    }
+    am_mutex_give();
+    return ret;
+}
+
+void audio_manage_volcal_dump(char *buf, int buflen, int from, int to)
+{
+    int n = 0;
+    int i;
+
+    if (from < 0) {
+        from = 0;
+    }
+    if (to > 40) {
+        to = 40;
+    }
+
+    n += snprintf(buf + n, buflen - n, "vol  ROM  OVR  eff(0x03)\r\n");
+    for (i = from; i <= to; i++) {
+        int32_t r = (s_volcal_ovr[i] != 0u) ? (int32_t)s_volcal_ovr[i]
+                                            : (int32_t)s_vol40_reg[i];
+        r += (int32_t)s_src_trim_db[g_active_src] * AM_VOL_TRIM_CODE_PER_DB;
+        if (r < 0x14) {
+            r = 0x14;
+        }
+        if (r > 0x90) {
+            r = 0x90;
+        }
+        n += snprintf(buf + n, buflen - n, "%3d  0x%02X  %s  0x%02X\r\n",
+                      i, s_vol40_reg[i],
+                      (s_volcal_ovr[i] != 0u) ? "OVR" : " --",
+                      (unsigned)r);
+        if (n >= buflen) {
+            break;
+        }
+    }
 }
 #endif /* AM_REPLAY_EN */
 

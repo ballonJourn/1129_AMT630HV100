@@ -145,6 +145,13 @@ int  audio_manage_tone_stop(void);
  */
 bool audio_manage_tone_playing(void);
 bool audio_manage_tone_preemptible(void);   ///< 当前提示音是否为可抢占占位
+
+/* ---- 音量标定覆盖(CLI audio volcal, 台架工具, RAM 不持久) ----
+ * 逐格覆盖 PA 音量寄存器码, 万用表测 mV 凑曲线; 测完报回码值固化进
+ * s_vol40_reg[]。实现仅 AUDIO_REPLAY 使能时编译。 */
+int  audio_manage_volcal_set(uint8_t vol, uint8_t reg);   ///< 覆盖该格码值并切到该格 */
+int  audio_manage_volcal_clear(uint8_t vol);              ///< 0xFF=清全部 */
+void audio_manage_volcal_dump(char *buf, int buflen, int from, int to); ///< 分段输出: from..to(含), CLI 分 4 段(0-9/10-19/20-29/30-40) */
 /**
  * @brief  获取当前活跃下行源
  * @return audio_src_e

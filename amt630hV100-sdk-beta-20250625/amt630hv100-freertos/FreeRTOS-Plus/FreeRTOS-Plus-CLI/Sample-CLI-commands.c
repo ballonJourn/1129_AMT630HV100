@@ -455,6 +455,7 @@ char cLine[ 128 ];
 "  micgain <x>   MIC uplink digital gain 0.1-4.0 (default 1.3)\r\n"
 "  chime         Play key chime via mixer overlay\r\n"
 "  dump <sec>    Dump cap+PA PCM to /usb wav, FM debug (dump stop=end)\r\n"
+"  volcal ...    Volume calib: show / <vol> <reg> / clear [vol]\r\n"
 );
 		return pdFALSE;
 	}
@@ -507,6 +508,64 @@ char cLine[ 128 ];
 			{
 				snprintf( pcWriteBuffer, xWriteBufferLen,
 					"\r\n[audio] set trim src=%s db=%s ok\r\n", cArg, cDb );
+			}
+			return pdFALSE;
+		}
+
+		if( ( xSubLen == 6 ) && ( strncmp( pcSub, "volcal", 6 ) == 0 ) )
+		{
+			/* audio volcal              -> 41 格 vol/ROM/OVR/eff 表
+			   audio volcal <vol> <reg> -> 覆盖该格 PA 码(0x.. 或十进制)并切到该格
+			   audio volcal clear [vol] -> 清覆盖(缺省 0xFF 全清) */
+			const char *pcVal2 = FreeRTOS_CLIGetParameter( pcCommandString, 3, &xArgLen );
+			char cVal2[ 12 ];
+
+			cVal2[ 0 ] = '\0';
+			if( ( pcVal2 != NULL ) && ( xArgLen > 0 ) && ( xArgLen < ( BaseType_t ) sizeof( cVal2 ) ) )
+			{
+				memcpy( cVal2, pcVal2, ( size_t ) xArgLen );
+				cVal2[ xArgLen ] = '\0';
+			}
+
+			if( ( cArg[ 0 ] == '\0' ) || ( strcmp( cArg, "show" ) == 0 ) )
+			{
+				/* 41 行分 4 段输出, 每段 <128B 适配 cLine 缓冲 */
+				static const int s_seg[ 5 ] = { 0, 10, 20, 30, 40 };
+				int s;
+				size_t used = 0;
+
+				pcWriteBuffer[ 0 ] = '\0';
+				for( s = 0; s < 4; s++ )
+				{
+					audio_manage_volcal_dump( cLine, ( int ) sizeof( cLine ),
+						s_seg[ s ], s_seg[ s + 1 ] );
+					used = strlen( pcWriteBuffer );
+					strncat( pcWriteBuffer, cLine, xWriteBufferLen - used - 1 );
+				}
+			}
+			else if( ( strcmp( cArg, "clear" ) == 0 ) )
+			{
+				int r = audio_manage_volcal_clear( ( cVal2[ 0 ] != '\0' ) ? ( uint8_t ) atoi( cVal2 ) : 0xFFu );
+
+				snprintf( pcWriteBuffer, xWriteBufferLen, "\r\n[audio] volcal clear%s: %s\r\n",
+					cVal2, ( r == 0 ) ? "ok" : "fail" );
+			}
+			else if( cVal2[ 0 ] != '\0' )
+			{
+				int vol = atoi( cArg );
+				int reg = ( int ) strtoul( cVal2, NULL, 0 );
+				int r = audio_manage_volcal_set( ( uint8_t ) vol, ( uint8_t ) reg );
+
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] volcal vol=%d reg=0x%02X: %s\r\n",
+					vol, ( unsigned ) reg,
+					( r == 0 ) ? "ok (applied, measure now)" :
+					( ( r == -2 ) ? "fail: mutex busy" : "fail: vol 0-40 / reg 1-255" ) );
+			}
+			else
+			{
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] usage: audio volcal [show | <vol 0-40> <reg> | clear [vol]]\r\n" );
 			}
 			return pdFALSE;
 		}

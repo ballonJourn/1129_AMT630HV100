@@ -456,6 +456,7 @@ char cLine[ 128 ];
 "  chime         Play key chime via mixer overlay\r\n"
 "  dump <sec>    Dump cap+PA PCM to /usb wav, FM debug (dump stop=end)\r\n"
 "  volcal ...    Volume calib: show / <vol> <reg> / clear [vol]\r\n"
+"  btdump <sec>  BT call AEC capture: mic+hfp wav to /usb (btdump stop=end)\r\n"
 );
 		return pdFALSE;
 	}
@@ -566,6 +567,28 @@ char cLine[ 128 ];
 			{
 				snprintf( pcWriteBuffer, xWriteBufferLen,
 					"\r\n[audio] usage: audio volcal [show | <vol 0-40> <reg> | clear [vol]]\r\n" );
+			}
+			return pdFALSE;
+		}
+
+		if( ( xSubLen == 6 ) && ( strncmp( pcSub, "btdump", 6 ) == 0 ) )
+		{
+			/* audio btdump <sec>  蓝牙通话上下行(mic+hfp)同起抓盘, AEC 分析
+			   audio btdump stop   提前结束 */
+			if( ( cArg[ 0 ] != '\0' ) && ( strcmp( cArg, "stop" ) == 0 ) )
+			{
+				hcn_audio_dump_stop();
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] btdump stop requested\r\n" );
+			}
+			else
+			{
+				unsigned int sec = ( unsigned int ) atoi( cArg );
+
+				hcn_audio_dump_start_bt( sec );
+				snprintf( pcWriteBuffer, xWriteBufferLen,
+					"\r\n[audio] btdump %us (0=default 10s), files: /usb/am_dump_{mic,hfp}.wav\r\n",
+					sec );
 			}
 			return pdFALSE;
 		}

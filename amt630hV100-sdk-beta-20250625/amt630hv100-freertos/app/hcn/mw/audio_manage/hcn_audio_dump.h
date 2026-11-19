@@ -2,7 +2,7 @@
  *
  * @file hcn_audio_dump.h
  *
- * @brief 双路音频抓盘(FM 失真排查工具): ES7243E 采集原始 PCM + 投放功放 PCM
+ * @brief 多路音频抓盘: FM 失真排查(cap+pa)与蓝牙通话 AEC(mic+hfp)双模式
  *        同时落 U 盘 WAV, 供离线失真分析。CLI: audio dump <sec>|stop
  *        产物: /usb/am_dump_cap.wav + /usb/am_dump_pa.wav
  *
@@ -30,6 +30,11 @@ void hcn_audio_dump_stop(void);
 void hcn_audio_dump_note_format(unsigned int sr, unsigned int ch);
 void hcn_audio_dump_feed_cap(const void *data, unsigned int len);
 void hcn_audio_dump_feed_pa(const void *data, unsigned int len);
+void hcn_audio_dump_start_bt(unsigned int seconds);            /* 蓝牙通话 AEC: mic+hfp 双路 */
+void hcn_audio_dump_feed_mic(const void *data, unsigned int len,
+                             unsigned int sr, unsigned int ch);
+void hcn_audio_dump_feed_hfp(const void *data, unsigned int len,
+                             unsigned int sr, unsigned int ch);
 
 #else  /* !HCN_AUDIO_DUMP_ENABLE: 空实现, 调用方零改动 */
 
@@ -38,6 +43,9 @@ void hcn_audio_dump_feed_pa(const void *data, unsigned int len);
 #define hcn_audio_dump_note_format(sr, ch)       ((void)(sr), (void)(ch))
 #define hcn_audio_dump_feed_cap(data, len)       ((void)(data), (void)(len))
 #define hcn_audio_dump_feed_pa(data, len)        ((void)(data), (void)(len))
+#define hcn_audio_dump_start_bt(seconds)         ((void)(seconds))
+#define hcn_audio_dump_feed_mic(d, l, sr, ch)    ((void)(d), (void)(l), (void)(sr), (void)(ch))
+#define hcn_audio_dump_feed_hfp(d, l, sr, ch)    ((void)(d), (void)(l), (void)(sr), (void)(ch))
 
 #endif
 

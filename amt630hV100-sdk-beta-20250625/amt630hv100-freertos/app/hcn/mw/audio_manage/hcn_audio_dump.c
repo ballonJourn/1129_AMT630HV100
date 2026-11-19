@@ -69,17 +69,26 @@ typedef struct {
     uint8_t *lbuf;                              /* pvPortMalloc 线性整段缓存 */
     uint32_t lcap;                              /* 缓存容量 */
     volatile uint32_t lw;                       /* 已攒字节(生产者追加) */
+    volatile unsigned sr;                       /* WAV 头采样率(喂入/注记时更新) */
+    volatile unsigned ch;                       /* WAV 头声道数 */
+    unsigned ram_rate;                          /* RAM 模式每秒估算字节 */
+    volatile unsigned enable;                   /* 本次抓取是否启用本路 */
 } am_dump_stream_t;
 
-static am_dump_stream_t s_cap = { .path = "/usb/am_dump_cap.wav" };
-static am_dump_stream_t s_pa  = { .path = "/usb/am_dump_pa.wav" };
+static am_dump_stream_t s_cap = { .path = "/usb/am_dump_cap.wav", .ram_rate = AM_DUMP_RAM_RATE };
+static am_dump_stream_t s_pa  = { .path = "/usb/am_dump_pa.wav",  .ram_rate = AM_DUMP_RAM_RATE };
+/* 蓝牙通话上下行(AEC 分析): 16k/8k 单声道, RAM 估算 48KB/s 含余量 */
+static am_dump_stream_t s_mic = { .path = "/usb/am_dump_mic.wav", .ram_rate = 48000u };
+static am_dump_stream_t s_hfp = { .path = "/usb/am_dump_hfp.wav", .ram_rate = 48000u };
+
+#define AM_DUMP_MODE_FM  0u             /* cap+pa: FM 失真排查 */
+#define AM_DUMP_MODE_BT  1u             /* mic+hfp: 蓝牙通话 AEC */
+static am_dump_stream_t *const s_all[4] = { &s_cap, &s_pa, &s_mic, &s_hfp };
 
 static volatile unsigned int s_running;         /* 抓取中(喂入放行标志) */
 static volatile unsigned int s_req_pending;     /* CLI 已投递请求、任务尚未接管 */
 static volatile unsigned int s_stop_req;
 static volatile unsigned int s_ram_mode;
-static volatile unsigned int s_sr;              /* 0=未注记(首块数据前由钩子补) */
-static volatile unsigned int s_ch;
 static TickType_t s_start_tick;
 static TickType_t s_duration_ticks;
 static unsigned int s_duration_sec;
@@ -96,8 +105,8 @@ static void am_dump_put_u32(uint8_t *p, uint32_t v)
 static void am_dump_wav_header(am_dump_stream_t *s)
 {
     uint8_t h[44];
-    uint32_t sr = (s_sr != 0u) ? s_sr : 44100u;
-    uint32_t ch = (s_ch != 0u) ? s_ch : 2u;
+    uint32_t sr = (s->sr != 0u) ? s->sr : 44100u;
+    uint32_t ch = (s->ch != 0u) ? s->ch : 2u;
     uint32_t br = sr * ch * 2u;
     uint32_t est = (uint32_t)s_duration_sec * br;
 
@@ -149,7 +158,7 @@ static void am_dump_drain(am_dump_stream_t *s)
         return;
     }
     if (s->header_done == 0u) {
-        if ((s_sr == 0u) || (s->w == s->r)) {
+        if ((s->sr == 0u) || (s->w == s->r)) {
             return;                             /* 等格式注记/等首块数据 */
         }
         am_dump_wav_header(s);
@@ -246,47 +255,74 @@ static void am_dump_finalize(am_dump_stream_t *s)
 
 static void am_dump_task(void *param)
 {
-    unsigned int ram_mode = 0u;
+    am_dump_stream_t *act[4];               /* 本次启用的流 */
+    unsigned n_act = 0u;
+    unsigned ram_mode = 0u;
+    unsigned i;
+    unsigned all_open = 1u;
 
     (void)param;
 
     s_req_pending = 0u;
 
-    /* RAM 整段缓存优先(每路 sec×192KB, 48k/2ch/16bit 上界); 失败退回流式 */
-    {
-        uint32_t need = (uint32_t)s_duration_sec * AM_DUMP_RAM_RATE + 64u;
+    /* 收集本次启用的流(btdump=mic/hfp, dump=cap/pa) */
+    for (i = 0u; i < 4u; i++) {
+        if (s_all[i]->enable != 0u) {
+            act[n_act++] = s_all[i];
+        }
+    }
+    if (n_act == 0u) {
+        hcn_log_error("audio dump no stream enabled\r\n");
+        vTaskDelete(NULL);
+        return;
+    }
 
-        s_cap.lbuf = (uint8_t *)pvPortMalloc(need);
-        s_pa.lbuf  = (uint8_t *)pvPortMalloc(need);
-        if ((s_cap.lbuf != NULL) && (s_pa.lbuf != NULL)) {
-            s_cap.lcap = need;  s_cap.lw = 0u;
-            s_pa.lcap  = need;  s_pa.lw  = 0u;
+    /* RAM 整段缓存优先(每路 sec×速率上界); 失败退回流式 */
+    {
+        unsigned ok = 1u;
+        for (i = 0u; i < n_act; i++) {
+            uint32_t need = (uint32_t)s_duration_sec * act[i]->ram_rate + 64u;
+
+            act[i]->lbuf = (uint8_t *)pvPortMalloc(need);
+            if (act[i]->lbuf == NULL) {
+                ok = 0u;
+                break;
+            }
+            act[i]->lcap = need;
+            act[i]->lw = 0u;
+        }
+        if (ok) {
             ram_mode = 1u;
             s_ram_mode = 1u;
-            hcn_log_info("audio dump ram mode: %u x %u bytes\r\n",
-                         (unsigned int)need, 2u);
+            hcn_log_info("audio dump ram mode: %u streams x %us\r\n",
+                         n_act, s_duration_sec);
         } else {
-            if (s_cap.lbuf != NULL) { vPortFree(s_cap.lbuf); s_cap.lbuf = NULL; }
-            if (s_pa.lbuf  != NULL) { vPortFree(s_pa.lbuf);  s_pa.lbuf  = NULL; }
+            for (i = 0u; i < n_act; i++) {
+                if (act[i]->lbuf != NULL) { vPortFree(act[i]->lbuf); act[i]->lbuf = NULL; }
+                act[i]->w = 0u;  act[i]->r = 0u;
+            }
             s_ram_mode = 0u;
-            s_cap.w = 0u;  s_cap.r = 0u;
-            s_pa.w  = 0u;  s_pa.r  = 0u;
             hcn_log_warn("audio dump ram alloc fail, fallback streaming (slow usb may drop)\r\n");
         }
     }
-    s_cap.drops = 0u;  s_cap.bytes = 0u;  s_cap.header_done = 0u;
-    s_pa.drops  = 0u;  s_pa.bytes  = 0u;  s_pa.header_done  = 0u;
-    s_sr = 0u;  s_ch = 0u;  s_stop_req = 0u;
+    for (i = 0u; i < n_act; i++) {
+        act[i]->drops = 0u;  act[i]->bytes = 0u;  act[i]->header_done = 0u;
+    }
+    s_stop_req = 0u;
 
-    /* 文件打开在本任务完成(CLI 任务栈浅, ff_fopen 会打爆它, 见文件头注) */
-    s_cap.fp = ff_fopen(s_cap.path, "wb");
-    s_pa.fp  = ff_fopen(s_pa.path, "wb");
-    if ((s_cap.fp == NULL) || (s_pa.fp == NULL)) {
+    /* 文件打开在本任务完成(CLI 任务栈浅, ff_fopen(MSC+FAT)深调用链) */
+    for (i = 0u; i < n_act; i++) {
+        act[i]->fp = ff_fopen(act[i]->path, "wb");
+        if (act[i]->fp == NULL) {
+            all_open = 0u;
+        }
+    }
+    if (all_open == 0u) {
         hcn_log_error("audio dump open /usb fail (stick inserted?)\r\n");
-        am_dump_finalize(&s_cap);
-        am_dump_finalize(&s_pa);
-        if (s_cap.lbuf != NULL) { vPortFree(s_cap.lbuf); s_cap.lbuf = NULL; }
-        if (s_pa.lbuf  != NULL) { vPortFree(s_pa.lbuf);  s_pa.lbuf  = NULL; }
+        for (i = 0u; i < n_act; i++) {
+            am_dump_finalize(act[i]);
+            if (act[i]->lbuf != NULL) { vPortFree(act[i]->lbuf); act[i]->lbuf = NULL; }
+        }
         vTaskDelete(NULL);
         return;
     }
@@ -294,9 +330,8 @@ static void am_dump_task(void *param)
     s_start_tick = xTaskGetTickCount();
     s_duration_ticks = pdMS_TO_TICKS(s_duration_sec * 1000u);
     s_running = 1u;
-    hcn_log_info("audio dump start %us -> %s + %s (%s)\r\n",
-                 s_duration_sec, s_cap.path, s_pa.path,
-                 ram_mode ? "ram" : "streaming");
+    hcn_log_info("audio dump start %us, %u streams (%s)\r\n",
+                 s_duration_sec, n_act, ram_mode ? "ram" : "streaming");
 
     /* ---- 采集期 ---- */
     if (ram_mode != 0u) {
@@ -308,31 +343,34 @@ static void am_dump_task(void *param)
         while ((s_stop_req == 0u) &&
                ((xTaskGetTickCount() - s_start_tick) < s_duration_ticks)) {
             vTaskDelay(pdMS_TO_TICKS(5));
-            am_dump_drain(&s_cap);
-            am_dump_drain(&s_pa);
+            for (i = 0u; i < n_act; i++) {
+                am_dump_drain(act[i]);
+            }
         }
         vTaskDelay(pdMS_TO_TICKS(5));
-        am_dump_drain(&s_cap);                  /* 尾水放干 */
-        am_dump_drain(&s_pa);
+        for (i = 0u; i < n_act; i++) {
+            am_dump_drain(act[i]);              /* 尾水放干 */
+        }
     }
 
     /* ---- 落盘期(结束抓取后执行, 不再受实时约束) ---- */
     s_running = 0u;                             /* 先停喂入, 数据已各自保全 */
     if (ram_mode != 0u) {
         hcn_log_info("audio dump flush to usb...\r\n");
-        am_dump_flush_ram(&s_cap);
-        am_dump_flush_ram(&s_pa);
+        for (i = 0u; i < n_act; i++) {
+            am_dump_flush_ram(act[i]);
+        }
     }
-    am_dump_finalize(&s_cap);
-    am_dump_finalize(&s_pa);
-    if (s_cap.lbuf != NULL) { vPortFree(s_cap.lbuf); s_cap.lbuf = NULL; }
-    if (s_pa.lbuf  != NULL) { vPortFree(s_pa.lbuf);  s_pa.lbuf  = NULL; }
+    for (i = 0u; i < n_act; i++) {
+        am_dump_finalize(act[i]);
+        if (act[i]->lbuf != NULL) { vPortFree(act[i]->lbuf); act[i]->lbuf = NULL; }
+    }
     s_ram_mode = 0u;
     hcn_log_info("audio dump finished\r\n");
     vTaskDelete(NULL);
 }
 
-void hcn_audio_dump_start(unsigned int seconds)
+static void am_dump_start_common(unsigned int seconds, unsigned int bt_mode)
 {
     if (seconds == 0u) {
         seconds = AM_DUMP_DEFAULT_SEC;
@@ -345,6 +383,10 @@ void hcn_audio_dump_start(unsigned int seconds)
         return;
     }
 
+    s_cap.enable  = (bt_mode == AM_DUMP_MODE_FM) ? 1u : 0u;
+    s_pa.enable   = s_cap.enable;
+    s_mic.enable  = (bt_mode == AM_DUMP_MODE_BT) ? 1u : 0u;
+    s_hfp.enable  = s_mic.enable;
     s_duration_sec = seconds;
     s_stop_req = 0u;   /* start 内复位: 防 stop 与任务接管之间的窗口丢 stop */
     s_req_pending = 1u;                         /* 先置位防任务创建失败窗口 */
@@ -357,6 +399,16 @@ void hcn_audio_dump_start(unsigned int seconds)
     /* 文件打开与起停日志由 am_dump_task 完成(本函数可能运行在浅栈的 CLI 任务) */
 }
 
+void hcn_audio_dump_start(unsigned int seconds)
+{
+    am_dump_start_common(seconds, AM_DUMP_MODE_FM);
+}
+
+void hcn_audio_dump_start_bt(unsigned int seconds)
+{
+    am_dump_start_common(seconds, AM_DUMP_MODE_BT);
+}
+
 void hcn_audio_dump_stop(void)
 {
     if (s_running != 0u) {
@@ -366,13 +418,13 @@ void hcn_audio_dump_stop(void)
 
 void hcn_audio_dump_note_format(unsigned int sr, unsigned int ch)
 {
-    s_sr = sr;
-    s_ch = ch;
+    s_cap.sr = sr;  s_cap.ch = ch;
+    s_pa.sr = sr;   s_pa.ch = ch;
 }
 
 void hcn_audio_dump_feed_cap(const void *data, unsigned int len)
 {
-    if ((s_running != 0u) && (data != NULL) && (len != 0u)) {
+    if ((s_running != 0u) && (s_cap.enable != 0u) && (data != NULL) && (len != 0u)) {
         if (s_ram_mode != 0u) {
             am_dump_linear_put(&s_cap, (const uint8_t *)data, len);
         } else {
@@ -383,11 +435,40 @@ void hcn_audio_dump_feed_cap(const void *data, unsigned int len)
 
 void hcn_audio_dump_feed_pa(const void *data, unsigned int len)
 {
-    if ((s_running != 0u) && (data != NULL) && (len != 0u)) {
+    if ((s_running != 0u) && (s_pa.enable != 0u) && (data != NULL) && (len != 0u)) {
         if (s_ram_mode != 0u) {
             am_dump_linear_put(&s_pa, (const uint8_t *)data, len);
         } else {
             am_dump_ring_put(&s_pa, (const uint8_t *)data, len);
+        }
+    }
+}
+
+/* 蓝牙通话上下行(AEC): 带格式, 首帧更新 WAV 头参数; 两路同一命令起抓, 时间对齐 */
+void hcn_audio_dump_feed_mic(const void *data, unsigned int len,
+                             unsigned int sr, unsigned int ch)
+{
+    if ((s_running != 0u) && (s_mic.enable != 0u) && (data != NULL) && (len != 0u)) {
+        s_mic.sr = sr;
+        s_mic.ch = ch;
+        if (s_ram_mode != 0u) {
+            am_dump_linear_put(&s_mic, (const uint8_t *)data, len);
+        } else {
+            am_dump_ring_put(&s_mic, (const uint8_t *)data, len);
+        }
+    }
+}
+
+void hcn_audio_dump_feed_hfp(const void *data, unsigned int len,
+                             unsigned int sr, unsigned int ch)
+{
+    if ((s_running != 0u) && (s_hfp.enable != 0u) && (data != NULL) && (len != 0u)) {
+        s_hfp.sr = sr;
+        s_hfp.ch = ch;
+        if (s_ram_mode != 0u) {
+            am_dump_linear_put(&s_hfp, (const uint8_t *)data, len);
+        } else {
+            am_dump_ring_put(&s_hfp, (const uint8_t *)data, len);
         }
     }
 }

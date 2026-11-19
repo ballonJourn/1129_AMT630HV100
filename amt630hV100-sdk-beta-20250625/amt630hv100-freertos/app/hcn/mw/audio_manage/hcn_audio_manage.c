@@ -700,6 +700,10 @@ static void am_uplink_thread(void *param)
             /* 通话 MIC:推给蓝牙上行(源已停时 g_uplink_src=NONE,丢弃在途帧);
              * 推送前做数字增益(块归属本任务,DMA 不会并发访问) */
             am_mic_gain_apply(g_ulink_buf[idx], g_ulink_frame_size);
+            hcn_audio_dump_feed_mic(g_ulink_buf[idx],
+                                    (unsigned int)g_ulink_frame_size,
+                                    (unsigned int)g_cur_fmt.samplerate,
+                                    (unsigned int)g_cur_fmt.channels);
             fscbt_push_mic_data(g_ulink_buf[idx], (unsigned short)g_ulink_frame_size);
         }
         g_ulink_busy = 0;
@@ -1089,6 +1093,9 @@ static int am_bt_hfp_spk_pcm_data_cb(unsigned char *buffer, unsigned short lengt
                              (uint32_t)g_cur_fmt.channels);
         hcn_audio_dump_note_format((unsigned int)g_cur_fmt.samplerate,
                                    (unsigned int)g_cur_fmt.channels);
+        hcn_audio_dump_feed_hfp(buffer, (unsigned int)length,
+                         (unsigned int)g_cur_fmt.samplerate,
+                         (unsigned int)g_cur_fmt.channels);
         hcn_audio_dump_feed_pa(buffer, (unsigned int)length);
         audio_dev_write(g_play_audio, buffer, length);
     }

@@ -183,10 +183,10 @@
           <button name="st_unit_km" x="15" y="92" w="492" h="76" style="opt_pill" focusable="true" tr_text="st_km"/>
         </view>
         <view name="st_pg_parking" x="0" y="0" w="100%" h="100%">
-          <button name="st_park_epb" x="60" y="15" w="140" h="140" style="icon_btn" focusable="true" style:normal:icon="icon_parking_n" style:pressed:icon="icon_parking_p" style:focused:icon="icon_parking_p" style:pressed:bg_color="#00000000"/>
-          <label name="st_park_epb_tip" x="35" y="170" w="190" h="50" style="panel_text" style:normal:font_name="default" style:normal:font_size="30" style:normal:text_align_h="center" style:normal:text_align_v="top" tr_text="st_parking"/>
-          <button name="st_park_power" x="310" y="15" w="140" h="140" style="icon_btn" focusable="true" style:normal:icon="icon_power_n" style:pressed:icon="icon_power_p" style:focused:icon="icon_power_p" style:pressed:bg_color="#00000000"/>
-          <label name="st_park_power_tip" x="285" y="170" w="190" h="90" style="panel_text" style:normal:font_name="default" style:normal:font_size="28" style:normal:text_align_h="center" line_wrap="true" word_wrap="true" style:normal:text_align_v="top" tr_text="st_power_tip"/>
+          <button name="st_park_epb" x="60" y="33" w="140" h="140" style="icon_btn" focusable="true" style:normal:icon="icon_parking_n" style:pressed:icon="icon_parking_p" style:focused:icon="icon_parking_p" style:pressed:bg_color="#00000000"/>
+          <label name="st_park_epb_tip" x="35" y="193" w="190" h="50" style="panel_text" style:normal:font_name="default" style:normal:font_size="30" style:normal:text_align_h="center" style:normal:text_align_v="top" tr_text="st_parking"/>
+          <button name="st_park_power" x="310" y="33" w="140" h="140" style="icon_btn" focusable="true" style:normal:icon="icon_power_n" style:pressed:icon="icon_power_p" style:focused:icon="icon_power_p" style:pressed:bg_color="#00000000"/>
+          <label name="st_park_power_tip" x="285" y="193" w="190" h="66" style="panel_text" style:normal:font_name="default" style:normal:font_size="28" style:normal:text_align_h="center" line_wrap="true" word_wrap="true" style:normal:text_align_v="top" tr_text="st_power_tip"/>
         </view>
       </slide_view>
     </view>

@@ -36,11 +36,14 @@ static widget_t* s_tune_unit = NULL;    // 调频页单位 MHz/kHz
 static int8_t s_last_row_index = -2;    // 行高亮缓存（-2 强制首刷；与 station_index -1 含义不同）
 static bool_t s_ts_syncing = FALSE;     // 程序回填滚轮时抑制 VALUE_CHANGED 回写 model
 
-static ret_t on_prev(void* ctx, event_t* e) 
-{ 
-    // (void)ctx; (void)e; return radio_vm_station_step(-1); 
+static ret_t on_prev(void* ctx, event_t* e)
+{
+    // 判台（预设表非 8750 项 ≥2）：有台→列表上下切换；无台→freq ±0.1 手动步进
     const radio_model_t* m = radio_vm_get_data();
     uint8_t shown = 0;
+    if (!radio_vm_has_station()) {
+        return radio_vm_freq_step(-1);
+    }
     shown = m->station_count > RADIO_LIST_MAX ? RADIO_LIST_MAX : m->station_count;
     if(s_last_row_index >= 0)
         return radio_vm_station_select( (s_last_row_index - 1 + shown) % shown );
@@ -48,11 +51,14 @@ static ret_t on_prev(void* ctx, event_t* e)
         return radio_vm_station_select(0);
 
 }
-static ret_t on_next(void* ctx, event_t* e) 
-{ 
-    // (void)ctx; (void)e; return radio_vm_station_step(1); 
+static ret_t on_next(void* ctx, event_t* e)
+{
+    // 判台（预设表非 8750 项 ≥2）：有台→列表上下切换；无台→freq ±0.1 手动步进
     const radio_model_t* m = radio_vm_get_data();
     uint8_t shown = 0;
+    if (!radio_vm_has_station()) {
+        return radio_vm_freq_step(1);
+    }
     shown = m->station_count > RADIO_LIST_MAX ? RADIO_LIST_MAX : m->station_count;
     if(s_last_row_index >= 0)
         return radio_vm_station_select( (s_last_row_index + 1) % shown );
@@ -61,8 +67,7 @@ static ret_t on_next(void* ctx, event_t* e)
 }
 static ret_t on_play(void* ctx, event_t* e) {
     (void)ctx; (void)e;
-    // 播放键语义：播放/停止（本地态切换 + 预留 MCU 串口指令接口 radio_model_mcu_play_cmd，
-    // 与自动搜台无关；搜台动作只归 rs_go 的 on_search）
+
     printf("Play-Pause button pressed\n");
     return radio_vm_play_toggle();
 }

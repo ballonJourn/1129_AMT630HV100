@@ -102,6 +102,14 @@ ret_t radio_vm_scan_toggle(void) {
     return radio_model_scan_toggle();
 }
 
+ret_t radio_vm_as_start(void) {
+    return radio_model_as_start();
+}
+
+ret_t radio_vm_ps_start(void) {
+    return radio_model_ps_start();
+}
+
 ret_t radio_vm_scan_start(void) {
     return radio_model_scan_start();
 }
@@ -120,6 +128,14 @@ ret_t radio_vm_save_preset(uint8_t preset) {
 
 ret_t radio_vm_station_step(int8_t dir) {
     return radio_model_station_step(dir);
+}
+
+bool_t radio_vm_has_station(void) {
+    return radio_model_has_station();
+}
+
+ret_t radio_vm_freq_step(int8_t dir) {
+    return radio_model_freq_step(dir);
 }
 
 radio_band_e         radio_vm_get_band(void) { return radio_model_get_data()->band; }

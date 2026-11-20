@@ -119,12 +119,23 @@ int vehicle_radio_ts_event(uint8_t key) {
         g_sim_scan_calls = 0;
         g_sim.status |= UART_RADIO_ST_SCAN;
         break;
+    case UART_RADIO_KEY_AS:
+        // PC 简化：AS/PS 均按预设表逐台轮播演示（AS 的搜存以预设表已有台代替）
+        g_sim_scan = true;
+        g_sim_scan_calls = 0;
+        g_sim.status = (uint8_t)((g_sim.status & ~UART_RADIO_ST_PS) | UART_RADIO_ST_AS);
+        break;
+    case UART_RADIO_KEY_PS:
+        g_sim_scan = true;
+        g_sim_scan_calls = 0;
+        g_sim.status = (uint8_t)((g_sim.status & ~UART_RADIO_ST_AS) | UART_RADIO_ST_PS);
+        break;
     case UART_RADIO_KEY_STOP:
         g_sim_scan = false;
         g_sim.status = UART_RADIO_ST_ST;
         break;
     default:
-        break;   // AS/PS 等其余键 PC 不模拟
+        break;
     }
     return 0;
 }

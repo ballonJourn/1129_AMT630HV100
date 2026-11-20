@@ -168,10 +168,22 @@ ret_t radio_model_scan_start(void) {
 }
 
 ret_t radio_model_scan_toggle(void) {
-    // 进行中（含 SEEK/AS/PS）发 STOP，否则发 SCAN；scanning 态由状态位回流，本地不落地
+    if (g_state.playing) { //搜索时，先暂停收音机播放
+        audio_manage_stop(AUDIO_SRC_RADIO); 
+    }
     uint8_t key = g_state.scanning ? (uint8_t)UART_RADIO_KEY_STOP
                                    : (uint8_t)UART_RADIO_KEY_AS;
     return (vehicle_radio_ts_event(key) == 0) ? RET_OK : RET_FAIL;
+}
+
+ret_t radio_model_as_start(void) {
+    // AS(0x02) 全频段搜台并存储（协议：结束自动执行 PS），状态经状态位回流
+    return (vehicle_radio_ts_event(UART_RADIO_KEY_AS) == 0) ? RET_OK : RET_FAIL;
+}
+
+ret_t radio_model_ps_start(void) {
+    // PS(0x03) 轮播存储台，每台停留数秒，状态经状态位回流
+    return (vehicle_radio_ts_event(UART_RADIO_KEY_PS) == 0) ? RET_OK : RET_FAIL;
 }
 
 // 预留接口：播放/停止态下发 MCU 的串口指令（播放语义对应的协议键待定，
@@ -184,6 +196,11 @@ ret_t radio_model_mcu_play_cmd(bool_t play) {
 
 ret_t radio_model_play_toggle(void) {
     audio_format_t fmt = {44100, 2, 16};
+
+    if (g_state.scanning) { // 搜索中按播放键，先发 STOP 停止搜索
+        vehicle_radio_ts_event(UART_RADIO_KEY_STOP);
+    } 
+
     if (g_state.playing) {
         return (audio_manage_stop(AUDIO_SRC_RADIO) == 0) ? RET_OK : RET_FAIL;
     }
@@ -207,4 +224,25 @@ ret_t radio_model_station_step(int8_t dir) {
     uint8_t key = (dir > 0) ? (uint8_t)UART_RADIO_KEY_SEEK_UP
                             : (uint8_t)UART_RADIO_KEY_SEEK_DOWN;
     return (vehicle_radio_ts_event(key) == 0) ? RET_OK : RET_FAIL;
+}
+
+bool_t radio_model_has_station(void) {
+    // 判台：预设表（0x1802 回流）中非空槽（≠8750）的项 ≥2 视为"有台"，否则"无台"
+    uint8_t i = 0;
+    uint8_t n = 0;
+    for (i = 0; i < g_state.station_count; i++) {
+        if (g_state.stations[i].freq != RADIO_FREQ_EMPTY) n++;
+    }
+    return n >= 2;
+}
+
+ret_t radio_model_freq_step(int8_t dir) {
+    // 无台时的手动步进调频：freq ±0.1（FM 0.01MHz 量纲 ±10 / AM kHz 量纲 ±100），
+    // 频段边界夹取走 radio_model_tune（0x9401），新频率经快照回流校正
+    uint16_t step = (g_state.band == RADIO_BAND_AM) ? 100 : 10;
+    uint16_t wire = g_state.freq;
+    wire = (dir >= 0) ? (uint16_t)(wire + step) : (uint16_t)(wire - step);
+    if(wire > RADIO_FM_MAX) wire = RADIO_FM_MAX;
+    if(wire < RADIO_FM_MIN) wire = RADIO_FM_MIN;
+    return radio_model_tune(wire);
 }

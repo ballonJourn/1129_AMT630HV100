@@ -24,10 +24,14 @@ mvvm_emitter_t* radio_vm_get_emitter(void);   // 单一 emitter
 ret_t radio_vm_tune(uint16_t freq);            // 滚轮调频（0x9401 设频，FM 夹 8750-10800）
 ret_t radio_vm_scan_toggle(void);              // 搜索 开始/停止（SCAN/STOP 键）
 ret_t radio_vm_scan_start(void);               // 搜索：直接开始（页签/搜索入口共用）
+ret_t radio_vm_as_start(void);                 // AS(0x02) 全频段搜台并存储（长按 rs_go）
+ret_t radio_vm_ps_start(void);                 // PS(0x03) 轮播存储台（短按 rs_go）
 ret_t radio_vm_play_toggle(void);              // 播放/停止（预留 MCU 串口指令，与搜台无关）
 ret_t radio_vm_station_select(int8_t index);   // 点选电台（0x9404 取预设台）
 ret_t radio_vm_save_preset(uint8_t preset);    // 当前频点存为预设台（0x9403，长按列表项触发）
 ret_t radio_vm_station_step(int8_t dir);       // 上一台(dir<0)/下一台(dir>0)（SEEK_DOWN/UP）
+bool_t radio_vm_has_station(void);             // 有台判定：预设表非空槽(≠8750)项 ≥2
+ret_t radio_vm_freq_step(int8_t dir);          // 无台手动步进：freq ±0.1（0x9401，边界夹取）
 
 radio_band_e         radio_vm_get_band(void);
 uint16_t             radio_vm_get_freq(void);

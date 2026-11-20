@@ -403,7 +403,7 @@ int can_msg_tx_msg_init(CanPort_t *cap) {
 #ifdef HCN_CAN_TX_ENABLE
     int ret = xTaskCreate(can_txdemo_thread,
                      "can_tx_cycle",
-                     configMINIMAL_STACK_SIZE,
+                     configMINIMAL_STACK_SIZE * 2,
                      cap,
                     configMAX_PRIORITIES / 3 + 1,
                      NULL);

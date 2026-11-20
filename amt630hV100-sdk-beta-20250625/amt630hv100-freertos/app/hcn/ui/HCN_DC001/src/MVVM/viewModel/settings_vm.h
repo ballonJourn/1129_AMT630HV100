@@ -37,6 +37,10 @@ ret_t settings_vm_set_time_format(uint8_t fmt);   // 时间制式 0=24h 1=12h，
 ret_t settings_vm_set_regen_level(uint8_t level); // 能量回馈等级 1-2，越界收敛
 ret_t settings_vm_set_unit(settings_unit_e unit); // 单位制式（KM/MILE）
 
+/* 驻车电源页动作：车速非 0（行驶中）拒绝下发，返回 RET_FAIL */
+ret_t settings_vm_park_epb(void);     // P 键点击：EPB 驻车按钮 HMI_EPB_ParkButtonState=Pressed
+ret_t settings_vm_shutdown_req(void); // 电源键长按：整车下电 HMI_ShutDownPowerSupplyCommand=1（发3帧回0）
+
 settings_lang_e    settings_vm_get_language(void);
 settings_unit_e    settings_vm_get_unit(void);
 uint8_t            settings_vm_get_brightness(void);

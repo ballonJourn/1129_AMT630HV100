@@ -1,3 +1,4 @@
+<?xml ruler_x="512"?>
 <window name="home_page" style:normal:bg_image="wallpaper">
   <!-- ===== 顶栏：已抽取为全局常驻 overlay 窗口 design/default/ui/top_bar.xml（所有页面共享） ===== -->
   <!-- ===== 底栏 ===== -->
@@ -5,7 +6,7 @@
     <image name="image" x="236" y="0" w="568" h="52" draw_type="default" image="bb_bg"/>
     <label name="bb_trip_label" x="7" y="11" w="55" h="38" style="bb_label" style:normal:text_align_h="left" text="TRIP"/>
     <label name="bb_trip_value" x="64" y="4" w="80" h="46" style="bb_value" style:normal:text_align_h="right" style:normal:font_size="45" text="0"/>
-    <label name="bb_trip_unit" x="151" y="8" w="50" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
+    <label name="bb_trip_unit" x="151" y="8" w="50" h="38" style="bb_value" style:normal:text_align_h="left" style:normal:font_size="34" text="km"/>
     <label name="bb_batt_pct" x="620" y="6" w="57" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="right" text="100"/>
     <label name="bb_batt_unit" x="683" y="7" w="32" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" text="%"/>
     <progress_bar max="100" name="bb_batt_bar" x="337" y="20" w="268" h="12" style="batt_bar" style:normal:border_color="#00000000" style:normal:bg_color="#FFFFFF" value="0"/>
@@ -13,7 +14,7 @@
     <label name="bb_range_unit" x="684" y="8" w="55" h="41" style="bb_value" style:normal:font_size="40" style:normal:text_align_h="left" visible="false" enable="false" disg:lock="true" text="km"/>
     <label name="bb_odo_value" x="795" y="5" w="106" h="45" style="bb_value" style:normal:font_size="45" style:normal:text_align_h="right" text="0"/>
     <label name="bb_odo_unit" x="909" y="9" w="49" h="38" style="bb_value" style:normal:text_align_h="left" text="km"/>
-    <label name="bb_odo_label" x="968" y="12" w="50" h="38" style="bb_label" text="ODO"/>
+    <label name="bb_odo_label" x="968" y="12" w="50" h="38" style="bb_label" style:normal:font_size="30" text="ODO"/>
   </view>
   <!-- ===== 左 dock ===== -->
   <slide_view name="lp_slider" x="0" y="154" w="336" h="300" vertical="false" animating_time="300" auto_play="0" style:normal:bg_image="left_bg1" style:normal:bg_image_draw_type="default" sensitive="false" drag_threshold="999995">
@@ -122,7 +123,8 @@
       <button name="st_menu_time" w="219" h="56" y="300" style="st_menu_item" focusable="true" tr_text="st_time"/>
       <button name="st_menu_bright" w="219" h="56" y="360" style="st_menu_item" focusable="true" tr_text="st_bright"/>
       <button name="st_menu_regen" w="219" h="56" y="420" style="st_menu_item" focusable="true" tr_text="st_regen"/>
-      <button name="st_menu_unit" w="219" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_unit"/>
+      <button name="st_menu_parking" w="219" h="56" y="480" style="st_menu_item" focusable="true" tr_text="st_parking"/>
+      <button name="st_menu_unit" w="219" h="56" y="540" style="st_menu_item" focusable="true" tr_text="st_unit"/>
     </scroll_view>
     <image name="st_menu_down" x="94" y="394" w="36" h="16" draw_type="default" image="setting_page_down_n"/>
     <view name="st_card" x="229" y="18" w="620" h="400" style:normal:bg_image="setting_bg" style:normal:bg_image_draw_type="default">
@@ -179,6 +181,12 @@
         <view name="st_pg_unit" x="0" y="0" w="100%" h="100%">
           <button name="st_unit_mile" x="15" y="4" w="492" h="76" style="opt_pill" focusable="true" tr_text="st_mile"/>
           <button name="st_unit_km" x="15" y="92" w="492" h="76" style="opt_pill" focusable="true" tr_text="st_km"/>
+        </view>
+        <view name="st_pg_parking" x="0" y="0" w="100%" h="100%">
+          <button name="st_park_epb" x="60" y="15" w="140" h="140" style="icon_btn" focusable="true" style:normal:icon="icon_parking_n" style:pressed:icon="icon_parking_p" style:focused:icon="icon_parking_p" style:pressed:bg_color="#00000000"/>
+          <label name="st_park_epb_tip" x="35" y="170" w="190" h="50" style="panel_text" style:normal:font_name="default" style:normal:font_size="30" style:normal:text_align_h="center" style:normal:text_align_v="top" tr_text="st_parking"/>
+          <button name="st_park_power" x="310" y="15" w="140" h="140" style="icon_btn" focusable="true" style:normal:icon="icon_power_n" style:pressed:icon="icon_power_p" style:focused:icon="icon_power_p" style:pressed:bg_color="#00000000"/>
+          <label name="st_park_power_tip" x="285" y="170" w="190" h="90" style="panel_text" style:normal:font_name="default" style:normal:font_size="28" style:normal:text_align_h="center" line_wrap="true" word_wrap="true" style:normal:text_align_v="top" tr_text="st_power_tip"/>
         </view>
       </slide_view>
     </view>

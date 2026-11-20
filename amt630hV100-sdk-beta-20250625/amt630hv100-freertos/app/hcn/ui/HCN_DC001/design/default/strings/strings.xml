@@ -511,6 +511,16 @@ CarPlay利用のため</language>
   <language name="en_US">PM</language>
   <language name="ja_JP">午後</language>
 </string>
+<string name="st_parking">
+  <language name="zh_CN">驻车电源</language>
+  <language name="en_US">Parking Power</language>
+  <language name="ja_JP">駐車電源</language>
+</string>
+<string name="st_power_tip">
+  <language name="zh_CN">长按这里关闭整车电源</language>
+  <language name="en_US">Press and hold to power off</language>
+  <language name="ja_JP">長押しで車両電源を切る</language>
+</string>
 <string name="hd_pwd_wrong">
   <language name="zh_CN">密码输入错误，请重新输入!</language>
   <language name="en_US">Wrong password, please re-enter!</language>

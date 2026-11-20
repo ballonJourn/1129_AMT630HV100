@@ -46,8 +46,8 @@ static const char* s_right_panel_names[] = {
 static const char* s_settings_menu_names[] = {
     "st_menu_lang", "st_menu_sound", "st_menu_bt", "st_menu_display",
     "st_menu_system", "st_menu_time", "st_menu_bright",
-    "st_menu_regen", "st_menu_unit",
-};//FOCUS_SCOPE_SETTINGS_MENU
+    "st_menu_regen", "st_menu_parking", "st_menu_unit",
+};//FOCUS_SCOPE_SETTINGS_MENU（链序=菜单视觉顺序，驻车电源项在 能量回馈/单位 之间）
 
 static const char* s_settings_card_names[] = {
     "st_lang_zh", "st_lang_en", "st_lang_ja",
@@ -58,7 +58,8 @@ static const char* s_settings_card_names[] = {
     "st_brt_1", "st_brt_2", "st_brt_3",
     "st_regen_1", "st_regen_2",
     "st_unit_mile", "st_unit_km",
-};//FOCUS_SCOPE_SETTINGS_CARD
+    "st_park_epb", "st_park_power",
+};//FOCUS_SCOPE_SETTINGS_CARD（16/17 = 驻车电源页，settings_view s_card_first[ST_PAGE_PARKING]=16）
 
 static const char* s_search_names[] = {
     "rs_search_btn", "rs_tap_btn", "rs_go",

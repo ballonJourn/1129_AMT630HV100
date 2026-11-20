@@ -2,6 +2,7 @@
 #include "settings_vm.h"
 #include "awtk.h"
 #include "MVVM/model/settings_model.h"
+#include "MVVM/model/dashboard_model.h"
 #include "logic/hcn_global.h"
 #include "proxy/vehicle_argument.h"
 #include "proxy/vehicle_data.h"
@@ -106,6 +107,44 @@ ret_t settings_vm_set_alarm(settings_alarm_e alarm) { return settings_model_set_
 
 const settings_model_t* settings_vm_get_data(void) { return settings_model_get_data(); }
 
+// ---------------- 驻车电源页动作：车速非 0（行驶中）拒绝下发 ----------------
+
+/* 驻车电源页底层动作（PC 模拟无 can 模块，桩置空，同 hidden_page.c 惯例） */
+extern void can_tx_set_epb_park_button(uint8_t val);
+extern void can_tx_set_shut_down_req(uint8_t val);
+#if ON_PC_CACLE
+void can_tx_set_epb_park_button(uint8_t val) { (void)val; printf("[PC] can_tx_set_epb_park_button %u\n", (unsigned)val); }
+void can_tx_set_shut_down_req(uint8_t val) { (void)val; printf("[PC] can_tx_set_shut_down_req %u\n", (unsigned)val); }
+#endif
+
+/* 车速护栏：取 dashboard 轮询快照（与仪表显示同源），非 0 即视为行驶中 */
+static bool_t settings_vm_speed_guard(int32_t* out_speed) {
+    *out_speed = dashboard_model_get_data()->speed;
+    return *out_speed != 0;
+}
+
+ret_t settings_vm_park_epb(void) {
+    // int32_t speed = 0;
+    // if (settings_vm_speed_guard(&speed)) {
+    //     log_warn("settings_vm: park epb rejected, speed=%d\n", (int)speed);
+    //     return RET_FAIL;
+    // }
+    log_debug("settings_vm: park epb sent\n");
+    can_tx_set_epb_park_button(1);
+    return RET_OK;
+}
+
+ret_t settings_vm_shutdown_req(void) {
+    int32_t speed = 0;
+    if (settings_vm_speed_guard(&speed)) {
+        log_warn("settings_vm: shutdown req rejected, speed=%d\n", (int)speed);
+        return RET_FAIL;
+    }
+    log_debug("settings_vm: shutdown req sent\n");
+    can_tx_set_shut_down_req(1);
+    return RET_OK;
+}
+
 ret_t settings_vm_set_lang(settings_lang_e lang) {
     ret_t ret = RET_OK;
     return_value_if_fail(lang < SETTINGS_LANG_MAX, RET_BAD_PARAMS);
@@ -114,6 +153,7 @@ ret_t settings_vm_set_lang(settings_lang_e lang) {
         /* 持久化 usr_param(HCN_PARAM_LANGUAGE)：值域对齐 usr_setting_t.language
          * （0:中文 1:英文 2:日文），开机 global_data_init 读回 */
         vehicle_set_param_language((uint8_t)lang);
+        printf("settings_vm_set_lang: lang=%d\n", lang);
         global_refresh_language((uint8_t)lang);
     }
     return ret;

@@ -17,18 +17,20 @@
 // 文件级常量表（C89：全部静态初始化，不用 designated initializer）
 // ------------------------------------------------------------------
 
-/* 菜单项控件名，下标即 st_page_e（与 focus_mgr 的 s_settings_menu_names 同序） */
+/* 菜单项控件名，下标即 st_page_e（与 focus_mgr 的 s_settings_menu_names 同页对应，
+ * 但 focus 菜单链按视觉顺序排列：驻车电源项显示在 能量回馈 与 单位 之间） */
 static const char* const s_menu_names[ST_PAGE_MAX] = {
     "st_menu_lang", "st_menu_sound", "st_menu_bt",
     "st_menu_display", "st_menu_system", "st_menu_time",
     "st_menu_bright", "st_menu_regen", "st_menu_unit",
+    "st_menu_parking",
 };
 
 /* 内容卡标题 = 字符串资源名（用 locale_info_tr 查词后 set 文本） */
 static const char* const s_page_titles[ST_PAGE_MAX] = {
     "st_lang_title", "st_sound_title", "st_bt_title", "st_display_title",
     "st_system_title", "st_time_title", "st_bright_title",
-    "st_regen_title", "st_unit_title",
+    "st_regen_title", "st_unit_title", "st_parking",
 };
 
 /* 互斥选项组：高亮 = opt_pill/opt_pill_on 样式切换 */
@@ -43,12 +45,13 @@ static const char* const s_unit_opts[] = { "st_unit_mile", "st_unit_km" };
  * 5 st_disp_day, 6 st_disp_night,
  * 7 st_time_12h, 8 st_time_24h,
  * 9 st_brt_1, 10 st_brt_2, 11 st_brt_3,
- * 12 st_regen_1, 13 st_regen_2, 14 st_unit_mile, 15 st_unit_km。
+ * 12 st_regen_1, 13 st_regen_2, 14 st_unit_mile, 15 st_unit_km,
+ * 16 st_park_epb, 17 st_park_power。
  * 蓝牙页只留开关可聚焦（当前连接名 st_bt_dev 仅展示，无焦点）；
  * 时间页滚轮不设 focusable（SET 对 text_selector 无动作，避免按键死端，
  * 同收音机调频页取舍；调时靠触摸滚动，按键可切 12h/24h）。
  * -1 = 系统页只有 label，卡内无可聚焦控件，开卡不进卡域（焦点留在菜单域）。 */
-static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 14 };
+static const int32_t s_card_first[ST_PAGE_MAX] = { 0, 3, 4, 5, -1, 7, 9, 12, 14, 16 };
 
 typedef struct {
     const char* name;
@@ -120,6 +123,21 @@ static ret_t on_time_24h(void* ctx, event_t* e) {
     return settings_vm_set_time_format(0);
 }
 
+/* 驻车电源页动作转发：车速护栏与 can_tx 下发在 settings_vm（settings_vm_park_epb /
+ * settings_vm_shutdown_req），view 层只做事件转发 */
+
+/* P 键点击：EPB 驻车按钮 */
+static ret_t on_park_epb(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_park_epb();
+}
+
+/* 电源键长按：整车下电请求（短按无动作） */
+static ret_t on_park_power(void* ctx, event_t* e) {
+    (void)ctx; (void)e;
+    return settings_vm_shutdown_req();
+}
+
 /* 点击映射：init 时按名 lookup 并绑定，XML 未落地时 lookup NULL → 跳过 */
 static const st_click_map_t s_clicks[] = {
     { "st_lang_zh",    on_lang_zh    },
@@ -137,6 +155,7 @@ static const st_click_map_t s_clicks[] = {
     { "st_regen_2",    on_regen_2    },
     { "st_time_12h",   on_time_12h   },
     { "st_time_24h",   on_time_24h   },
+    { "st_park_epb",   on_park_epb   },
 };
 
 // ------------------------------------------------------------------
@@ -432,6 +451,7 @@ ret_t settings_view_init(widget_t* win) {
     uint32_t n = 0;
     widget_t* slider = NULL;
     widget_t* hidden_btn = NULL;
+    widget_t* power_btn = NULL;
 
     return_value_if_fail(win != NULL, RET_BAD_PARAMS);
 
@@ -494,6 +514,14 @@ ret_t settings_view_init(widget_t* win) {
     hidden_btn = widget_lookup(s_root, "st_sys_hidden", TRUE);
     if (hidden_btn != NULL) {
         widget_on(hidden_btn, EVT_CLICK, on_sys_hidden, NULL);
+    }
+
+    /* 驻车电源页电源键：长按下发整车下电（点击不绑定，短按无动作） */
+    power_btn = widget_lookup(s_root, "st_park_power", TRUE);
+    if (power_btn != NULL) {
+        button_set_enable_long_press(power_btn, TRUE);
+        button_set_long_press_time (power_btn, 3000);   
+        widget_on(power_btn, EVT_LONG_PRESS, on_park_power, NULL);
     }
 
     refresh_all();

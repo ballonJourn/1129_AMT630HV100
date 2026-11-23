@@ -41,6 +41,7 @@ PAD = b'\xff'
 PRODUCT_CODES = {
     'QIJI':  b'QJ01',   # 骐骥, 0x31304A51 (当前机型)
     'DC001': b'DC01',   # 0x31304344
+    'TEST':  bytes([0x11, 0x11, 0x11, 0x11]),   # 0x11111111, 随正式包发布的测试编号
 }
 
 _table = []

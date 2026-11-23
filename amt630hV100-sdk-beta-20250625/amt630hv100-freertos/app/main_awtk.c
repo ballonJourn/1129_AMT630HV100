@@ -2871,6 +2871,20 @@ static void usb_read_thread(void *para)
 					if (header.magic != MKTAG('U', 'P', 'D', 'F')) {
 						printf("Wrong update file, don't update.\n");
 					} else {
+						int product_ok = 1;
+#if defined(HCN_PRODUCT_ID) && (HCN_PRODUCT_ID != 0)
+						/* 项目编号限制(2026-11-23): 包头 reserved1==0 不检验(测试/调试包可升级);
+						 * 非 0 必须与固件 HCN_PRODUCT_ID 一致(正式包防错刷他机型)。
+						 * 其他升级路径(OTA/差分/STEPLDR)已有同款校验, 此处补齐 USB 直刷路径 */
+						if (header.reserved1 != 0 &&
+							header.reserved1 != HCN_PRODUCT_ID) {
+							product_ok = 0;
+							printf("product id mismatch(0x%08x != 0x%08x), don't update.\n",
+								(unsigned int)header.reserved1,
+								(unsigned int)HCN_PRODUCT_ID);
+						}
+#endif
+						if (product_ok) {
 						if (header.checksum != sysinfo->app_checksum) {
 							printf("found different update file(0x%x-0x%x), update...\n",
 								header.checksum, sysinfo->app_checksum);
@@ -2882,6 +2896,7 @@ static void usb_read_thread(void *para)
 							wdt_cpu_reboot();
 						} else {
 							printf("the update file version is same, don't update.\n");
+						}
 						}
 					}
 				};

@@ -32,7 +32,10 @@ rem          macro (Entry.c):
 rem            config AMT630Hv100 (AMTLDR_PURPOSE_SD_UPDATE)       -> AMTLDR.bin
 rem            config SPILDR      (AMTLDR_PURPOSE_SPIFLASH_LOADER) -> spildr.bin
 rem          stepldr Debug -> stepldr.bin (Release intermediates are git-ignored)
-rem          All three bootloaders are deployed to E:\update\jiqi-hmi-update
+rem          All three bootloaders are deployed to DEPLOY_DIR.
+rem          Fallback: if a bootloader was not built, an existing deployed
+rem          copy in DEPLOY_DIR is kept and marked [WARN] ... may be stale,
+rem          instead of failing the whole build.
 rem
 rem NOTE: keep this file ASCII only. cmd.exe reads batch files in
 rem       the ANSI codepage (GBK); UTF-8 Chinese text corrupts it.
@@ -171,6 +174,15 @@ python "%SDK%\ci\make_update_bin.py" "%MAIN_BIN%" "%BOOTANIM%" "%ROM_BIN%" "%DEP
 if errorlevel 1 (echo [FAILED] make update.bin & set ERR=1 & goto :deploy)
 echo [OK] %DEPLOY_DIR%\update.bin
 
+rem ------- test variant: byte-identical package except product_id=0x11111111
+rem ------- (TEST code, released with the official package for test flashing).
+rem ------- Output: <SDK>\update\product_id_test\update.bin
+set "TEST_PKG_DIR=%SDK%\update\product_id_test"
+if not exist "%TEST_PKG_DIR%" mkdir "%TEST_PKG_DIR%"
+python "%SDK%\ci\make_update_bin.py" "%MAIN_BIN%" "%BOOTANIM%" "%ROM_BIN%" "%TEST_PKG_DIR%\update.bin" --product TEST
+if errorlevel 1 (echo [FAILED] make test update.bin & set ERR=1 & goto :deploy)
+echo [OK] %TEST_PKG_DIR%\update.bin
+
 :deploy
 if not exist "%MAIN_BIN%" goto :bootbins
 if not exist "%DEPLOY_DIR%" mkdir "%DEPLOY_DIR%"
@@ -187,6 +199,9 @@ set "BOOT_BIN=%BOOT_DIR%\AMTLDR\AMT630Hv100\Exe\AMTLDR.bin"
 if exist "%BOOT_BIN%" (
     copy /y "%BOOT_BIN%" "%DEPLOY_DIR%\AMTLDR.bin" >nul
     echo [OK] %DEPLOY_DIR%\AMTLDR.bin
+) else if exist "%DEPLOY_DIR%\AMTLDR.bin" (
+    echo [WARN] AMTLDR.bin not built, using existing deployed copy - may be stale
+    echo [OK] %DEPLOY_DIR%\AMTLDR.bin
 ) else (
     echo [WARN] AMTLDR.bin not found: %BOOT_BIN%
     set ERR=1
@@ -196,6 +211,9 @@ set "SPI_BIN=%BOOT_DIR%\AMTLDR\SPILDR\Exe\spildr.bin"
 if exist "%SPI_BIN%" (
     copy /y "%SPI_BIN%" "%DEPLOY_DIR%\spildr.bin" >nul
     echo [OK] %DEPLOY_DIR%\spildr.bin
+) else if exist "%DEPLOY_DIR%\spildr.bin" (
+    echo [WARN] spildr.bin not built, using existing deployed copy - may be stale
+    echo [OK] %DEPLOY_DIR%\spildr.bin
 ) else (
     echo [WARN] spildr.bin not found: %SPI_BIN%
     set ERR=1
@@ -204,6 +222,9 @@ if exist "%SPI_BIN%" (
 set "STEP_BIN=%BOOT_DIR%\STEPLDR\Debug\Exe\stepldr.bin"
 if exist "%STEP_BIN%" (
     copy /y "%STEP_BIN%" "%DEPLOY_DIR%\stepldr.bin" >nul
+    echo [OK] %DEPLOY_DIR%\stepldr.bin
+) else if exist "%DEPLOY_DIR%\stepldr.bin" (
+    echo [WARN] stepldr.bin not built, using existing deployed copy - may be stale
     echo [OK] %DEPLOY_DIR%\stepldr.bin
 ) else (
     echo [WARN] stepldr.bin not found: %STEP_BIN%

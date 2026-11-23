@@ -329,19 +329,19 @@ static void am_pa_close(void)
     }
 }
 
-/* ============== 音量刻度表(0-40 格,2026-11-12 重刻度) ==============
- * 声学工程师响度曲线(doc/音量曲线.png,y 轴=声功率线性,python 逐格提取)
- * 锚点:格 1 = 旧 0-100 刻度的 50(reg 0x52,-31dB)、格 40 = 旧 100(reg 0x14,
- * 12W 定版工作点,0x00~0x13 退为调参余量)。0 = 静音(0xFF)。
- * 底部首步 -4.5dB(至旧 50% 行程)与顶部 2~3 格死行程(<0.5dB/格,PA 分辨率
- * 即 0.5dB/码)均为曲线原始设计,工程师已确认可接受。 */
+/* ============== 音量刻度表(0-40 格,2026-11-20 硬件实测定版) ==============
+ * 整表替换为硬件逐格实测的 PA 寄存器值(《ad82128b 音量寄存器值.txt》,
+ * 2026-11-20 采集),替换 2026-11-12 的声学工程师响度曲线提取版。
+ * 锚点:格 1 = 0x79、格 40 = 0x14(12W 定版工作点不变)。0 = 静音(0xFF)。
+ * 全表单调递减且落在钳位区间 [0x14, 0x90] 内,分源 trim 叠加后仍由既有
+ * 钳位保护。底部 1→5 格步距较大(实测曲线原始设计)。 */
 static const uint8_t s_vol40_reg[41] = {
     0xFF,  /* 0 = mute */
-    0x52, 0x49, 0x45, 0x42, 0x42, 0x3F, 0x3E, 0x3D,  /*  1- 8 */
-    0x3C, 0x3A, 0x39, 0x38, 0x36, 0x35, 0x33, 0x32,  /*  9-16 */
-    0x31, 0x2F, 0x2E, 0x2D, 0x2B, 0x2A, 0x28, 0x27,  /* 17-24 */
-    0x25, 0x24, 0x23, 0x21, 0x20, 0x1E, 0x1D, 0x1C,  /* 25-32 */
-    0x1A, 0x19, 0x18, 0x16, 0x15, 0x15, 0x14, 0x14,  /* 33-40 */
+    0x79, 0x72, 0x62, 0x5B, 0x54, 0x52, 0x51, 0x4E,  /*  1- 8 */
+    0x4C, 0x4A, 0x48, 0x46, 0x44, 0x42, 0x40, 0x3E,  /*  9-16 */
+    0x3C, 0x3A, 0x38, 0x37, 0x35, 0x34, 0x33, 0x31,  /* 17-24 */
+    0x2F, 0x2D, 0x2B, 0x29, 0x27, 0x25, 0x23, 0x21,  /* 25-32 */
+    0x20, 0x1E, 0x1D, 0x1C, 0x1B, 0x1A, 0x19, 0x14,  /* 33-40 */
 };
 
 /* ---- 音量标定覆盖(CLI audio volcal, 台架工具, 2026-11-18) ----
@@ -378,6 +378,32 @@ static uint8_t am_effective_volume(void)
     return vol;
 }
 
+/* 提示音混音补偿增益换算(Q14)并下发 mixer:
+ * PA 主音量对混音流整体生效, 车辆提示音/按键音要"固定音量格
+ * HCN_AUDIO_TONE_VOLUME"必须按 当前主音量/固定格 的衰减比值补偿提示音:
+ *   gain = 16384 × 10^((reg_user - reg_fixed)/40)   (每码 0.5dB)
+ * 用户比固定格响(d<0):精确衰减到等响(无削波风险,不设上限钳位);
+ * 用户更安静(d>0):需放大提示音,钳位 +6dB(2×)防削波——安静环境下
+ * 提示音略高于媒体音量, 作为交互/安全提示可接受(混音通道物理上限)。
+ * 抢占通道(报警)不受此影响:播放期整体切到固定格,gain 自动归 1.0。 */
+static void am_mixer_tone_gain_update(uint32_t reg_user)
+{
+    int32_t fixed = (int32_t)s_vol40_reg[HCN_AUDIO_TONE_VOLUME];
+    int32_t d = (int32_t)reg_user - fixed;
+    uint32_t g = 16384u;
+    int32_t i;
+
+    if (d > 12)
+        d = 12;                     /* +6dB 以上无意义, 减少空转迭代 */
+    for (i = 0; i < d; i++)
+        g = (g * 17356u) >> 14;     /* 每码 ×1.0593(Q14 17356) */
+    for (i = 0; i > d; i--)
+        g = (g * 15470u) >> 14;     /* 每码 ÷1.0593(Q14 15470) */
+    if (g < 256u)
+        g = 256u;                   /* 补偿下限 ~-36dB, 防全零 */
+    audio_mixer_set_tone_gain(g);
+}
+
 static void am_pa_apply_volume(void)
 {
     /* AD82128B 音量寄存器(0x03 主音量 / 0x04~0x09 通道音量)是"衰减型"
@@ -387,20 +413,27 @@ static void am_pa_apply_volume(void)
      * AW88082 方向相反(0 等效静音),维持正向线性。 */
 #if defined(HCN_AUDIO_PA_TYPE) && (HCN_AUDIO_PA_TYPE == HCN_AUDIO_PA_AD82128B)
     uint32_t reg = 0xFF;                                   /* 静音/0 音量:最小(-∞dB) */
-    if (!g_mute) {                                         /* vol=0 经表即 0xFF */
+    if (!g_mute) {
         uint8_t vol = am_effective_volume();
-        int32_t r = (int32_t)(s_volcal_ovr[vol] != 0u
-                              ? s_volcal_ovr[vol]        /* 标定覆盖优先 */
-                              : s_vol40_reg[vol]) +
-                    (int32_t)s_src_trim_db[g_active_src] * AM_VOL_TRIM_CODE_PER_DB;
+        if (vol == 0u) {
+            /* vol0 = 真·零输出(2026-11-19 需求): 0x03 写 -∞ 段 0xE7~0xFF,
+             * 此前经钳位落到 0x90(-72dB), 残留 7.8mV 不满足'无数据输出';
+             * 寄存器级静音, 不依赖 PD 脚 */
+            reg = 0xFF;
+        } else {
+            int32_t r = (int32_t)(s_volcal_ovr[vol] != 0u
+                                  ? s_volcal_ovr[vol]        /* 标定覆盖优先 */
+                                  : s_vol40_reg[vol]) +
+                        (int32_t)s_src_trim_db[g_active_src] * AM_VOL_TRIM_CODE_PER_DB;
 
-        if (r < 0x14) {                                    /* 不进 0x00~0x13 调参余量 */
-            r = 0x14;
+            if (r < 0x14) {                                /* 不进 0x00~0x13 调参余量 */
+                r = 0x14;
+            }
+            if (r > 0x90) {
+                r = 0x90;
+            }
+            reg = (uint32_t)r;
         }
-        if (r > 0x90) {
-            r = 0x90;
-        }
-        reg = (uint32_t)r;
     }
 #else
     uint32_t reg = 0;                                      /* AW88082:0 等效静音 */
@@ -422,6 +455,7 @@ static void am_pa_apply_volume(void)
         g_pa_muted = false;
     }
     AM_PA_VOL(reg);
+    am_mixer_tone_gain_update(reg);   /* 混音提示音按新主音量重算固定格补偿 */
 #else
     /* AW88082 回退类型:无独立硬件静音接口,靠 reg=0 静音 */
     AM_PA_MUTE(g_mute ? 1 : 0);
@@ -1362,15 +1396,17 @@ void audio_manage_param_poll(void)
                 s_obs_knee_rep = s_obs_knee;
                 s_obs_pk = 0;
                 hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u "
-                             "clip=%u knee=%u pk=%d\n",
+                             "clip=%u knee=%u pk=%d snddrop=%u\n",
                              g_active_src,
                              ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S),
-                             g_ulink_drop, clip, knee, pk);
+                             g_ulink_drop, clip, knee, pk,
+                             ulAudioGetReplaySendDrop(AUDIO_REPLAY_I2S));
             } else {
-                hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u\n",
+                hcn_log_info("[audio obs] src=%d underrun=%u ulink_drop=%u snddrop=%u\n",
                              g_active_src,
                              ulAudioGetReplayUnderrun(AUDIO_REPLAY_I2S),
-                             g_ulink_drop);
+                             g_ulink_drop,
+                             ulAudioGetReplaySendDrop(AUDIO_REPLAY_I2S));
             }
 #else
             hcn_log_info("[audio obs] src=%d underrun=%u\n",
@@ -1811,8 +1847,11 @@ void audio_manage_volcal_dump(char *buf, int buflen, int from, int to)
         to = 40;
     }
 
-    n += snprintf(buf + n, buflen - n, "vol  ROM  OVR  eff(0x03)\r\n");
     for (i = from; i <= to; i++) {
+        if (i == 0) {
+            n += snprintf(buf + n, buflen - n, "%3d  0xFF  --  0xFF(-inf mute)\r\n");
+            continue;
+        }
         int32_t r = (s_volcal_ovr[i] != 0u) ? (int32_t)s_volcal_ovr[i]
                                             : (int32_t)s_vol40_reg[i];
         r += (int32_t)s_src_trim_db[g_active_src] * AM_VOL_TRIM_CODE_PER_DB;

@@ -232,6 +232,10 @@ int main( void )
 	main_blinky();
 #endif
 
+	/* 运行时统计时钟(20kHz): run-time-stats CLI 的时间基准, 必须在调度器
+	 * 启动前起振, 否则 ulHighFrequencyTimerCounts 恒 0、统计输出全 0 (2026-11-18) */
+	portCONFIGURE_TIMER_FOR_RUN_TIME_STATS();
+
 	/* Start the tasks and timer running. */
 	vTaskStartScheduler();
 

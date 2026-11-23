@@ -124,6 +124,7 @@ to exclude the API function. */
 #define INCLUDE_xEventGroupSetBitsFromISR		1
 #define INCLUDE_xTimerPendFunctionCall			1
 #define INCLUDE_xQueueGetMutexHolder			1		// pthread
+#define INCLUDE_uxTaskGetStackHighWaterMark		1		/* 栈高水位: task-stats 栈列 / uxTaskGetStackHighWaterMark (2026-11-18) */
 
 /* This demo makes use of one or more example stats formatting functions.  These
 format the raw data provided by the uxTaskGetSystemState() function in to human

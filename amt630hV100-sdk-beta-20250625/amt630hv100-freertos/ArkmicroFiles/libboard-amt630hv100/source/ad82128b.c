@@ -913,11 +913,18 @@ void ad82128b_pa_stop(void)
 #endif
 }
 
-/* 设置音量:reg 0x03,0~0xFF 对应 -103.5dB~+24dB(0.5dB/step) */
+/* 设置音量:reg 0x03,0~0xFF 对应 -103.5dB~+24dB(0.5dB/step)。
+ * 芯片未初始化时(pa_start 前)静默跳过: 此刻寄存器表未写/芯片 shutdown,
+ * I2C 写必 NACK(开机恢复音量时刷 3 条 fail 的来源); 首播 pa_start 做
+ * chip_init 后 am_pa_apply_volume 会按当前音量重写, 该次写入本就冗余。
+ * 与 set_samplerate 的 g_init_finish 守卫同款 */
 void ad82128b_set_volume(unsigned int volume)
 {
 	if (volume > 0xFF)
 		volume = 0xFF;
+
+	if (g_init_finish == 0)
+		return;
 
 	if (ad_i2c_write(AD82128B_VOLUME_CTRL_REG,
 				(unsigned char)volume) != AD_OK)
@@ -928,6 +935,9 @@ void ad82128b_set_volume(unsigned int volume)
  * FAE 确认播放需写 0x00;芯片可能自动置位 mute,故用直写而非读改写 */
 void ad82128b_set_mute(int mute)
 {
+	if (g_init_finish == 0)
+		return;   /* 同 set_volume: 未初始化静默跳过, 首播后由 apply_volume 统一恢复 */
+
 	if (ad_i2c_write(AD82128B_STATE_CTRL3_REG,
 				mute ? AD82128B_MUTE : 0x00) != AD_OK)
 		ad_printf("set mute %d fail\n", mute);

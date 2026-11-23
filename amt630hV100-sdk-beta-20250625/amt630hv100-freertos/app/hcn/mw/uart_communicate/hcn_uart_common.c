@@ -264,6 +264,7 @@ static void uart_mcu_rx_thread(void *param) {
     int uart_rx_pos = 0;
     int need_min_len = 0;
     int read_len = 0;
+    int head_err_cnt = 0;   /* 失步滑动计数: 不逐条打印, 对齐后汇总一条 */
 
     ///< Send mcu heart beat
     vTaskDelay(pdMS_TO_TICKS(100));
@@ -288,8 +289,16 @@ static void uart_mcu_rx_thread(void *param) {
             memmove(uart_rx, uart_rx + 1, UART_MCU_MSG_MIN_LEN - 1);
             uart_rx_pos -= 1;
             need_min_len = 1;
-            hcn_log_error("Uart mcu recv head error!\n");
+            /* 失步滑动不逐条打印(升级重启/ACC 上电窗口可刷十几条), 计数,
+             * 对齐后汇总一条(见帧头匹配处) */
+            head_err_cnt++;
             continue;
+        }
+
+        if (head_err_cnt > 0) {
+            hcn_log_error("Uart mcu resynced after %d head errors.\n",
+                          head_err_cnt);
+            head_err_cnt = 0;
         }
 
         uint16_t data_len = ((uart_rx[6] << 8) + uart_rx[7]);
@@ -343,6 +352,10 @@ static void uart_mcu_rx_thread(void *param) {
             mcu_msg_type_divide(uart_rx);
         } else {
             hcn_log_error("Cmd:0x%04x, Verify crc error!\n", cmd);
+            /* 帧内容 hex dump: 定位上电/复位毛刺字节特征
+             * (MCU TX 毛刺乱码 vs 本端丢字节的合法帧截断) */
+            hcn_hex_config_data_print(__FUNCTION__, ":CrcErr(0x)", uart_rx,
+                                  uart_rx_pos);
         }
 
         uart_rx_pos = 0;

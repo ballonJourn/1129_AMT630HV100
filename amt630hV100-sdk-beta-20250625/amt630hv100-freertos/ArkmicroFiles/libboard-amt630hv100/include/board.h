@@ -560,6 +560,7 @@ int ark7116_init();
 
 #ifdef VIDEO_DECODER_TP9951A
 int tp9951a_init(void);
+int tp9951a_video_signal(void);     /* 视频信号检测: 1=有 0=无 -1=未初始化 */
 #endif
 
 #ifdef SDMMC_SUPPORT
@@ -572,6 +573,7 @@ int carback_init(void);
 void notify_enter_carback(void);
 void notify_exit_carback(void);
 int get_carback_status(void);
+int carback_video_state(void);      /* 0=未倒车 1=倒车中无信号 2=倒车中有信号 */
 #endif
 
  void aw88082_init(void);

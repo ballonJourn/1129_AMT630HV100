@@ -312,6 +312,43 @@ static void tp9951a_config(struct i2c_adapter *adap)
 }
 
 struct i2c_adapter *tp9951adap;
+static unsigned char s_26bit0 = 0xFFu;      /* 0x26bit0 当前状态(0xFF=未知) */
+
+/* 视频信号检测(TP9951A FAE 官方方法, 2026-11-19):
+ *  0x01 bit7 = 0 有信号 / 1 无信号;
+ *  0x01 bit6+bit5 = H/V 锁定状态, 都=1 才算锁定;
+ *  0x26 bit0: 未锁定期清 0(避免噪声误判), H/V 锁定后恢复 1(FAE 方式1);
+ *  固定格式相机也可常置 1 直读 bit6/bit5(FAE 方式2) —— 本实现用方式1 动态维护。
+ * 返回: 1=有稳定信号 0=无信号 -1=未初始化 */
+int tp9951a_video_signal(void)
+{
+	struct i2c_adapter *adap = tp9951adap;
+	u8 r01 = 0, r26 = 0;
+	int locked, result;
+
+	if (adap == NULL) {
+		return -1;                              /* 未初始化 */
+	}
+	tp9951a_i2c_write(adap, 0x40, 0x00);        /* decoder page */
+	tp9951a_i2c_read(adap, 0x01, &r01, 1);
+
+	locked = ((r01 & 0x60) == 0x60u);           /* bit6+bit5 都=1: H/V 锁定 */
+	result = (locked && ((r01 & 0x80) == 0u)) ? 1 : 0;
+
+	/* 0x26bit0 动态维护: 未锁定=0(防噪声误判), 锁定=1(FAE 方式1) */
+	{
+		unsigned char want = locked ? 1u : 0u;
+
+		if (s_26bit0 != want) {
+			tp9951a_i2c_read(adap, 0x26, &r26, 1);
+			r26 = (want != 0u) ? (r26 | 0x01u) : (r26 & ~0x01u);
+			tp9951a_i2c_write(adap, 0x26, r26);
+			s_26bit0 = want;
+		}
+	}
+
+	return result;
+}
 
 int tp9951a_init(void)
 {

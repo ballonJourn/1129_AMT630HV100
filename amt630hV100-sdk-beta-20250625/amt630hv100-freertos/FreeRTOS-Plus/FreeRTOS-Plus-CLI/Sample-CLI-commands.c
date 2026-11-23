@@ -57,6 +57,54 @@
 /*
  * The function that registers the commands that are defined within this file.
  */
+#if defined(VIDEO_DECODER_TP9951A)
+/*
+ * Implements the "carback" command: 倒车视频信号检测验证(官方寄存器判别)。
+ */
+static BaseType_t prvCarbackCommand( char *pcWriteBuffer, size_t xWriteBufferLen, const char *pcCommandString )
+{
+BaseType_t xSubLen = 0;
+const char *pcSub = FreeRTOS_CLIGetParameter( pcCommandString, 1, &xSubLen );
+char cArg[ 16 ];
+
+	( void ) xWriteBufferLen;
+	pcWriteBuffer[ 0 ] = '\0';
+	cArg[ 0 ] = '\0';
+	if( ( pcSub != NULL ) && ( xSubLen > 0 ) && ( xSubLen < ( BaseType_t ) sizeof( cArg ) ) )
+	{
+		memcpy( cArg, pcSub, ( size_t ) xSubLen );
+		cArg[ xSubLen ] = '\0';
+	}
+
+	if( strcmp( cArg, "signal" ) == 0 )
+	{
+		extern int tp9951a_video_signal(void);
+		extern void itu_stream_status(unsigned int *line_num, unsigned int *pix_num, unsigned int *isr);
+		int sig = tp9951a_video_signal();
+		unsigned ln = 0, pn = 0, isr = 0;
+		itu_stream_status( &ln, &pn, &isr );
+		snprintf( pcWriteBuffer, xWriteBufferLen,
+			"\r\n[carback] video signal: %s | itu line=%u pix=%u isr=0x%03X\r\n",
+			( sig < 0 ) ? "not initialized" : ( ( sig == 1 ) ? "PRESENT" : "NO SIGNAL" ),
+			ln, pn, isr );
+	}
+	else
+	{
+		snprintf( pcWriteBuffer, xWriteBufferLen,
+			"\r\n[carback] usage: carback signal\r\n" );
+	}
+	return pdFALSE;
+}
+
+static const CLI_Command_Definition_t xCarback =
+{
+	"carback",
+	"\r\ncarback:\r\n signal: video signal detect (TP9951A official regs)\r\n",
+	prvCarbackCommand,
+	-1
+};
+#endif /* VIDEO_DECODER_TP9951A */
+
 void vRegisterSampleCLICommands( void );
 
 /*
@@ -530,16 +578,16 @@ char cLine[ 128 ];
 
 			if( ( cArg[ 0 ] == '\0' ) || ( strcmp( cArg, "show" ) == 0 ) )
 			{
-				/* 41 行分 4 段输出, 每段 <128B 适配 cLine 缓冲 */
-				static const int s_seg[ 5 ] = { 0, 10, 20, 30, 40 };
+				/* 41 行分 9 段输出, 每段 5 行 <128B 适配 cLine 缓冲 */
+				static const int s_seg[ 10 ] = { 0, 5, 10, 15, 20, 25, 30, 35, 38, 41 };
 				int s;
 				size_t used = 0;
 
-				pcWriteBuffer[ 0 ] = '\0';
-				for( s = 0; s < 4; s++ )
+				snprintf( pcWriteBuffer, xWriteBufferLen, "vol  ROM  OVR  eff(0x03)\r\n" );
+				for( s = 0; s < 9; s++ )
 				{
 					audio_manage_volcal_dump( cLine, ( int ) sizeof( cLine ),
-						s_seg[ s ], s_seg[ s + 1 ] );
+						s_seg[ s ], s_seg[ s + 1 ] - 1 );
 					used = strlen( pcWriteBuffer );
 					strncat( pcWriteBuffer, cLine, xWriteBufferLen - used - 1 );
 				}
@@ -803,6 +851,9 @@ void vRegisterSampleCLICommands( void )
 {
 	/* Register all the command line commands defined immediately above. */
 	FreeRTOS_CLIRegisterCommand( &xTaskStats );	
+#if defined( VIDEO_DECODER_TP9951A )
+	FreeRTOS_CLIRegisterCommand( &xCarback );
+#endif
 	FreeRTOS_CLIRegisterCommand( &xThreeParameterEcho );
 	FreeRTOS_CLIRegisterCommand( &xParameterEcho );
 	

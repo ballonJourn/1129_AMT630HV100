@@ -30,6 +30,19 @@ uint32_t ulAudioGetReplayUnderrun(int id)
     return s_replay_underrun[id];
 }
 
+/* 回放队列发送超时丢弃计数(每设备):消费链停转时写线程在此丢弃块而非
+ * 永久阻塞(2026-11-20 FM->BT 切换后 a2dp_cb 持 am_mutex 93s 死锁实证),
+ * 该计数暴露消费链是否停转 */
+static volatile uint32_t s_replay_send_drop[I2S_NUMS] = {0};
+
+uint32_t ulAudioGetReplaySendDrop(int id)
+{
+    if ((id < 0) || (id >= I2S_NUMS)) {
+        return 0;
+    }
+    return s_replay_send_drop[id];
+}
+
 
 static int audio_send_replay_frame(struct audio_device *audio)
 {
@@ -590,7 +603,32 @@ size_t audio_dev_write(struct audio_device *audio, const void *buffer, size_t si
         if (audio->replay->write_index == 0)
         {
         	struct audio_queue_data qdata = {audio->replay->write_data, block_size};
-            xQueueSend(audio->replay->queue, &qdata, portMAX_DELAY);
+            /* 100ms 未腾位 = 消费链停转(DMA 链静默断掉/守卫未再武装):
+             * 丢弃整块+归还 mempool+重武装守卫定时器(200ms 后强制
+             * tx_complete→transmit→DMA 重武装, 消费链自愈)。原 portMAX_DELAY
+             * 在此永久阻塞, 持有上层 am_mutex 93s 死锁(2026-11-20 run_dev
+             * 实证: FM->BT 切换后 a2dp_cb 卡死, volapply/音量全卡)。丢一块
+             * = 一次音频毛刺, 远优于整音频系统死锁 */
+            if (xQueueSend(audio->replay->queue, &qdata, pdMS_TO_TICKS(100)) != pdTRUE) {
+                int j;
+                for (j = 0; j < AUDIO_REPLAY_MP_BLOCK_COUNT; j++) {
+                    if (audio->replay->write_data ==
+                        audio->replay->mempool + AUDIO_REPLAY_MP_BLOCK_SIZE * j) {
+                        audio->replay->mpstatus[j] = 0;   /* 归还未入队块, 防 mempool 泄漏 */
+                        break;
+                    }
+                }
+                audio->replay->write_index = 0;
+                audio->replay->write_data = NULL;
+                s_replay_send_drop[audio->id]++;
+                if (s_replay_send_drop[audio->id] == 1u ||
+                    (s_replay_send_drop[audio->id] % 100u) == 0u) {
+                    printf("audio%d replay queue full, drop block (consumer stalled?)\n",
+                           audio->id);
+                }
+                audio_replay_kick(audio);
+                break;      /* 丢弃本块剩余数据, 返回已写长度; 下一写调用重试 */
+            }
         }
     }
     xSemaphoreGive(audio->replay->lock);

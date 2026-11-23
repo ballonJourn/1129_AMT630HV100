@@ -420,6 +420,23 @@ static void ark_i2s_dma_timeout_callback(TimerHandle_t timer)
 }
 #endif
 
+/* 回放消费链自愈 kick(2026-11-20): 写线程发现队列 100ms 未腾位时调用。
+ * 重武装守卫定时器 → 200ms 后强制 tx_complete → send_replay_frame →
+ * transmit → DMA 重武装。消费链若断在 transmit 之前(DMA 回调丢失/
+ * dma_config 失败后守卫未再武装), 由此自行复活 */
+void audio_replay_kick(struct audio_device *audio)
+{
+	struct sound_device *sdev;
+
+    if (audio == NULL)
+        return;
+    sdev = (struct sound_device *)audio->user_data;
+    if (sdev && sdev->guard_tx_timer && sdev->audio.replay &&
+        sdev->audio.replay->activated == true) {
+        xTimerStart(sdev->guard_tx_timer, 0);
+    }
+}
+
 static size_t ark_audio_transmit(struct audio_device *audio, const void *writeBuf, void *readBuf, size_t size)
 {
 	struct ark_i2s_data *i2s;

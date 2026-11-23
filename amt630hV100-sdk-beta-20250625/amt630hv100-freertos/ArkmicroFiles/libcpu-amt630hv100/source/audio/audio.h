@@ -180,10 +180,15 @@ struct audio_device
 
 int audio_register(struct audio_device *audio);
 void audio_tx_complete(struct audio_device *audio);
+///< 消费链自愈 kick: 重武装回放守卫定时器, 200ms 后强制 tx_complete→
+///< transmit→DMA 重武装(写线程发现队列发送超时即调用, drv_sound 实现)
+void audio_replay_kick(struct audio_device *audio);
 int audio_rx_complete(struct audio_device *audio);
 void audio_rx_done(struct audio_device *audio, uint8_t *pbuf, size_t len);
 ///< 回放饿死计数(队列空发零帧的次数,听感断续排查用;id = I2S_ID0/I2S_ID1)
 uint32_t ulAudioGetReplayUnderrun(int id);
+///< 回放队列发送超时丢弃计数(消费链停转指标,见 audio_dev_write)
+uint32_t ulAudioGetReplaySendDrop(int id);
 struct audio_device *audio_dev_open(uint32_t oflag);
 int audio_dev_close(struct audio_device *audio, uint32_t oflag);
 void audio_dev_set_replay_owner(struct audio_device *audio, const void *owner);

@@ -152,6 +152,9 @@ extern "C" {
 ///< 音频管理使能(蓝牙音乐/通话下行、通话上行MIC、收音预留)
 ///< 出厂默认音量等级(0-100):用户调节后经 usr_param 掉电记忆,此值仅出厂态/参数异常时生效
 #define HCN_AUDIO_DFL_VOLUME   (5)
+///< 报警音/车辆提示音/按键音等 WAV 的固定音量格(0-40):不随用户音量调节,
+///  抢占通道播放期整体切到此格(播完恢复), 混音通道按此格增益补偿(2026-11-20)
+#define HCN_AUDIO_TONE_VOLUME  (5)
 #define HCN_AUDIO_MANAGE_ENABLE
 #ifdef HCN_AUDIO_MANAGE_ENABLE
 ///< 触摸/按键提示音(经混音叠加通道)使能; 关闭后触摸事件不播按键音(报警蜂鸣不受影响)

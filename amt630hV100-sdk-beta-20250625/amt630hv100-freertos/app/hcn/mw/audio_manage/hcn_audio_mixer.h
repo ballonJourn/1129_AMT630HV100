@@ -46,6 +46,14 @@ void audio_mixer_tone_stop(void);
 int  audio_mixer_tone_active(void);
 
 /**
+ * @brief  设置提示音混音补偿增益(Q14, 16384=1.0x)
+ *         audio_manage 按用户音量 vs 固定音量格的衰减比值换算写入,
+ *         使混音通道提示音(按键音/车辆提示音)响度不随用户音量漂移
+ * @param  gain_q14 增益(建议钳位 [256, 32768], 即 0.016x~2.0x)
+ */
+void audio_mixer_set_tone_gain(uint32_t gain_q14);
+
+/**
  * @brief  混音入口:主源写播放设备前调用,在立体声 16bit 帧上原位叠加
  *         提示音(单声道 -3dB 扩展)+ Ducking + 软限幅。
  *         非 44100Hz/2ch(如电话 8k)跳过不混(一期策略)。

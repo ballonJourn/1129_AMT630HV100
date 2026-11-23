@@ -259,7 +259,12 @@ static int32_t amx_ring_pop(void)
     return v;
 }
 
-/* 预览下一个提示音样本(不消费);空则返回 last(插值用) */static int32_t amx_ring_peek(int32_t last){    if (s_ridx == s_widx)        return last;    return s_ring[s_ridx & (AMX_RING_SAMPLES - 1)];}/* 软限幅:knee 以下线性,以上二次曲线压回(与 MIC 通道同款) */
+/* 预览下一个提示音样本(不消费);空则返回 last(插值用) */static int32_t amx_ring_peek(int32_t last){    if (s_ridx == s_widx)        return last;    return s_ring[s_ridx & (AMX_RING_SAMPLES - 1)];}/* 提示音混音补偿增益(Q14, audio_manage 按用户音量 vs 固定格换算写入) */static volatile uint32_t s_tone_gain = AMX_TONE_GAIN;
+void audio_mixer_set_tone_gain(uint32_t gain_q14)
+{
+    s_tone_gain = gain_q14;
+}
+/* 软限幅:knee 以下线性,以上二次曲线压回(与 MIC 通道同款) */
 static inline int32_t amx_soft_limit(int32_t v)
 {
     int32_t a = (v >= 0) ? v : -v;
@@ -333,7 +338,7 @@ void audio_mixer_mix_into(int16_t *buf, uint32_t bytes,
         }
         t = (int32_t)(((int64_t)(s_prev +
             (((amx_ring_peek(s_prev) - s_prev) * (int32_t)s_phase) >> 16)) *
-            AMX_TONE_GAIN) >> 14);
+            s_tone_gain) >> 14);
 
         /* 声道映射:立体声 -3dB 扩展,单声道直加 */
         if (channels == 2) {

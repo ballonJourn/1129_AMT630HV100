@@ -37,7 +37,7 @@ typedef struct {
     uint32_t auto_off_delay; ///< 自动延迟关闭时间
 } audio_ctrl_t;
 
-//#define BT_STR_DEBUG 
+//#define BT_STR_DEBUG
 #define DOWNLOAD_TIMER_PERIOD_MS   (3000)
 #define BT_TASK_QUEUE_LENGTH       (10)
 
@@ -46,6 +46,7 @@ static bt_phone_book_t *bt_phonebook = NULL;
 
 static bt_data_t g_bt_data = {0};
 static bt_call_t g_bt_call = {0};
+static char g_bt_own_number[TEXT_PARAM_LEN] = {0};  ///< 本机号码(+HFPNUM), 苹果微信判定用
 static bt_music_info_t music_info = {0};
 
 static char g_bt_version[32] = {0};
@@ -302,6 +303,7 @@ static void clean_bt_data_info(void) {
 
     g_bt_data.btBatteryLevel = 0;
     g_bt_data.btSignal = 0;
+    memset(g_bt_own_number, 0, sizeof(g_bt_own_number));  /* 断连清缓存, 重连重查 */
 
     memset(music_info.lyrics, 0, sizeof(music_info.lyrics));
     memset(music_info.artist, 0, sizeof(music_info.artist));
@@ -466,15 +468,37 @@ static void on_bt_hfp_state_proc(char (*state)[TEXT_PARAM_LEN],
             memset(g_bt_call.btCallPerson1, 0, sizeof(g_bt_call.btCallPerson1));
         }
 
-        ///< 过滤掉微信电话状态，防止电话信息显示在主界面
-        if (!strstr(state[2], "000000")) {
-            g_bt_call.btHfpState = hfp_state;
-            if (param_count > 3) {
-                ///< 三方通话，解析电话号码
-                find_name_contact(state[1], state[2]);
-            } else if (param_count > 2) {
-                ///< 通话，解析号码
-                find_name_contact(state[2], NULL);
+        ///< 微信电话判定(2026-11-23): 安卓=微信合成号含 000000; 苹果=号码字段为
+        ///< 本机号码(+HFPNUM 缓存, iOS CallKit 将 VoIP 通话映射为本机号, 来电/
+        ///< 去电均显示本机号码). 微信电话: 状态照常推进, 联系人名称显示"未知",
+        ///< 不显示号码; 非微信电话走原逻辑(查电话本, 显示号码+联系人).
+        ///< 注意: 挂断帧(params=1, 无号码字段)两判据都不命中, 走原逻辑更新状态
+        {
+            int is_wechat = 0;
+            if (strstr(state[2], "000000")) {
+                is_wechat = 1;
+            } else if (param_count > 2 && g_bt_own_number[0] != 0 &&
+                       strstr(state[2], g_bt_own_number)) {
+                /* 通话号码带 '+' 前缀(+86xxx)而本机号无, 用包含匹配 */
+                is_wechat = 1;
+            }
+
+            if (is_wechat) {
+                g_bt_call.btHfpState = hfp_state;
+                memset(g_bt_call.btCallNumber1, 0,
+                        sizeof(g_bt_call.btCallNumber1));
+                memset(g_bt_call.btCallPerson1, 0,
+                        sizeof(g_bt_call.btCallPerson1));
+                /* 联系人留空: phone_view 按 phone_unknown 词条显示"未知/Unknown" */
+            } else {
+                g_bt_call.btHfpState = hfp_state;
+                if (param_count > 3) {
+                    ///< 三方通话，解析电话号码
+                    find_name_contact(state[1], state[2]);
+                } else if (param_count > 2) {
+                    ///< 通话，解析号码
+                    find_name_contact(state[2], NULL);
+                }
             }
         }
 
@@ -777,6 +801,16 @@ static void on_bt_str_parse(char *at_str) {
                                 sizeof(param_array) / sizeof(param_array[0]));
         if (strstr(cmd_str, "+HFPSTAT")) {
             on_bt_hfp_state_proc(param_array, param_count);
+        } else if (strstr(cmd_str, "+HFPNUM")) {
+            ///< +HFPNUM=Param: HFP 手机本机号码(蓝牙连接成功后模组自动下发),
+            ///< 苹果微信判定基准: 号码字段==本机号码 → 微信电话
+            memset(g_bt_own_number, 0, sizeof(g_bt_own_number));
+            if (param_count >= 1) {
+                strncpy(g_bt_own_number, param_array[0],
+                        strlen(param_array[0]) < TEXT_PARAM_LEN ? \
+                        strlen(param_array[0]) : TEXT_PARAM_LEN - 1);
+            }
+            hcn_log_info("bt own number:%s\r\n", g_bt_own_number);
         } else if (strstr(cmd_str, "+VER")) {
             if (param_count == 1) {
                 memset(g_bt_version, 0, sizeof(g_bt_version));

@@ -37,16 +37,20 @@ static void refresh_calling_text(const bt_model_t* bt) {
     if (s_call_tip != NULL) {
         widget_set_text_utf8(s_call_tip, caller_display_name(bt));
     }
-    if (s_call_num != NULL && bt->caller_number[0] != '\0') {
-        widget_set_text_utf8(s_call_num, bt->caller_number);
+    if (s_call_num != NULL) {
+        /* 号码为空也要清控件: 微信电话不显示号码, 否则残留上次通话的号码 */
+        widget_set_text_utf8(s_call_num,
+            bt->caller_number[0] != '\0' ? bt->caller_number : "");
     }
 }
 
 /* 来电视图文本：联系人（空显"未知"）/号码 */
 static void refresh_incoming_text(const bt_model_t* bt) {
     if (bt == NULL) return;
-    if (s_num != NULL && bt->caller_number[0] != '\0') {
-        widget_set_text_utf8(s_num, bt->caller_number);
+    if (s_num != NULL) {
+        /* 同上: 空号码清控件, 防残留上次通话号码 */
+        widget_set_text_utf8(s_num,
+            bt->caller_number[0] != '\0' ? bt->caller_number : "");
     }
     if (s_name != NULL) {
         widget_set_text_utf8(s_name, caller_display_name(bt));

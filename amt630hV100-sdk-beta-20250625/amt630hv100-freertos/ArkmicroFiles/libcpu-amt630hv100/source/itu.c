@@ -88,6 +88,7 @@ static int s_stall_ticks = 0;             /* 连续停滞周期计数(120ms/拍)
 static unsigned s_last_frame_sum = 1;     /* 上一帧抽样和(冻结判定基准, 初值必非合法和) */
 static volatile int s_nosig_prepared = 0; /* 静态无信号画面已准备(清黑+烤字完成) */
 static volatile uint32_t s_nosig_buf = 0; /* 静态无信号画面缓冲(池内一块, 提示期常显) */
+static volatile int s_nosig_lang = NOSIG_LANG_ZH; /* 无信号提示文字语言(0=zh 1=en 2=ja, itu_nosig_set_lang 更新) */
 
 /* 无信号判定与切换(2026-11-23 重构: 每个证据独立触发, 互为冗余, 绝不互为
  * 前提——旧版停滞路径要求 hint 已置位/黑帧触发要求 had_video, 断流的
@@ -145,6 +146,18 @@ void itu_no_sig_hint(int on)
 int itu_no_sig_hint_active(void)
 {
 	return s_no_sig_hint;
+}
+
+/* 无信号提示文字语言切换(app 层 global_refresh_language 开机/切语言时挂钩):
+ * 0=zh 1=en 2=ja(对应 usr param language)。提示显示中切语言清 prepared,
+ * 显示线程下一拍按新语言重烤(锁外双写竞态自愈: 最坏一帧旧语言, 重烤覆盖) */
+void itu_nosig_set_lang(int lang)
+{
+	if (lang < 0 || lang >= NOSIG_LANG_NUM || lang == s_nosig_lang)
+		return;
+	s_nosig_lang = lang;
+	if (s_no_sig_hint)
+		s_nosig_prepared = 0;   /* 提示中: 静态画面失效, 下拍重烤新语言 */
 }
 
 /* 黑帧检测: 解码器自由运行输出 ITU656 纯消隐(Y=0x10 全帧平坦), 与真实画面
@@ -492,22 +505,24 @@ static void carback_overlay_reversal_line(unsigned int dstaddr, int w, int h)
 
 /* ================= [CARBACK] "无视频信号"文字烤入(2026-11-20 全程视频层方案) =================
  * 素材: simhei 52px, 已离线渲染+180 度预旋转为稀疏像素表(reversal_no_sig_text.h,
- *       相对坐标)。断流/无信号时逐帧烤入视频帧中央, 替代辅助线——用户视角:
+ *       三语言 0=zh"无视频信号"/1=en"No Video Signal"/2=ja"ビデオ信号なし",
+ *       itu_nosig_set_lang 选表)。断流/无信号时烤入视频帧中央, 替代辅助线——用户视角:
  *       全程停留在视频层, 无信号=黑帧+红字, 零界面切换。
  * ========================================================================= */
 static void carback_overlay_no_sig_text(unsigned int dstaddr, int w, int h)
 {
+    const nosig_txt_lang_t *t = &nosig_txt_langs[s_nosig_lang];
     unsigned short *buf = (unsigned short *)dstaddr;
-    int x0 = (w - NOSIG_TXT_W) / 2;
-    int y0 = (h - NOSIG_TXT_H) / 2;
+    int x0 = (w - t->w) / 2;
+    int y0 = (h - t->h) / 2;
     int r;
 
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
 
-    for (r = 0; r < NOSIG_TXT_H; r++) {
-        int i0 = nosig_txt_rows[r];
-        int i1 = nosig_txt_rows[r + 1];
+    for (r = 0; r < t->h; r++) {
+        int i0 = t->rows[r];
+        int i1 = t->rows[r + 1];
         int y = y0 + r;
         int i;
 
@@ -517,22 +532,22 @@ static void carback_overlay_no_sig_text(unsigned int dstaddr, int w, int h)
         i = i0;
         while (i < i1) {
             int run_start = i;
-            int px0 = x0 + nosig_txt_px[i].x;
+            int px0 = x0 + t->px[i].x;
             unsigned int start, end;
             int k;
 
-            while (i + 1 < i1 && nosig_txt_px[i + 1].x == nosig_txt_px[i].x + 1)
+            while (i + 1 < i1 && t->px[i + 1].x == t->px[i].x + 1)
                 i++;
 
             start = dstaddr + (unsigned int)(y * w + px0) * 2;
-            end   = dstaddr + (unsigned int)(y * w + x0 + nosig_txt_px[i].x + 1) * 2;
+            end   = dstaddr + (unsigned int)(y * w + x0 + t->px[i].x + 1) * 2;
 
             CP15_invalidate_dcache_for_dma(start, end);
 
             for (k = run_start; k <= i; k++) {
-                int x = x0 + nosig_txt_px[k].x;
-                unsigned short c = nosig_txt_px[k].c;
-                unsigned int a = nosig_txt_px[k].a;
+                int x = x0 + t->px[k].x;
+                unsigned short c = t->px[k].c;
+                unsigned int a = t->px[k].a;
                 unsigned short old;
 
                 if (x < 0 || x >= w)

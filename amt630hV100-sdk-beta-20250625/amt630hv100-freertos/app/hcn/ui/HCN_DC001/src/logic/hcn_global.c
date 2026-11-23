@@ -11,6 +11,7 @@
 #include "proxy/vehicle_data.h"
 #include "proxy/vehicle_mile.h"
 #include "hcn_logic.h"
+#include "itu.h"   /* itu_nosig_set_lang: 倒车视频层无信号提示文字切语言 */
 
 extern ret_t assets_set_global_theme(const char* name); 
 
@@ -48,6 +49,9 @@ ret_t global_refresh_language(uint8_t value)
     strncpy(country , country_language_str[value] + 3, 2);
 
     locale_info_change(locale_info(), language, country) ;
+
+    /* 倒车视频层"无视频信号"提示文字同步切语言(0=zh 1=en 2=ja) */
+    itu_nosig_set_lang((int)value) ;
 
     return RET_OK ;
 }

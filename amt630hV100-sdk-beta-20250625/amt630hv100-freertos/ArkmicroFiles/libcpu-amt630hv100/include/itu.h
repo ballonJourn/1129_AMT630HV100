@@ -30,6 +30,7 @@ void itu_stream_status(unsigned int *line_num, unsigned int *pix_num, unsigned i
 void itu_sig_ok(int on);       /* carback: 信号确认(sig==1 连续500ms)——视频层显示门控之一 */
 void itu_no_sig_hint(int on);  /* 无信号提示: 1=视频层烤入"无视频信号"文字(carback/显示线程双写) */
 int itu_no_sig_hint_active(void);  /* 提示当前态查询(carback 恢复撤字判定用) */
+void itu_nosig_set_lang(int lang); /* 无信号提示文字语言(0=zh 1=en 2=ja, 对应 usr param language) */
 void itu_stop(void);
 
 #endif

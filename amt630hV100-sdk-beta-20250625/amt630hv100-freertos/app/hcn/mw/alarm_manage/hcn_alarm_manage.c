@@ -61,8 +61,10 @@
 #define DUR_600_6    6000u    /* 500+500 ×6 */
 #define DUR_744_6    6000u    /* 500+500 ×6 */
 #define DUR_195_6    4800u    /* 400+400 ×6 */
-#define DUR_TURN      600u    /* 转向 click/clack 单次(500ms 文件 + 100ms 余量,
-                                  * 到时标 played_done 让出蜂鸣通道) */
+#define DUR_TURN      400u    /* 转向 click/clack 单次上限: BCM 实际 400ms 亮/
+                                  * 400ms 灭 50% 占空(2026-11-23 客户确认), 500ms
+                                  * WAV 截到 400ms 对齐占空; 正常闪烁时信号 fall
+                                  * 更早停音, 到时仅覆盖信号卡 1 的异常态 */
 
 /* 文案 ID(占位, 待与 UI 字符串资源对齐) */
 #define MSG_CHARGE_LOW        1001u
@@ -226,8 +228,9 @@ static const alarm_rule_t g_alarm_rules[] = {
       .tone={ .wav_id=ALARM_WAV_SEATBELT, .loops=0, .max_ms=30000 }, .level=6,
       .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R16a 转向灯-左 (亮 500ms/灭 500ms: 第一次亮播 click, 第二次亮播 clack,
-     *  交替; 灭灯期间自然静音, 信号归 0 停止. 左右各自独立交替) */
+    /* R16a 转向灯-左 (BCM 实际 400ms 亮/400ms 灭 50% 占空, CAN 同步发闪烁态:
+     *  每次亮 rise 播一次 click/clack 交替, 单次音长 DUR_TURN=400ms 对齐占空;
+     *  灭灯期间自然静音, 信号归 0 停止) */
     { .id=16, .mode_mask=ALARM_MODE_2_4,
       .cond={ .sig=VEH_INDICATOR_TURN_LEFT, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
       .lamp={ .lamp_id=VEH_INDICATOR_TURN_LEFT, .action=ALARM_LAMP_ON },
@@ -235,9 +238,14 @@ static const alarm_rule_t g_alarm_rules[] = {
               .loops=1, .max_ms=DUR_TURN }, .level=13,
       .prompt={ .type=ALARM_PROMPT_NONE } },
 
-    /* R16b 转向灯-右 (行为同 R16a, 左右各自独立交替) */
+    /* R16b 转向灯-右 (行为同 R16a; 门控 L!=1: 左右同时为 1(双闪/同亮)时本
+     *  规则静音, 依旧只出左转向灯提示音——2026-11-23 客户要求; 右转单独闪
+     *  (左为 0)时门控通过, 行为不变。灯不受门控影响: UI 图标直接跟随 CAN
+     *  信号电平闪烁, 不经本引擎) */
     { .id=16, .mode_mask=ALARM_MODE_2_4,
-      .cond={ .sig=VEH_INDICATOR_TURN_RIGHT, .cmp=ALARM_CMP_EQ, .trigger_val=1 },
+      .cond={ .sig=VEH_INDICATOR_TURN_RIGHT, .cmp=ALARM_CMP_EQ, .trigger_val=1,
+              .gate_sig=VEH_INDICATOR_TURN_LEFT, .gate_cmp=ALARM_CMP_NE,
+              .gate_val=1 },
       .lamp={ .lamp_id=VEH_INDICATOR_TURN_RIGHT, .action=ALARM_LAMP_ON },
       .tone={ .wav_id=ALARM_WAV_TURN, .alt_wav_id=ALARM_WAV_TURN_CLACK,
               .loops=1, .max_ms=DUR_TURN }, .level=13,

@@ -20,8 +20,15 @@ CFLAGS="-O1 -g0 -w -fno-strict-aliasing $DEF $INC $(sdl2-config --cflags)"
   ls "$SIM_DIR"/pc_*.c; } > srcs.txt
 echo "sources: $(wc -l < srcs.txt)"
 
-compile_one() { s="$1"; o="obj/$(echo "$s" | md5sum | cut -c1-12)_$(basename "$s" .c).o"; if [ ! -f "$o" ] || [ "$s" -nt "$o" ] || [ -n "$FORCE" ]; then gcc $CFLAGS -c "$s" -o "$o" 2>>build_err.log || echo "FAIL $s"; fi; }
-export -f compile_one; export CFLAGS FORCE
+# 目标文件名只由源文件路径决定（不用 md5），并且每次构建后清理不在本次清单里的旧 .o
+objname() { local s="$1" rel; case "$s" in "$R"/*) rel="${s#$R/}";; "$SIM_DIR"/*) rel="sim/${s#$SIM_DIR/}";; *) rel="$s";; esac; echo "obj/${rel//\//__}.o"; }
+compile_one() { s="$1"; o="$(objname "$s")"; if [ ! -f "$o" ] || [ "$s" -nt "$o" ] || [ -n "$FORCE" ]; then gcc $CFLAGS -c "$s" -o "$o" 2>>build_err.log || echo "FAIL $s"; fi; }
+export -f objname compile_one; export CFLAGS FORCE R SIM_DIR
 : > build_err.log
 xargs -a srcs.txt -P "$(nproc)" -I{} bash -c 'compile_one {}' | tee compile_fail.txt | head -40
+while read -r f; do objname "$f"; done < srcs.txt > objs.txt
+find obj -name '*.o' | sort > /tmp/.sim_all_objs.$$; sort objs.txt > /tmp/.sim_keep_objs.$$
+stale=$(comm -23 /tmp/.sim_all_objs.$$ /tmp/.sim_keep_objs.$$ | wc -l); comm -23 /tmp/.sim_all_objs.$$ /tmp/.sim_keep_objs.$$ | xargs -r rm -f
+rm -f /tmp/.sim_all_objs.$$ /tmp/.sim_keep_objs.$$
+[ "$stale" -gt 0 ] && echo "removed stale objects: $stale"
 echo "failed: $(grep -c FAIL compile_fail.txt)"

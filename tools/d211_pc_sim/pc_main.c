@@ -1,4 +1,15 @@
-/* PC host for the D211 LVGL v9.1 UI (ui_builder). Not part of the product. */
+/* PC host for the D211 LVGL v9.1 UI (ui_builder). Not part of the product.
+ *
+ * Keyboard (maps to the cluster buttons, see view/button_manager.c):
+ *   Up       -> UP key            Down   -> MODE key (acts as "down" in the UI)
+ *   Enter/Space -> SET key        Backspace/Esc -> BACK key      H -> HOME key
+ *   Holding SET or BACK for >= 600 ms gives the LONG press event.
+ *   F5 -> screenshot to /tmp/sim_key_shot.png-ready raw file (see SIM_SHOT_DIR)
+ *
+ * Scripted run (headless friendly), env SIM_SCRIPT="ms:ACTION,ms:ACTION,..." with ACTION one of
+ *   UP DOWN SET SETL BACK BACKL HOME  or  SHOT=<name>   (writes $SIM_SHOT_DIR/<name>.raw)
+ *   SPEED=<n>  sets the demo speed;  and  EXIT
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,12 +17,22 @@
 #include <SDL2/SDL.h>
 #include "lvgl.h"
 #include "ui_init.h"
+#include "key_common.h"
+#include "vehicle_param.h"
 
 extern void sim_demo_data_init(void);
-extern int usr_param_init(void);     /* mw/set_param/set_param.c   (real code, RAM/JSON based) */
-extern int mile_param_init(void);    /* mw/mileage_param/mile_param.c (real code, MILEAGE_PARAM_RAM_MODE=1) */   /* pc_stubs.c: fill fake vehicle data */
+extern int usr_param_init(void);
+extern int mile_param_init(void);
+extern void *g_sim_key_event_cb;           /* pc_stubs.c: set by set_key_event_cb() */
 
-static void save_shot(const char *path)
+static void send_key(uint8_t ev)
+{
+    if (!g_sim_key_event_cb) { fprintf(stderr, "[sim] key 0x%02x dropped (no key callback yet)\n", ev); return; }
+    ((void (*)(uint8_t))g_sim_key_event_cb)(ev);
+    fprintf(stderr, "[sim] key event 0x%02x\n", ev);
+}
+
+static void save_shot_raw(const char *path)
 {
     lv_draw_buf_t *s = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
     if (!s) { fprintf(stderr, "snapshot failed\n"); return; }
@@ -20,42 +41,100 @@ static void save_shot(const char *path)
     uint32_t w = s->header.w, h = s->header.h, stride = s->header.stride;
     fwrite(&w, 4, 1, f); fwrite(&h, 4, 1, f); fwrite(&stride, 4, 1, f);
     fwrite(s->data, 1, (size_t)stride * h, f);
-    fclose(f);
-    lv_draw_buf_destroy(s);
-    printf("[sim] screenshot %ux%u -> %s\n", w, h, path);
+    fclose(f); lv_draw_buf_destroy(s);
+    fprintf(stderr, "[sim] screenshot %ux%u -> %s\n", w, h, path);
+}
+
+/* ---- keyboard -> key events (short / long on release) ---- */
+static uint32_t g_down_ms[SDL_NUM_SCANCODES];
+static int key_to_events(SDL_Keycode k, uint8_t *shortev, uint8_t *longev)
+{
+    switch (k) {
+    case SDLK_UP:        *shortev = UP_KEY_SHORT_PR;   *longev = UP_KEY_LONG_PR;   return 1;
+    case SDLK_DOWN:      *shortev = MODE_KEY_SHORT_PR; *longev = MODE_KEY_LONG_PR; return 1;
+    case SDLK_RETURN: case SDLK_SPACE:
+                         *shortev = SET_KEY_SHORT_PR;  *longev = SET_KEY_LONG_PR;  return 1;
+    case SDLK_BACKSPACE: case SDLK_ESCAPE:
+                         *shortev = BACK_KEY_SHORT_PR; *longev = BACK_KEY_LONG_PR; return 1;
+    case SDLK_h:         *shortev = HOME_KEY_SHORT_PR; *longev = HOME_KEY_SHORT_PR; return 1;
+    }
+    return 0;
+}
+static int kbd_watch(void *ud, SDL_Event *e)
+{
+    (void)ud;
+    uint8_t se, le;
+    if (e->type == SDL_KEYDOWN && !e->key.repeat && key_to_events(e->key.keysym.sym, &se, &le))
+        g_down_ms[e->key.keysym.scancode] = SDL_GetTicks();
+    else if (e->type == SDL_KEYUP && key_to_events(e->key.keysym.sym, &se, &le)) {
+        uint32_t held = SDL_GetTicks() - g_down_ms[e->key.keysym.scancode];
+        send_key(held >= 600 ? le : se);
+    }
+    return 0;
+}
+
+/* ---- scripted run ---- */
+typedef struct { uint32_t at; char act[160]; int done; } step_t;
+static step_t g_steps[256]; static int g_nsteps;
+static void parse_script(const char *s)
+{
+    char *dup = strdup(s), *save = NULL;
+    for (char *tok = strtok_r(dup, ",", &save); tok && g_nsteps < 256; tok = strtok_r(NULL, ",", &save)) {
+        char *c = strchr(tok, ':'); if (!c) continue;
+        *c = 0; g_steps[g_nsteps].at = (uint32_t)atoi(tok);
+        snprintf(g_steps[g_nsteps].act, sizeof g_steps[g_nsteps].act, "%s", c + 1);
+        g_nsteps++;
+    }
+    free(dup);
+}
+static int run_step(const char *a)
+{
+    if (!strcmp(a, "UP"))    send_key(UP_KEY_SHORT_PR);
+    else if (!strcmp(a, "DOWN"))  send_key(MODE_KEY_SHORT_PR);
+    else if (!strcmp(a, "SET"))   send_key(SET_KEY_SHORT_PR);
+    else if (!strcmp(a, "SETL"))  send_key(SET_KEY_LONG_PR);
+    else if (!strcmp(a, "BACK"))  send_key(BACK_KEY_SHORT_PR);
+    else if (!strcmp(a, "BACKL")) send_key(BACK_KEY_LONG_PR);
+    else if (!strcmp(a, "HOME"))  send_key(HOME_KEY_SHORT_PR);
+    else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
+    else if (!strncmp(a, "SHOT=", 5)) {
+        const char *dir = getenv("SIM_SHOT_DIR") ? getenv("SIM_SHOT_DIR") : "/tmp";
+        char p[300]; snprintf(p, sizeof p, "%s/%s.raw", dir, a + 5); save_shot_raw(p);
+    }
+    else if (!strcmp(a, "EXIT")) return 1;
+    else fprintf(stderr, "[sim] unknown script action '%s'\n", a);
+    return 0;
 }
 
 int main(void)
 {
-    const char *shot = getenv("SIM_SHOT");              /* output raw file */
-    int shot_ms = getenv("SIM_SHOT_MS") ? atoi(getenv("SIM_SHOT_MS")) : 3000;
-
     setvbuf(stdout, NULL, _IOLBF, 0); setvbuf(stderr, NULL, _IONBF, 0);
+    if (getenv("SIM_SCRIPT")) parse_script(getenv("SIM_SCRIPT"));
+
     fprintf(stderr, "[sim] lv_init\n");
     lv_init();
     lv_tick_set_cb(SDL_GetTicks);
     lv_display_t *disp = lv_sdl_window_create(1024, 600);
-    lv_sdl_window_set_title(disp, "D211 UI (LVGL 9.1 PC sim)");
+    lv_sdl_window_set_title(disp, "D211 UI (LVGL 9.1 PC sim)  keys: Up/Down/Enter/Backspace/H");
     lv_sdl_mouse_create();
-    lv_sdl_keyboard_create();
+    SDL_AddEventWatch(kbd_watch, NULL);
 
-    fprintf(stderr, "[sim] display ready, demo data\n");
     fprintf(stderr, "[sim] usr_param_init=%d\n", usr_param_init());
     fprintf(stderr, "[sim] mile_param_init=%d\n", mile_param_init());
     sim_demo_data_init();
     fprintf(stderr, "[sim] ui_init begin\n");
     ui_init();
     fprintf(stderr, "[sim] ui_init done\n");
+    fprintf(stderr, "[sim] keys: Up=UP  Down=MODE(down)  Enter/Space=SET  Backspace/Esc=BACK  H=HOME  (hold >=600ms = long press)\n");
 
     uint32_t start = SDL_GetTicks();
-    int shot_done = 0;
-    while (1) {
+    int quit = 0;
+    while (!quit) {
         uint32_t d = lv_timer_handler();
-        if (shot && !shot_done && SDL_GetTicks() - start > (uint32_t)shot_ms) {
-            save_shot(shot);
-            shot_done = 1;
-            if (getenv("SIM_EXIT_AFTER_SHOT")) break;
-        }
+        uint32_t now = SDL_GetTicks() - start;
+        for (int i = 0; i < g_nsteps; i++)
+            if (!g_steps[i].done && now >= g_steps[i].at) { g_steps[i].done = 1; if (run_step(g_steps[i].act)) quit = 1; }
+        SDL_Event ev; (void)ev;
         usleep((d > 0 && d < 20 ? d : 5) * 1000);
     }
     return 0;

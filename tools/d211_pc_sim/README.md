@@ -18,6 +18,24 @@
 
 开机动画和自检约需 10 秒，之后进入主页。
 
+## 按键（对应仪表按键，见 view/button_manager.c）
+| 键盘 | 仪表按键 | 说明 |
+|---|---|---|
+| ↑ | UP | |
+| ↓ | MODE | 在 UI 里充当“下” |
+| Enter / 空格 | SET | 确认；按住 ≥600ms = 长按 SET |
+| Backspace / Esc | BACK | 按住 ≥600ms = 长按 BACK |
+| H | HOME | |
+
+注意：**车速不为 0 时主页的 SET 不会进菜单**（应用逻辑，行驶中禁止进设置）。演示车速默认 60，
+用脚本里的 `SPEED=0` 先把车速置 0，或改 `pc_stubs.c` 的 `sim_demo_data_init()`。
+
+## 无界面按键脚本 + 逐页截图
+    bash script.sh "15000:SPEED=0,16000:SET,17500:SHOT=menu,18500:EXIT"
+    python3 raw2png.py /tmp/sim_shots/menu.raw menu.png
+动作：`UP DOWN SET SETL BACK BACKL HOME SPEED=<n> SHOT=<名字> EXIT`，前面的数字是启动后的毫秒数。
+自检约 2.5 秒后才接受按键。
+
 ## 说明
 - 编译的是仓库里的真实源码：LVGL v9.1.0、ui_builder 的 view/logic/proxy/font/1024x600，
   以及中间层的 vehicle_param / set_param / mile_param / cJSON（真实代码，里程参数为 RAM 模式）。

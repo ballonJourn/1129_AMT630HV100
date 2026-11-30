@@ -19,14 +19,27 @@
 #include "ui_init.h"
 #include "key_common.h"
 #include "vehicle_param.h"
+#include "window_manager.h"
+#include "setting_menu.h"
+#include "instrument.h"
+#include "meter_view.h"
+#include "template.h"
 
 extern void sim_demo_data_init(void);
 extern int usr_param_init(void);
 extern int mile_param_init(void);
 extern void *g_sim_key_event_cb;           /* pc_stubs.c: set by set_key_event_cb() */
 
+static void log_state(const char *tag)
+{
+    fprintf(stderr, "[sim] state(%s): window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d fade_busy=%d\n", tag,
+            (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
+            (int)get_l2_instrument_index(), (int)get_l2_meter_index(), (int)tpl_fade_busy());
+}
+
 static void send_key(uint8_t ev)
 {
+    log_state("before key");
     if (!g_sim_key_event_cb) { fprintf(stderr, "[sim] key 0x%02x dropped (no key callback yet)\n", ev); return; }
     ((void (*)(uint8_t))g_sim_key_event_cb)(ev);
     fprintf(stderr, "[sim] key event 0x%02x\n", ev);
@@ -98,6 +111,7 @@ static int run_step(const char *a)
     else if (!strcmp(a, "HOME"))  send_key(HOME_KEY_SHORT_PR);
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
     else if (!strncmp(a, "SHOT=", 5)) {
+        log_state(a + 5);
         const char *dir = getenv("SIM_SHOT_DIR") ? getenv("SIM_SHOT_DIR") : "/tmp";
         char p[300]; snprintf(p, sizeof p, "%s/%s.raw", dir, a + 5); save_shot_raw(p);
     }

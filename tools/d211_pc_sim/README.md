@@ -52,7 +52,14 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 ## 设计稿 1.4「车辆状态」数据接口的调试显示
 网页底部的状态行末尾（以及按键/截图日志里的 `[sim] status(...)`）会显示 `vehicle_status_get()` 当前取到的 9 个值：
 `[1.4] bat=73.6V soc=60% temp=32C tire F/RR/RL=240/240/240 kPa trip=32.8km avg=36.0km/h cons=4.2`，
-`--` 表示该项当前无有效数据。这只是调试输出，不是界面。演示数据在 `pc_stubs.c` 的 `sim_demo_data_init()`。
+`--` 表示该项当前无有效数据。同一行后面还有 `[bt] ...`：蓝牙接口（连接 / 音乐 / 通话）的当前取值。
+这只是调试输出，不是界面。演示数据在 `pc_stubs.c` 的 `sim_demo_data_init()`，蓝牙演示后端在 `pc_bt_demo.c`。
+
+## 蓝牙演示（验证 proxy/vehicle_bt 接口）
+网页上有「来电 / 接听 / 挂断 / 播放暂停 / 下一曲 / 蓝牙连断」按钮；脚本里对应动作：
+`CALL_IN CALL_ANSWER CALL_HANGUP MUSIC_PLAYPAUSE MUSIC_NEXT BT_TOGGLE`，例如
+`bash script.sh "16000:CALL_IN,18000:CALL_ANSWER,21000:CALL_HANGUP,22000:SHOT=after,23000:EXIT"`。
+D211 板上目前没有蓝牙后端（中间层还没解析通话/音乐指示），这些数据只在模拟器里有。
 
 ## 说明
 - 编译的是仓库里的真实源码：LVGL v9.1.0、ui_builder 的 view/logic/proxy/font/1024x600，

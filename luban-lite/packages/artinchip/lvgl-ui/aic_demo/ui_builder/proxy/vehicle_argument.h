@@ -40,6 +40,10 @@ uint8_t vehicle_get_param_unit();
 
 void vehicle_set_param_unit(uint8_t value);
 
+///< 时间格式 0:12小时制 1:24小时制（默认 24 小时；设计稿 2.5「时间设置」）
+uint8_t vehicle_get_param_time_format();
+void vehicle_set_param_time_format(uint8_t value);
+
 
 //亮度等级  取值见 VEHICLE_BRIGHTNESS_AUTO / 1..5 手动档
 uint8_t vehicle_get_param_brightness() ;

@@ -17,12 +17,12 @@
 #define FB_H 600
 #define FB_BYTES (FB_W * FB_H * 2)
 
-typedef struct { char name[8]; int down; int speed; } web_ev_t;
+typedef struct { char name[32]; int down; int speed; } web_ev_t;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_cv = PTHREAD_COND_INITIALIZER;
 static uint16_t g_fb[FB_W * FB_H];
 static uint32_t g_seq = 0;
-static char g_state[500] = "";
+static char g_state[1100] = "";
 static volatile long g_last_req_ms = -100000;
 static web_ev_t g_q[128]; static int g_qh, g_qt;
 
@@ -44,6 +44,9 @@ static const char INDEX_HTML[] =
 "<div id=\"bar\">\n"
 " <button data-k=\"UP\">▲ UP</button><button data-k=\"MODE\">▼ MODE(下)</button>\n"
 " <button data-k=\"SET\">SET</button><button data-k=\"BACK\">BACK</button><button data-k=\"HOME\">HOME</button>\n"
+" <span style=\"width:100%;text-align:center;color:#888;font-size:12px\">蓝牙演示（模拟器专用）：</span>\n"
+" <button data-d=\"CALL_IN\">来电</button><button data-d=\"CALL_ANSWER\">接听</button><button data-d=\"CALL_HANGUP\">挂断</button>\n"
+" <button data-d=\"MUSIC_PLAYPAUSE\">播放/暂停</button><button data-d=\"MUSIC_NEXT\">下一曲</button><button data-d=\"BT_TOGGLE\">蓝牙 连/断</button>\n"
 " <label>车速 <input id=\"sp\" type=\"range\" min=\"0\" max=\"120\" value=\"60\"> <b id=\"spv\">60</b> km/h</label>\n"
 "</div>\n"
 "<div id=\"st\">连接中…</div>\n"
@@ -81,6 +84,7 @@ static const char INDEX_HTML[] =
 "  b.addEventListener('mousedown',dn); b.addEventListener('mouseup',up); b.addEventListener('mouseleave',up);\n"
 "  b.addEventListener('touchstart',dn,{passive:false}); b.addEventListener('touchend',up,{passive:false});\n"
 "});\n"
+"document.querySelectorAll('button[data-d]').forEach(b=>b.addEventListener('click',()=>fetch('/demo?a='+b.dataset.d,{cache:'no-store'}).catch(()=>{})));\n"
 "const sp=document.getElementById('sp'),spv=document.getElementById('spv');\n"
 "sp.addEventListener('input',()=>{spv.textContent=sp.value; fetch('/speed?v='+sp.value,{cache:'no-store'}).catch(()=>{});});\n"
 "</script></body></html>\n"
@@ -121,7 +125,7 @@ static void push_ev(const char *name, int down, int speed)
 
 static void reply(int fd, const char *status, const char *ctype, const void *body, size_t n, const char *extra)
 {
-    char h[1024];
+    char h[1800];
     int hl = snprintf(h, sizeof h, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nCache-Control: no-store\r\nConnection: close\r\n%s\r\n",
                       status, ctype, n, extra ? extra : "");
     if (send_all(fd, h, (size_t)hl) == 0 && n) send_all(fd, body, n);
@@ -141,7 +145,7 @@ static void *client(void *arg)
 
     if (!strncmp(path, "/frame", 6)) {
         uint32_t cs = 0; if (qget(path, "seq", v, sizeof v)) cs = (uint32_t)strtoul(v, NULL, 10);
-        uint16_t *copy = (uint16_t *)malloc(FB_BYTES); char state[500]; uint32_t seq;
+        uint16_t *copy = (uint16_t *)malloc(FB_BYTES); char state[1100]; uint32_t seq;
         struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_sec += 2;
         pthread_mutex_lock(&g_mu);
         if (cs > g_seq) cs = 0;                                   /* simulator restarted */
@@ -151,7 +155,7 @@ static void *client(void *arg)
         seq = g_seq;
         pthread_mutex_unlock(&g_mu);
         if (have && copy) {
-            char ex[700]; snprintf(ex, sizeof ex, "X-Seq: %u\r\nX-State: %s\r\n", seq, state);
+            char ex[1400]; snprintf(ex, sizeof ex, "X-Seq: %u\r\nX-State: %s\r\n", seq, state);
             reply(fd, "200 OK", "application/octet-stream", copy, FB_BYTES, ex);
         } else {
             char ex[64]; snprintf(ex, sizeof ex, "X-Seq: %u\r\n", seq);
@@ -161,6 +165,10 @@ static void *client(void *arg)
     } else if (!strncmp(path, "/key", 4)) {
         char c[16] = "", e[8] = "";
         if (qget(path, "c", c, sizeof c) && qget(path, "ev", e, sizeof e)) push_ev(c, !strcmp(e, "down"), 0);
+        reply(fd, "200 OK", "text/plain", "ok", 2, NULL);
+    } else if (!strncmp(path, "/demo", 5)) {
+        char a[24] = "";
+        if (qget(path, "a", a, sizeof a)) { char nm[32]; snprintf(nm, sizeof nm, "D:%s", a); push_ev(nm, 0, 0); }
         reply(fd, "200 OK", "text/plain", "ok", 2, NULL);
     } else if (!strncmp(path, "/speed", 6)) {
         if (qget(path, "v", v, sizeof v)) push_ev("SPEED", 0, atoi(v));
@@ -200,11 +208,11 @@ int sim_web_start(int port)
 int sim_web_wants_frame(void) { return now_ms() - g_last_req_ms < 3000; }
 
 /* returns 1 and fills one event, or 0. speed events: name="SPEED", *speed=value */
-int sim_web_pop(char *name, int *down, int *speed)
+int sim_web_pop(char *name, int *down, int *speed)   /* name 缓冲至少 32 字节 */
 {
     int r = 0;
     pthread_mutex_lock(&g_mu);
-    if (g_qh != g_qt) { snprintf(name, 8, "%s", g_q[g_qh].name); *down = g_q[g_qh].down; *speed = g_q[g_qh].speed; g_qh = (g_qh + 1) % 128; r = 1; }
+    if (g_qh != g_qt) { snprintf(name, 32, "%s", g_q[g_qh].name); *down = g_q[g_qh].down; *speed = g_q[g_qh].speed; g_qh = (g_qh + 1) % 128; r = 1; }
     pthread_mutex_unlock(&g_mu);
     return r;
 }

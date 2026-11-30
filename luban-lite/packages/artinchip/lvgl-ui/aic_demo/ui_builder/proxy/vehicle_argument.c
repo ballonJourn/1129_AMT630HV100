@@ -58,6 +58,28 @@ void vehicle_set_param_unit(uint8_t value)
     return ;
 }
 
+///< 时间格式 0:12小时制 1:24小时制
+uint8_t vehicle_get_param_time_format()
+{
+    uint8_t value ;
+#if !ON_PC_CACLE
+    if (get_usr_param(USR_PARAM_TIME_FORMAT, &value) )
+        return value ;
+#endif
+    return 1 ;      /* 取不到时按默认 24 小时 */
+}
+
+void vehicle_set_param_time_format(uint8_t value)
+{
+#if !ON_PC_CACLE
+    if (value > 1)
+        value = 1 ;
+    set_usr_param(USR_PARAM_TIME_FORMAT, (void*)&value) ;
+#else
+    (void)value ;
+#endif
+}
+
 //亮度等级
 uint8_t vehicle_get_param_brightness()
 {

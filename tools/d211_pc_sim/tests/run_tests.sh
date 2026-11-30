@@ -14,4 +14,5 @@ run() {   # run <名字> <源文件...>   (额外的 -D 通过环境变量 XD �
 }
 XD="-DMW_BT_TPMS_ENABLE=1" run tpms   "$T/test_vehicle_tpms.c"   "$UI/proxy/vehicle_tpms.c"
 XD=""                      run status "$T/test_vehicle_status.c" "$UI/proxy/vehicle_status.c"
+XD=""                      run bt     "$T/test_vehicle_bt.c"     "$UI/proxy/vehicle_bt.c"
 rm -rf "$OUT"; exit $rc

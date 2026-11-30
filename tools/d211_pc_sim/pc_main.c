@@ -20,6 +20,7 @@
 #include "key_common.h"
 #include "vehicle_param.h"
 #include "vehicle_status.h"
+#include "vehicle_bt.h"
 #include "window_manager.h"
 #include "setting_menu.h"
 #include "instrument.h"
@@ -27,6 +28,8 @@
 #include "template.h"
 
 extern void sim_demo_data_init(void);
+extern void sim_bt_demo_init(void);
+extern int  sim_bt_demo_action(const char *a);
 extern int usr_param_init(void);
 extern int mile_param_init(void);
 extern void *g_sim_key_event_cb;           /* pc_stubs.c: set by set_key_event_cb() */
@@ -61,13 +64,29 @@ static void status_str(char *out, size_t n)
              a, b, c, f, rr, rl, t, sp, co);
 }
 
+/* 蓝牙接口（连接 / 音乐 / 通话）的当前取值（调试显示用） */
+static void bt_str(char *out, size_t n)
+{
+    vehicle_bt_state_t bs; vehicle_music_t mu; vehicle_call_t ca;
+    static const char *MS[] = { "stopped", "playing", "paused" }, *CS[] = { "idle", "incoming", "outgoing", "active" };
+    char music[160] = "--", call[160];
+    bool conn = vehicle_bt_get_state(&bs) && bs.connected;
+    if (vehicle_music_get(&mu))
+        snprintf(music, sizeof music, "%s - %s · %s [%s] \"%s\"", mu.title, mu.artist, mu.album, MS[mu.state], mu.lyric);
+    vehicle_call_get(&ca);
+    snprintf(call, sizeof call, "%s%s%s num=%s loc=%s dur=%us last=%us", CS[ca.state], "", "", ca.number[0] ? ca.number : "--",
+             ca.location[0] ? ca.location : "--", (unsigned)ca.duration_s, (unsigned)ca.last_duration_s);
+    snprintf(out, n, "[bt] %s%s | music: %s | call: %s", conn ? "connected:" : "disconnected", conn ? bs.name : "", music, call);
+}
+
 static void state_str(char *out, size_t n)
 {
-    char st[300];
+    char st[300], bt[420];
     status_str(st, sizeof st);
-    snprintf(out, n, "window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d | %s",
+    bt_str(bt, sizeof bt);
+    snprintf(out, n, "window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d | %s | %s",
              (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
-             (int)get_l2_instrument_index(), (int)get_l2_meter_index(), st);
+             (int)get_l2_instrument_index(), (int)get_l2_meter_index(), st, bt);
 }
 
 static void log_state(const char *tag)
@@ -139,7 +158,7 @@ static void web_capture(void)
             for (uint32_t x = 0; x < w; x++, p += 4)
                 fb[y * w + x] = (uint16_t)(((p[2] & 0xF8) << 8) | ((p[1] & 0xFC) << 3) | (p[0] >> 3));
         }
-        char st[500]; state_str(st, sizeof st);
+        char st[900]; state_str(st, sizeof st);
         sim_web_publish(fb, st);
     }
     lv_draw_buf_destroy(snap);
@@ -153,6 +172,7 @@ static void web_events(void)
     char name[8]; int down, speed;
     while (sim_web_pop(name, &down, &speed)) {
         if (!strcmp(name, "SPEED")) { vehicle_set_data(VEH_SPEED_CURRENT, speed); continue; }
+        if (!strncmp(name, "D:", 2)) { sim_bt_demo_action(name + 2); continue; }
         for (int i = 0; i < 5; i++) {
             if (strcmp(name, names[i])) continue;
             if (down) down_ms[i] = SDL_GetTicks();
@@ -191,6 +211,7 @@ static int run_step(const char *a)
         char p[300]; snprintf(p, sizeof p, "%s/%s.raw", dir, a + 5); save_shot_raw(p);
     }
     else if (!strcmp(a, "EXIT")) return 1;
+    else if (sim_bt_demo_action(a) == 0) fprintf(stderr, "[sim] demo action %s\n", a);
     else fprintf(stderr, "[sim] unknown script action '%s'\n", a);
     return 0;
 }
@@ -217,6 +238,7 @@ int main(void)
     fprintf(stderr, "[sim] usr_param_init=%d\n", usr_param_init());
     fprintf(stderr, "[sim] mile_param_init=%d\n", mile_param_init());
     sim_demo_data_init();
+    sim_bt_demo_init();
     fprintf(stderr, "[sim] ui_init begin\n");
     ui_init();
     fprintf(stderr, "[sim] ui_init done\n");

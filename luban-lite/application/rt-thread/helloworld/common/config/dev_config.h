@@ -10,12 +10,12 @@ extern "C" {
 #include "rtconfig.h"
 
 ///< 型号相关配置
-#define APP_VERSION_HEAD    "HCN_MDD7201_01_"
+#define APP_VERSION_HEAD    "HCN_BE001_01_"
 #define MANUFACTURER_NAME   "HCN"  
 #define CUSTMOER_NAME       "HCN"
-#define CAR_MODEL           "mdd7201"
+#define CAR_MODEL           "be001"
 #define CONFIG_PARAM_VER    "v001"
-#define UI_VERSION          "V1.0.0"
+#define UI_VERSION          "V1.0.3"
 #define DATA_SRC_PATH       "/data"
 #define USE_CUSTOM_UI       (1)
 
@@ -28,10 +28,6 @@ extern "C" {
 
 ///< 里程参数使能
 #define MILEAGE_PARAM_ENABLE 1
-
-///< 里程参数 RAM 模式: 不操作 I2C/EEPROM, 参数存全局变量, 上电有效、掉电不保存
-///< (无 EEPROM 的板子用, 如 D211 evb; 置 0 走 EEPROM 3分区x7槽位持久化)
-#define MILEAGE_PARAM_RAM_MODE 1
 
 #if defined(RT_USING_PWM)
     ///< PWM背光使能(依赖 RT_USING_PWM)
@@ -60,7 +56,7 @@ extern "C" {
 
 ///< adc按键使能
 #define MW_ADC_KEY_ENABLE   0
-#define MW_IO_KEY_ENABLE    0
+#define MW_IO_KEY_ENABLE    1
 
 #if MW_ADC_KEY_ENABLE
 #define MW_ADC_KEY_CHANNEL  (3)
@@ -74,13 +70,9 @@ extern "C" {
     ///< 手机互联使能
     #define  MW_CARLINK_EC_ENABLE 0
     ///< 蓝牙模块使能(依赖 RT_USING_WIFI: 蓝牙控制器由 WiFi 驱动上电)
-    ///< 注意: BT 栈 libgoc_btstack.a 目前只有 D13x(RV32) 预编译库,
-    ///< D21x(RV64) 链接会报 ELF 位宽不兼容, 拿到 RV64 版库后放开
-    #if !defined(AIC_CHIP_D21X)
     #define MW_BT_MODULE_ENABLE 1
-    #endif
     ///< WiFi 测试命令使能（wifi_join/wifi_leave，配合 iperf 使用）
-    #define WIFILESS_TEST_ENABLE 1
+    #define WIFILESS_TEST_ENABLE 0
 #endif
 
 #if MW_BT_MODULE_ENABLE

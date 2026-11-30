@@ -333,7 +333,6 @@ config AIC_LVGL_GIF_DEMO
 
 config HCN_D123BBV_DEMO
     bool "HCN D123BBV Demo"
-    select LPKG_USING_FREETYPE
 
 config AIC_LVGL_MUSIC_DEMO
     bool "LVGL music demos"

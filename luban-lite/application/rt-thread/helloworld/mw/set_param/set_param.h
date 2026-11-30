@@ -19,9 +19,11 @@ extern "C" {
 #define BT_TPMS_MAC_LEN     (6)     ///< 传感器 MAC 字节数
 
 /* 续航里程参考数组: 每包 10 个"每 1% SOC 的参考里程", 8bit × 0.01km 编码 */
-#define REF_MILE_PACK_NUM     (3)      ///< 电池包数 (1 固定包 + 2 换电包)
-#define REF_MILE_ARR_NUM      (10)     ///< 每包数组长度
-#define REF_MILE_ARR_DEFAULT  (100)    ///< 默认参考里程 1.00km (100 × 0.01km)
+#define REF_MILE_PACK_NUM          (3)     ///< 电池包数 (1 固定包 + 2 换电包)
+#define REF_MILE_ARR_NUM           (10)    ///< 每包数组长度
+#define REF_MILE_FIXED_PACK_IDX    (0)     ///< 固定包(1 号包)在 ref_mile_arr 中的下标
+#define REF_MILE_ARR_DEFAULT_FIXED (95)    ///< 固定包默认参考里程 0.95km (95 × 0.01km)
+#define REF_MILE_ARR_DEFAULT_SWAP  (55)    ///< 换电包默认参考里程 0.55km (55 × 0.01km)
 
 typedef struct {
     uint16_t year;             ///< 年    

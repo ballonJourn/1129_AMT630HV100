@@ -4,9 +4,7 @@
 #include "app_log.h"
 #include "aic_crc32.h"
 #include "mile_param.h"
-#if !MILEAGE_PARAM_RAM_MODE
 #include "hal_eeprom.h"
-#endif
 #include "power_manage.h"
 
 #if MILEAGE_PARAM_ENABLE
@@ -40,9 +38,6 @@ static mile_param_t mile_param_pre = {
 
 static bool is_recovery_mile_param = false;
 static int g_latest_valid_slot[ZONE_NUM];
-
-#if !MILEAGE_PARAM_RAM_MODE
-///< ====== EEPROM 持久化路径(RAM 模式下不编译, 不产生任何 i2c 引用) ======
 
 /**
  * @brief  获取分区对应槽位的地址
@@ -332,7 +327,6 @@ static int save_mile_param(const mile_param_t *param) {
     memcpy(&mile_param_pre, &mile_param, sizeof(mile_param_t));
     return ret;
 }
-#endif /* !MILEAGE_PARAM_RAM_MODE */
 
 bool get_recovery_mile_param(void) {
     if (!g_param_mutex) return false;
@@ -359,16 +353,12 @@ bool set_mile_param(mile_param_handle_e id, void *param) {
 
 ///< 落盘主体, 不受下电闸门限制 —— 供下电清零里程使用
 bool set_mile_param_force(mile_param_handle_e id, void *param) {
-#if !MILEAGE_PARAM_RAM_MODE
     if (!g_param_mutex || !g_save_queue || !param) return false;
 
     if (!is_recovery_mile_param) {
         rt_log_error("Mile param not initialized.\n");
         return false;
     }
-#else
-    if (!g_param_mutex || !param) return false;
-#endif
 
     int err = rt_mutex_take(g_param_mutex, RT_WAITING_FOREVER);
     if (err != 0) {
@@ -419,13 +409,6 @@ bool set_mile_param_force(mile_param_handle_e id, void *param) {
         return false;
     }
 
-#if MILEAGE_PARAM_RAM_MODE
-    ///< RAM 模式: 直接更新全局变量, 不入队、不写 EEPROM, 掉电即失
-    memcpy(&mile_param, &temp_param, sizeof(mile_param_t));
-    memcpy(&mile_param_pre, &temp_param, sizeof(mile_param_t));
-    rt_mutex_release(g_param_mutex);
-    return true;
-#else
     bool should_enqueue = (memcmp(&mile_param, &temp_param, \
                         sizeof(mile_param_t) - 4) != 0);
     if (!should_enqueue) {
@@ -440,9 +423,8 @@ bool set_mile_param_force(mile_param_handle_e id, void *param) {
         rt_log_error("Failed to send mile param queue, id = %d\n", id);
         return false;
     }
-
+   
     return true;
-#endif /* MILEAGE_PARAM_RAM_MODE */
 }
 
 bool get_mile_param(mile_param_handle_e id, void *param) {
@@ -551,7 +533,6 @@ static void check_mile_param(void) {
     printf_mile_param_info(&mile_param);
 }
 
-#if !MILEAGE_PARAM_RAM_MODE
 static int read_mile_param(void) {
     int ret = -1;
 
@@ -617,7 +598,6 @@ static void mile_param_thread(void *parameter) {
         rt_mutex_release(g_param_mutex);
     }
 }
-#endif /* !MILEAGE_PARAM_RAM_MODE */
 
 int mile_param_init(void) {
     rt_thread_t thread;
@@ -628,18 +608,7 @@ int mile_param_init(void) {
         return -1;
     }
 
-#if MILEAGE_PARAM_RAM_MODE
-    ///< RAM 模式: 参数全部从 0 开始, 不建落盘线程、不碰 i2c/EEPROM
-    memset(&mile_param, 0, sizeof(mile_param_t));
-    memset(&mile_param_pre, 0xFF, sizeof(mile_param_pre));
-    check_mile_param();
-    rt_log_info("mile param init success! (RAM mode: no e2prom, "
-                "power-loss reset)\n");
-    return 0;
-#endif /* MILEAGE_PARAM_RAM_MODE */
-
-#if !MILEAGE_PARAM_RAM_MODE
-     g_save_queue = rt_mq_create("save_queue", sizeof(mile_param_t),
+     g_save_queue = rt_mq_create("save_queue", sizeof(mile_param_t), 
                                     SAVE_QUEUE_SIZE, RT_IPC_FLAG_FIFO);
     if (g_save_queue == RT_NULL) {
         rt_log_error("Failed to create save queue for mile_param.\n");
@@ -674,7 +643,6 @@ int mile_param_init(void) {
     rt_log_info("mile param init success!\n");
 
     return 0;
-#endif /* !MILEAGE_PARAM_RAM_MODE */
 }
 
 #endif

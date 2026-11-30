@@ -6,7 +6,8 @@
  *   avg_RefMile = mean(RefMileArr)
  *   RemainMile_pack = avg_RefMile × SOC_pack,  总续航 = Σ 三包
  *
- * RefMileArr 下电保存于 usr_param 的 ref_mile_arr (JSON), 默认 1.00km。
+ * RefMileArr 下电保存于 usr_param 的 ref_mile_arr (JSON), 默认固定包 0.95km、
+ * 换电包 0.55km (即各自钳位上限)。
  * 显示失效判据只有一条: 三包 SOC 全部 ≤5% (通信超时按 0 计) → "--km"。
  *
  * 开机初值: 上电先用上次落盘的续航 (mile_param.range, 由 mileage_calc 的百米
@@ -33,7 +34,8 @@
 #define REF_MILE_SWAP_MAX         (55)      ///< 换电包 0.55km
 
 #define REF_MILE_ARR_NUM          VEHICLE_REF_MILE_ARR_LEN
-#define REF_MILE_ARR_DEFAULT_CK   (100)     ///< 默认参考里程 1.00km
+///< 默认参考里程按包区分, 取各自钳位上限 (固定包 0.95km / 换电包 0.55km),
+///< 与 set_param 出厂 JSON 的默认值保持一致
 
 ///< 1 号包为固定包, 钳位区间与换电包不同
 #define REF_MILE_FIXED_PACK       (1)
@@ -144,6 +146,10 @@ static void ref_mile_publish(void)
         /* remain(0.1km) = avg(0.01km/1%) × SOC × 10 / 1000 = sum × SOC / 100 */
         total += (uint32_t)s_pack[i].sum * (uint32_t)(soc > 0 ? soc : 0)
                  / (REF_MILE_ARR_NUM * 10);
+
+        /* 0x455/0x457/0x459 调试帧: 各包当前 SOC 窗口内累计里程 (0.01km) */
+        vehicle_set_ref_mile_count((uint8_t)(i + 1),
+                                   (uint16_t)(s_pack[i].count_mile_km * 100.0 + 0.5));
     }
 
     if (total > 0xFFFF) {
@@ -157,10 +163,6 @@ static void ref_mile_publish(void)
         vehicle_set_mile_endurance((uint16_t)(total / 10));
         s_state = true;
     }
-
-    /* 0x455 调试帧: 1 号包当前 SOC 窗口内累计里程 (0.01km) */
-    vehicle_set_ref_mile_count((uint16_t)(s_pack[REF_MILE_FIXED_PACK - 1].count_mile_km
-                                          * 100.0 + 0.5));
 }
 
 static void ref_mile_tick(void)
@@ -252,10 +254,10 @@ static void ref_mile_load(void)
         pk->last_alive_tick = rt_tick_get();
 
         if (!vehicle_get_ref_mile_arr(pack + 1, arr)) {
-            /* 参数未就绪: 用默认 1.00km 兜底。
-             * 注意不按钳位区间压缩, 否则默认值会被压到上限, 须等首个窗口才收敛 */
+            /* 参数未就绪: 按包默认值兜底, 取各自钳位上限 (0.95 / 0.55km)。
+             * 默认值已在区间内上沿, 无需再压缩, 首个窗口后向下收敛 */
             for (i = 0; i < REF_MILE_ARR_NUM; i++) {
-                arr[i] = REF_MILE_ARR_DEFAULT_CK;
+                arr[i] = pk->fixed_pack ? REF_MILE_FIXED_MAX : REF_MILE_SWAP_MAX;
             }
         }
 
@@ -264,6 +266,11 @@ static void ref_mile_load(void)
             pk->arr[i] = arr[i];
             pk->sum += arr[i];
         }
+
+        /* 发布运行时快照 (0x454~0x456 读它): JSON 恢复失败时 arr 是默认值兜底,
+         * 也要让广播等于算法内部实际使用的数组, 否则会出现 453 有续航、
+         * 455/456 全 0 的自相矛盾 */
+        vehicle_set_ref_mile_arr(pack + 1, pk->arr);
     }
 
     /* 开机初值: 先用上次落盘的续航顶上(UI 与 0x453 都取这里), 并广播一次到中间层。

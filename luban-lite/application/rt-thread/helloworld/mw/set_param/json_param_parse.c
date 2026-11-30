@@ -437,12 +437,17 @@ static bool read_json_data(char *data) {
 		return_value_if_fail(main_object != NULL, RESERVE_OBJECT, "main_json", false);
 	}
 
-	///< ref_mile: 三包参考里程数组 (8bit × 0.01km)
+	///< ref_mile: 三包参考里程数组 (8bit × 0.01km), 默认值按包区分
+	///< (固定包 0.95km / 换电包 0.55km)
 	///< 老配置里无该 section / 单键时用默认值兜底, 故不能走 return_value_if_fail
 	///< —— 否则整份 JSON 解析失败会让 is_recovery_usr_param 恒为 false,
 	///< 亮度/主题/胎压等全部用户参数一起不可用
-	memset(set_param.ref_mile_arr, REF_MILE_ARR_DEFAULT,
-	       sizeof(set_param.ref_mile_arr));
+	for (i = 0; i < REF_MILE_PACK_NUM; i++) {
+		memset(set_param.ref_mile_arr[i],
+		       i == REF_MILE_FIXED_PACK_IDX ? REF_MILE_ARR_DEFAULT_FIXED
+		                                    : REF_MILE_ARR_DEFAULT_SWAP,
+		       REF_MILE_ARR_NUM);
+	}
 	main_object = cJSON_GetObjectItemCaseSensitive(json, REF_MILE_OBJECT);
 	if (cJSON_IsObject(main_object)) {
 		cJSON *temp;
@@ -471,6 +476,8 @@ static bool read_json_data(char *data) {
 }
 
 static void set_default_param(usr_param_t *param) {
+	int i;
+
 	if (param) {
 		memset(param, 0, sizeof(usr_param_t));
         param->maintain_info.maintain_mile.cur_maintain_mileage = 1000;
@@ -485,8 +492,12 @@ static void set_default_param(usr_param_t *param) {
         param->usr_set.sys_log = 0;
         param->usr_set.time_format = 1;
 		snprintf(param->carlink_uuid, 20, "%s", " ");
-        memset(param->ref_mile_arr, REF_MILE_ARR_DEFAULT,
-               sizeof(param->ref_mile_arr));
+		for (i = 0; i < REF_MILE_PACK_NUM; i++) {
+			memset(param->ref_mile_arr[i],
+			       i == REF_MILE_FIXED_PACK_IDX ? REF_MILE_ARR_DEFAULT_FIXED
+			                                    : REF_MILE_ARR_DEFAULT_SWAP,
+			       REF_MILE_ARR_NUM);
+		}
 	}
 }
 
@@ -1208,14 +1219,16 @@ static void set_default_config(void) {
 	}
 	cJSON_AddItemToObject(json, RESERVE_OBJECT, sec_json);
 
-	///< ref_mile: 三包参考里程数组, 默认 1.00km
+	///< ref_mile: 三包参考里程数组, 默认 固定包 0.95km / 换电包 0.55km
 	sec_json = cJSON_CreateObject();
 	for (i = 0; i < REF_MILE_PACK_NUM; i++) {
 		int m;
+		int default_ck = (i == REF_MILE_FIXED_PACK_IDX) ? REF_MILE_ARR_DEFAULT_FIXED
+		                                                : REF_MILE_ARR_DEFAULT_SWAP;
 		for (m = 0; m < REF_MILE_ARR_NUM; m++) {
 			memset(str_temp, 0, sizeof(str_temp));
 			snprintf(str_temp, sizeof(str_temp), REF_MILE_SUB_FMT, i + 1, m);
-			cJSON_AddNumberToObject(sec_json, str_temp, REF_MILE_ARR_DEFAULT);
+			cJSON_AddNumberToObject(sec_json, str_temp, default_ck);
 		}
 	}
 	cJSON_AddItemToObject(json, REF_MILE_OBJECT, sec_json);

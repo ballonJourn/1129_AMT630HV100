@@ -18,6 +18,8 @@ bool refresh_mileage = false ;
 #define ODO_MILEAGE_MAX    (999999009.0)
 #define SAVE_ODO_THRESHOLD 100.0f
 
+#define MILEAGE_CALIBRATION      1.01f    //小计里程补偿系数
+
 typedef struct {
   double odo_mileage;
   double trip_mileage;
@@ -34,8 +36,9 @@ static MileageData mileage_data = {0};
 
 
 static double get_speed() {
-  double speed = vehicle_get_data_speed();
-  return (speed < 0.0) ? 0.0 : speed / 3.6;
+  /* 用 0.01km/h 原始值积分: 若量化到 1km/h, 低速端会产生 0.5/车速 的相对误差 */
+  double speed = vehicle_get_data_speed_x100();
+  return (speed < 0.0) ? 0.0 : speed / 360.0;   /* 0.01km/h → m/s */
 }
 
 static double calculate_distance() {
@@ -47,7 +50,7 @@ static double calculate_distance() {
                              : 4 * mileage_data.speed_array[i];
   }
   mileage_data.speed_array[0] = mileage_data.speed_array[MAX_SPEEDS - 1];
-  return (h / 3.0) * distance;
+  return (h / 3.0) * distance * MILEAGE_CALIBRATION;
 }
 
 static void check_and_reset_trip(void) {

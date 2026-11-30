@@ -211,11 +211,29 @@ typedef enum {
     ///< DVR playback state (drives UI home-page hide/show)
     VEH_DVR_PLAYING,  ///< 0: DVR not rendering to UI layer, 1: DVR is rendering
 
+    ///< 当前车速原始值 (0.01km/h), 仅供里程/续航积分使用.
+    ///< 放在末尾: 新增槽位不移动已有枚举值, 避免增量编译时旧 .o 与新 .o 序号错位
+    VEH_SPEED_CURRENT_X100,
+
+    ///< 2/3 号换电包当前 SOC 窗口内累计里程 (0.01km), 供 0x457/0x459 前置帧
+    VEH_REF_MILE_COUNT_MILE_P2,
+    VEH_REF_MILE_COUNT_MILE_P3,
+
     VEH_DATA_END,
 } veh_data_e;
 
 void vehicle_set_data(veh_data_e id, int32_t value);
 int32_t vehicle_get_data(veh_data_e id);
+
+/* ---- 续航参考里程数组的运行时快照 ----
+ * ref_mileage_calc 每次入队后经 UI proxy 发布到这里; 0x454~0x456 直接读本快照,
+ * 不经过 usr_param 的恢复闸门, 开机期与 JSON 故障时也能反映算法当前所用值.
+ * 持久化仍由 usr_param.ref_mile_arr 负责 (IGN OFF 落盘), 与本快照互不影响.
+ * pack: 1 固定包 / 2、3 换电包; arr 长度 REF_MILE_ARR_NUM (见 mw/set_param/set_param.h),
+ * 单位 0.01km. 未发布过的包读出全 0.
+ */
+void vehicle_set_ref_mile_arr_rt(uint8_t pack, const uint8_t *arr);
+bool vehicle_get_ref_mile_arr_rt(uint8_t pack, uint8_t *arr);
 
 #ifdef __cplusplus
 }

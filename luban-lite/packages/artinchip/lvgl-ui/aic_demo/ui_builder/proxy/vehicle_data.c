@@ -79,6 +79,18 @@ int32_t vehicle_get_data_speed()
 }
 
 
+///< 当前车速原始值 (0.01km/h), 仅供里程/续航积分使用
+int32_t vehicle_get_data_speed_x100()
+{
+#if !ON_PC_CACLE
+    int32_t speed = vehicle_get_data(VEH_SPEED_CURRENT_X100) ;
+    return speed > SPEED_MAX * 100 ? SPEED_MAX * 100 : speed;
+#endif
+
+    return 0 ;
+}
+
+
 int32_t vehicle_get_data_rpm()
 {
 #if !ON_PC_CACLE

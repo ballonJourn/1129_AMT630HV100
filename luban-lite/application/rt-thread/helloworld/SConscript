@@ -75,9 +75,9 @@ src  += Glob('mw/wifi_test/*.c')
 src  += Glob('mw/watchdog/*.c')
 src  += Glob('mw/dvr/*.c')
 src  += Glob('mw/usbhost/*.c')
-# 预编译库为 D13x(RV32) 构建, 仅在 RV32 + WiFi 配置下链接;
-# d21x 为 RV64, 直接链接会报 ABI/ELF 位宽不兼容(BT/亿连模块已在 dev_config.h 关闭)
-if GetDepend('RT_USING_WIFI') and not GetDepend('AIC_CHIP_D21X'):
+# 预编译库为 D13x(RV32) 构建, 仅在有 WiFi 的配置下链接;
+# d21x 为 RV64, 直接链接会报 ABI/ELF 位宽不兼容
+if GetDepend('RT_USING_WIFI'):
     libs += ['libECTinyPlus_och.a']
     libs += ['libgoc_btstack.a']
 

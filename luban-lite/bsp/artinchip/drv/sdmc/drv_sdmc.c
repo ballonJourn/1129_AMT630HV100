@@ -699,13 +699,7 @@ void aic_mmcsd_change(u8 id)
         mmcsd_change(g_aic_sdmc_host[id]->rthost);
 }
 
-/* WiFi/BT 模组供电脚: 优先用 Kconfig 的 AIC_WIRELESS_PWR_GPIO(板级 defconfig
- * 配置, 如 d211-evb-nand 为 PE.18), 未配置时保底 D133 开发板的 PD.2 */
-#if defined(AIC_WIRELESS_PWR_GPIO)
-#define WIFI_BT_POWER_PIN_GPIO   AIC_WIRELESS_PWR_GPIO
-#else
 #define WIFI_BT_POWER_PIN_GPIO   "PD.2"
-#endif
 
 static void sys_pwr_init(void) {
     uint32_t stb_pin = 0;

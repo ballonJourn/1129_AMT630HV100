@@ -114,6 +114,7 @@ static void speed_current_arbitrate(void)
 
     if (s_speed_mcu < 0) {
         vehicle_set_data(VEH_SPEED_CURRENT, 0);
+        vehicle_set_data(VEH_SPEED_CURRENT_X100, 0);   ///< 超时同步清零, 否则里程按残值继续积分
         return;
     }
 }
@@ -567,7 +568,10 @@ static int parse_can_msg_405_msg(uint8_t *buf, uint8_t size) {
     }
     rt_tick_t now = rt_tick_get();
     s_speed_mcu_tick = now;
-    int data = (int)(LE_U16(buf, 6) * 0.01);  ///< Speed 16bit@byte6, km/h
+    ///< Speed 16bit@byte6, res 0.01km/h
+    uint16_t raw_speed = LE_U16(buf, 6);
+    ///< 显示/仲裁用: 取整到 1km/h 必须四舍五入(截断会系统性少 0.5km/h)
+    int data = (raw_speed + 50) / 100;
     if(data > 180)  //超过最大车速150 20%以上不计入正常数据，若连续异常则超时清零
     {
         if(s_speed_mcu != 0)
@@ -575,18 +579,23 @@ static int parse_can_msg_405_msg(uint8_t *buf, uint8_t size) {
             s_speed_mcu = 0;
             s_over_speed_tick = now;
             vehicle_set_data(VEH_SPEED_CURRENT, 150);
+            vehicle_set_data(VEH_SPEED_CURRENT_X100, 15000);
         }
         else
         {
             rt_tick_t valid_ticks = rt_tick_from_millisecond(SPEED_SRC_VALID_MS);
-            if ((now - s_over_speed_tick) > valid_ticks)
+            if ((now - s_over_speed_tick) > valid_ticks) {
                 vehicle_set_data(VEH_SPEED_CURRENT, 0);
+                vehicle_set_data(VEH_SPEED_CURRENT_X100, 0);
+            }
         }
         return 0;
     }
     s_speed_mcu = 1;
     s_over_speed_tick = now;
     vehicle_set_data(VEH_SPEED_CURRENT, data);
+    ///< 0.01km/h 原始值: 仅供里程积分, 避免低速端 1km/h 量化造成相对误差
+    vehicle_set_data(VEH_SPEED_CURRENT_X100, (int32_t)raw_speed);
     return 0;
 }
 
@@ -1397,11 +1406,9 @@ int mw_can_init(void) {
     rt_err_t ret = 0;
 
     ///< can stan by
-#if 0
     g_can_stb_pin = rt_pin_get(MW_CAN_STB_PIN);
     rt_pin_mode(g_can_stb_pin, PIN_MODE_OUTPUT);
     rt_pin_write(g_can_stb_pin, PIN_LOW);
-#endif
 
     can_dev = rt_device_find(MW_CAN_DEVICE_NAME);
     if (!can_dev) {

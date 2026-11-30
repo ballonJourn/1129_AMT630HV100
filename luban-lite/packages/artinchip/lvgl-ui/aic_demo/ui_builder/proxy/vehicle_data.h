@@ -10,6 +10,9 @@ int32_t vehicle_get_data_signal_lamp(signal_e lamp);
 
 int32_t vehicle_get_data_speed();
 
+///< 当前车速原始值 (0.01km/h), 仅供里程/续航积分使用
+int32_t vehicle_get_data_speed_x100();
+
 int32_t vehicle_get_data_rpm();
 
 int32_t vehicle_get_data_gear();

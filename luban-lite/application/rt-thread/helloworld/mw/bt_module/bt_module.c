@@ -32,16 +32,8 @@
 #endif
 
 ///< BT/WiFi 模块供电开关脚(高有效, 低电平断电), 见 pinmux.c 的 BT_WIFI_PWR
-///< 与 bsp/.../drv_sdmc.c::sys_pwr_init()(其已跟随 AIC_WIRELESS_PWR_GPIO)
-///< D211DBV 开发板原理图: WIFI_PWR_ON = PE.18 (D133 开发板为 PD.2)
-#define MW_BT_WIFI_PWR_PIN  "PE.18"
-
-/* BT 消息池内存区域: D133 板有 PSRAM(heap_psram_sw), D211 没有, 回退系统堆 */
-#ifdef MEM_PSRAM_SW
-#define BT_MQ_POOL_MEM  MEM_PSRAM_SW
-#else
-#define BT_MQ_POOL_MEM  MEM_DEFAULT
-#endif
+///< 与 bsp/.../drv_sdmc.c::sys_pwr_init(); AIC_WIRELESS_PWR_GPIO(PD.3) 只是使能脚
+#define MW_BT_WIFI_PWR_PIN  "PD.2"
 
 /* 是否在开机后自动下发一串 AT 指令做通路自检(原 main.c 的 tx demo) */
 #define MW_BT_AT_DEMO_ENABLE   0
@@ -262,13 +254,13 @@ static void bt_stack_entry(void *parameter)
     rt_thread_mdelay(BT_WLAN_UP_DELAY_MS);
 
     /* 消息池从 heap_psram_sw 申请, 不占 SRAM 的 heap_sys */
-    tx_pool = aicos_malloc(BT_MQ_POOL_MEM, BT_TX_POOL_SIZE);
-    rx_pool = aicos_malloc(BT_MQ_POOL_MEM, BT_RX_POOL_SIZE);
+    tx_pool = aicos_malloc(MEM_PSRAM_SW, BT_TX_POOL_SIZE);
+    rx_pool = aicos_malloc(MEM_PSRAM_SW, BT_RX_POOL_SIZE);
     if ((tx_pool == RT_NULL) || (rx_pool == RT_NULL)) {
         mw_loge("bt mq pool alloc error (tx %d, rx %d bytes)\n",
                 BT_TX_POOL_SIZE, BT_RX_POOL_SIZE);
-        aicos_free(BT_MQ_POOL_MEM, tx_pool);
-        aicos_free(BT_MQ_POOL_MEM, rx_pool);
+        aicos_free(MEM_PSRAM_SW, tx_pool);
+        aicos_free(MEM_PSRAM_SW, rx_pool);
         return;
     }
 

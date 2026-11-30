@@ -271,7 +271,7 @@ int shutdown_save_usr_param(void)
 
 bool get_usr_param(usr_param_handle_e id, void *param) {
     if (!get_recovery_usr_param()) {
-        //rt_log_error("Usr param is not get ready!\n");
+        rt_log_error("Usr param is not get ready!\n");
         return false;
     }
 

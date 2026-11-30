@@ -8,14 +8,6 @@
 #include "power_view.h"
 #include "custom.h"
 
-/* time_now_ms 由 carlink 预编译库(libECTinyPlus*.a)提供, 该库仅在
- * RT_USING_WIFI 且 D133x(RV32) 平台下链接; d21x(RV64) 平台链不上,
- * 这里提供弱符号回退(被强符号覆盖时自动失效) */
-__attribute__((weak)) uint32_t time_now_ms(void)
-{
-    return rt_tick_get_millisecond();
-}
-
 #define SELF_CHECK_DURATION 2500 
 #define SELF_CHECK_INTERVAL 50
 

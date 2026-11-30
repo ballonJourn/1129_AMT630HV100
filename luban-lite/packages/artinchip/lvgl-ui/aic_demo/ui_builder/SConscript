@@ -3,8 +3,8 @@ import os
 
 cwd = GetCurrentDir()
 # UI 分辨率目录开关（切换分辨率改此处即可）
-UI_RES_DIR = '1024x600'
-#UI_RES_DIR = '800x480'
+# UI_RES_DIR = '1024x600'
+UI_RES_DIR = '800x480'
 group = []
 CPPPATH = [cwd]
 CPPPATH += [cwd + '/custom']

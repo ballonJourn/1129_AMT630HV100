@@ -13,6 +13,7 @@
 #include "boot_animation.h"
 #include "logic.h"
 #include "battery_module.h"
+#include "screen_test.h"
 
 /* AIC MPP 图片解码器运行时缓存数量上限（定义于 lv_mpp_dec.c，头文件未声明）。
  * 默认 8 张不足：设置弹窗等图数量多的页面切图时 _n/_p 在 LRU 中互相挤出，
@@ -49,15 +50,18 @@ void ui_init(void)
 {
     /* 高低压保护: 开机自检判定电压超限(<=7.8V 或 >=18V)时不创建 UI.
      * LVGL 线程在 INIT_LATE_APP 启动时已把面板点亮, 这里立即关掉;
-     * 电压恢复后由 battery_module 复位重启, 届时再正常走整套初始化.
-     * 依赖 PSADC 的 battery_module, 门控关闭时(如 PSADC 未使能)跳过检查 */
-#if MW_BATTERY_MODULE_ENABLE
+     * 电压恢复后由 battery_module 复位重启, 届时再正常走整套初始化. */
     if (battery_is_voltage_protected()) {
         battery_protect_screen_off();
         return;
     }
-#endif
 
+#if SCREEN_TEST_ENABLE
+    /* 屏幕测试：不加载字体/主题，也不走开机动画和主界面自检流程，
+     * 直接进入纯色测试界面，按键切换黑/红/蓝/绿/白 */
+    screen_test_init();
+    return;
+#else
     aic_font_list_init();
 
     /* 调大图片缓存数量上限（在创建任何页面图之前，清空无副作用） */
@@ -78,4 +82,5 @@ void ui_init(void)
      * 完毕，由 boot_animation_finish_cb() 创建，避免主界面图挤占缓存掉帧 */
     boot_animation_init();
 #endif
+#endif /* SCREEN_TEST_ENABLE */
 }

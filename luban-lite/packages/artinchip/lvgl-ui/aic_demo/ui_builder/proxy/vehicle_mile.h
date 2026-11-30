@@ -44,7 +44,9 @@ int32_t vehicle_get_mile_changed() ;
 bool vehicle_get_ref_mile_arr(uint8_t pack, uint8_t *arr);
 
 /**
- * @brief  写入某电池包的续航参考里程数组 (只改 RAM, 由 IGN OFF 统一落盘)
+ * @brief  发布某电池包的续航参考里程数组: 先更新中间层运行时快照 (0x454~0x456 读它),
+ *         再写 usr_param 的 RAM 副本, 由 IGN OFF 统一落盘
+ * @note   快照发布不受 usr_param 恢复状态影响; 落盘路径在未恢复时会被拒绝
  */
 bool vehicle_set_ref_mile_arr(uint8_t pack, const uint8_t *arr);
 
@@ -67,8 +69,9 @@ void vehicle_set_mile_range(uint16_t km);
 bool vehicle_get_mile_range(uint16_t *km);
 
 /**
- * @brief  发布 1 号包当前 SOC 窗口内累计里程 (0.01km), 供 0x455 调试帧使用
+ * @brief  发布指定包当前 SOC 窗口内累计里程 (0.01km), 供 0x455/0x457/0x459 调试帧使用
+ * @param  pack  1:固定包 2/3:换电包
  */
-void vehicle_set_ref_mile_count(uint16_t centikm);
+void vehicle_set_ref_mile_count(uint8_t pack, uint16_t centikm);
 
 #endif

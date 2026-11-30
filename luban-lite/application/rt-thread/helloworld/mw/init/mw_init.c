@@ -92,8 +92,7 @@ int mw_init(void) {
 #if MW_SET_PARAM_ENABLE
     if (usr_param_init() != 0) {
         mw_loge("usr param init error!\n");
-        //return -1;
-        goto init_error;
+        return -1;
     }
 #endif
 

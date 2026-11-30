@@ -287,7 +287,6 @@ void panel_backlight_disable(struct aic_panel *panel, u32 ms)
 
 int panel_default_prepare(void)
 {
-    return 0;
     /* Panel power-on sequence: SLEEP/RST/STBYB, must run before DI clocks */
     panel_display_enable();
     aic_delay_ms(50);

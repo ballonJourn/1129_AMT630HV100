@@ -229,10 +229,11 @@ typedef struct {
     {"MX25L25635E", SFUD_MF_ID_MACRONIX, 0x20, 0x19, 32L*1024L*1024L, SFUD_WM_PAGE_256B, {{4096, 0x20}, {0}}},               \
     {"SST25VF080B", SFUD_MF_ID_SST, 0x25, 0x8E, 1L*1024L*1024L, SFUD_WM_BYTE|SFUD_WM_AAI, {{4096, 0x20}, {0}}},              \
     {"SST25VF016B", SFUD_MF_ID_SST, 0x25, 0x41, 2L*1024L*1024L, SFUD_WM_BYTE|SFUD_WM_AAI, {{4096, 0x20}, {0}}},              \
-    {"M25P32", SFUD_MF_ID_MICRON, 0x20, 0x16, 4L*1024L*1024L, SFUD_WM_PAGE_256B, {{65536, 0xd8}, {0}}},                  \
-    {"M25P80", SFUD_MF_ID_MICRON, 0x20, 0x14, 1L*1024L*1024L, SFUD_WM_PAGE_256B, {{65536, 0xd8}, {0}}},                  \
-    {"M25P40", SFUD_MF_ID_MICRON, 0x20, 0x13, 512L*1024L, SFUD_WM_PAGE_256B, {{65536, 0xd8}, {0}}},                      \
+    {"M25P32", SFUD_MF_ID_MICRON, 0x20, 0x16, 4L*1024L*1024L, SFUD_WM_PAGE_256B, {{65536, 0xd8}, {0}}},                      \
+    {"M25P80", SFUD_MF_ID_MICRON, 0x20, 0x14, 1L*1024L*1024L, SFUD_WM_PAGE_256B, {{65536, 0xd8}, {0}}},                      \
+    {"M25P40", SFUD_MF_ID_MICRON, 0x20, 0x13, 512L*1024L, SFUD_WM_PAGE_256B, {{65536, 0xd8}, {0}}},                          \
     {"EN25Q32B", SFUD_MF_ID_EON, 0x30, 0x16, 4L*1024L*1024L, SFUD_WM_PAGE_256B, {{4096, 0x20}, {0}}},                        \
+    {"EN25QX128A", SFUD_MF_ID_EON, 0x71, 0x18, 16L*1024L*1024L, SFUD_WM_PAGE_256B, {{4096, 0x20}, {0}}},                     \
     {"GD25Q64B", SFUD_MF_ID_GIGADEVICE, 0x40, 0x17, 8L*1024L*1024L, SFUD_WM_PAGE_256B, {{4096, 0x20}, {0}}},                 \
     {"GD25Q16B", SFUD_MF_ID_GIGADEVICE, 0x40, 0x15, 2L*1024L*1024L, SFUD_WM_PAGE_256B, {{4096, 0x20}, {0}}},                 \
     {"GD25Q32C", SFUD_MF_ID_GIGADEVICE, 0x40, 0x16, 4L*1024L*1024L, SFUD_WM_PAGE_256B, {{4096, 0x20}, {0}}},                 \
@@ -273,6 +274,8 @@ typedef struct {
     {SFUD_MF_ID_WINBOND, 0x40, 0x19, NORMAL_SPI_READ|DUAL_OUTPUT|DUAL_IO|QUAD_OUTPUT|QUAD_IO},     \
     /* EN25Q32B */                                                                                 \
     {SFUD_MF_ID_EON, 0x30, 0x16, NORMAL_SPI_READ|DUAL_OUTPUT|QUAD_IO},                             \
+    /* EN25QX128A */                                                                               \
+    {SFUD_MF_ID_EON, 0x71, 0x18, NORMAL_SPI_READ|DUAL_OUTPUT|DUAL_IO|QUAD_OUTPUT|QUAD_IO},	       \
     /* S25FL216K */                                                                                \
     {SFUD_MF_ID_CYPRESS, 0x40, 0x15, NORMAL_SPI_READ|DUAL_OUTPUT},                                 \
     /* A25L080 */                                                                                  \

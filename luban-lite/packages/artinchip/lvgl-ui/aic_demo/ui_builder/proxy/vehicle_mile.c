@@ -124,6 +124,10 @@ bool vehicle_set_ref_mile_arr(uint8_t pack, const uint8_t *arr)
     if (pack < 1 || pack > REF_MILE_PACK_NUM || !arr)
         return false ;
 
+    /* 先发布运行时快照: 0x454~0x456 直接读它, 不受 usr_param 恢复闸门影响 */
+    vehicle_set_ref_mile_arr_rt(pack, arr) ;
+
+    /* 持久化走 usr_param, 未恢复时会被闸门拒绝 (快照已更新, 不影响广播) */
     return set_usr_param((usr_param_handle_e)(USR_PARAM_REF_MILE_ARR_P1 + pack - 1),
                          (void *)arr) ;
 #endif
@@ -162,10 +166,19 @@ bool vehicle_get_mile_range(uint16_t *km)
     return false ;
 }
 
-void vehicle_set_ref_mile_count(uint16_t centikm)
+void vehicle_set_ref_mile_count(uint8_t pack, uint16_t centikm)
 {
 #if !ON_PC_CACLE
-    vehicle_set_data(VEH_REF_MILE_COUNT_MILE, (int32_t)centikm) ;
+    static const veh_data_e count_id[REF_MILE_PACK_NUM] = {
+        VEH_REF_MILE_COUNT_MILE,
+        VEH_REF_MILE_COUNT_MILE_P2,
+        VEH_REF_MILE_COUNT_MILE_P3,
+    };
+
+    if (pack < 1 || pack > REF_MILE_PACK_NUM)
+        return ;
+
+    vehicle_set_data(count_id[pack - 1], (int32_t)centikm) ;
 #endif
 
     return ;

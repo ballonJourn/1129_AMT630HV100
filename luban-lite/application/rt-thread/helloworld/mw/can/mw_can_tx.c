@@ -6,7 +6,7 @@
 #include "usr_utils.h"
 #include "mile_param.h"
 #include "vehicle_param.h"
-#include "set_param.h"      /* 续航参考里程数组 (usr_param 的 ref_mile_arr) */
+#include "set_param.h"      /* REF_MILE_ARR_NUM (数组长度) */
 
 #if MW_CAN_ENABLE
 
@@ -40,6 +40,10 @@ static void tx_453_msg_fun(rt_device_t can, void *param);
 static void tx_454_msg_fun(rt_device_t can, void *param);
 static void tx_455_msg_fun(rt_device_t can, void *param);
 static void tx_456_msg_fun(rt_device_t can, void *param);
+static void tx_457_msg_fun(rt_device_t can, void *param);
+static void tx_458_msg_fun(rt_device_t can, void *param);
+static void tx_459_msg_fun(rt_device_t can, void *param);
+static void tx_45a_msg_fun(rt_device_t can, void *param);
 static void tcs_tx_thread(void *param);
 int mq_can_send_msg(struct rt_can_msg * msg);
 
@@ -52,9 +56,13 @@ static volatile uint8_t s_tpms_action = 0;   ///< 0x452 胎压匹配动作码 0~
 static can_tx_cycle_t can_tx_cycle_msg[] = {
     // id,     start, cycle,     function,          param
     {0x453, 205, 200, tx_453_msg_fun, NULL},  ///< Display_Total_mileage 周期发送
-    // {0x454, 255, 200, tx_454_msg_fun, NULL},  ///< Display_mileage_Debug1 周期发送
-    // {0x455, 305, 200, tx_455_msg_fun, NULL},  ///< Display_mileage_Debug2 周期发送
-    // {0x456, 355, 200, tx_456_msg_fun, NULL},  ///< Display_mileage_Debug3 周期发送
+    {0x454, 255, 200, tx_454_msg_fun, NULL},  ///< Display_mileage_Debug1 周期发送
+    {0x455, 305, 200, tx_455_msg_fun, NULL},  ///< Display_mileage_Debug2 周期发送
+    {0x456, 355, 200, tx_456_msg_fun, NULL},  ///< Display_mileage_Debug3 周期发送
+    {0x457, 405, 200, tx_457_msg_fun, NULL},  ///< 2 号包续航数组前半
+    {0x458, 455, 200, tx_458_msg_fun, NULL},  ///< 2 号包续航数组后半
+    {0x459, 505, 200, tx_459_msg_fun, NULL},  ///< 3 号包续航数组前半
+    {0x45A, 555, 200, tx_45a_msg_fun, NULL},  ///< 3 号包续航数组后半
 };
 
 static const uint8_t can_tx_cycle_count =
@@ -84,14 +92,16 @@ static void tx_453_msg_fun(rt_device_t can, void *param) {
     mq_can_send_msg(&txmsg);
 }
 
-///< 0x454~0x456 三帧调试信号取 1 号包(固定包, 0x307)的数据:
-///< 该组信号只需一份数组, 固定包常驻而换电包会插拔, 基准更稳
-#define REF_MILE_DEBUG_PACK (1)
+///< 0x454~0x45A 调试信号按包分组, 各播各自算法数组:
+///<   454~456 -> 1 号包(固定包, 0x307)
+///<   457/458 -> 2 号包(换电包)
+///<   459/45A -> 3 号包(换电包)
 
 ///< 读取指定包的续航参考里程数组 (8bit × 0.01km)
-///< 用户参数未就绪时填 0 并返回 false, 与整帧占位行为一致
+///< 读中间层运行时快照 (由 ref_mileage_calc 发布), 不经 usr_param 恢复闸门,
+///< 开机期与 JSON 故障时读到的仍是算法当前所用的数组; 快照异常时填 0
 static bool ref_mile_arr_read(uint8_t pack, uint8_t *arr) {
-    if (!get_usr_param((usr_param_handle_e)(USR_PARAM_REF_MILE_ARR_P1 + pack - 1), arr)) {
+    if (!vehicle_get_ref_mile_arr_rt(pack, arr)) {
         memset(arr, 0, REF_MILE_ARR_NUM);
         return false;
     }
@@ -112,7 +122,7 @@ static uint8_t ref_mile_arr_avg(const uint8_t *arr) {
 
 ///< 0x454 Display_mileage_Debug1: 仪表->VCU, 周期 200ms
 ///  byte0 avg_RefMile_k2: 平均值, 8bit, 单位 0.01Km
-///  数据源: 1号包续航参考里程数组 (set_param 的 ref_mile_arr)
+///  数据源: 1号包续航参考里程数组的运行时快照 (ref_mileage_calc 发布)
 static void tx_454_msg_fun(rt_device_t can, void *param) {
     struct rt_can_msg txmsg = {0};
     uint8_t arr[REF_MILE_ARR_NUM] = {0};
@@ -122,18 +132,18 @@ static void tx_454_msg_fun(rt_device_t can, void *param) {
     txmsg.len = 8;
     txmsg.id = 0x454;
 
-    ref_mile_arr_read(REF_MILE_DEBUG_PACK, arr);
+    ref_mile_arr_read(1, arr);
     txmsg.data[0] = ref_mile_arr_avg(arr);
 
     mq_can_send_msg(&txmsg);
 }
 
-///< 0x455 Display_mileage_Debug2: 仪表->VCU, 周期 200ms
+///< 0x455/0x457/0x459 公共格式: 仪表->VCU, 周期 200ms
 ///  byte0-1 CountMile_Sum: 单个SOC内的计算里程, 16bit LE, 单位 0.01Km
 ///  byte2   avg_RefMile:   平均参考里程, 8bit, 单位 0.01Km
 ///  byte3-7 RefMile1~5:    参考里程 1~5, 各 8bit, 单位 0.01Km
-///  CountMile_Sum 取自 VEH_REF_MILE_COUNT_MILE (纯运行时量, 不经 JSON)
-static void tx_455_msg_fun(rt_device_t can, void *param) {
+///  CountMile_Sum 取自 count_id 对应的运行时槽位 (纯运行时量, 不经 JSON)
+static void tx_ref_mile_head_msg(uint32_t id, uint8_t pack, veh_data_e count_id) {
     struct rt_can_msg txmsg = {0};
     uint8_t arr[REF_MILE_ARR_NUM] = {0};
     uint16_t count_mile;
@@ -141,10 +151,10 @@ static void tx_455_msg_fun(rt_device_t can, void *param) {
     txmsg.ide = 0;
     txmsg.rtr = 0;
     txmsg.len = 8;
-    txmsg.id = 0x455;
+    txmsg.id = id;
 
-    ref_mile_arr_read(REF_MILE_DEBUG_PACK, arr);
-    count_mile = (uint16_t)vehicle_get_data(VEH_REF_MILE_COUNT_MILE);
+    ref_mile_arr_read(pack, arr);
+    count_mile = (uint16_t)vehicle_get_data(count_id);
 
     txmsg.data[0] = (uint8_t)(count_mile & 0xFF);
     txmsg.data[1] = (uint8_t)((count_mile >> 8) & 0xFF);
@@ -158,19 +168,19 @@ static void tx_455_msg_fun(rt_device_t can, void *param) {
     mq_can_send_msg(&txmsg);
 }
 
-///< 0x456 Display_mileage_Debug3: 仪表->VCU, 周期 200ms
+///< 0x456/0x458/0x45A 公共格式: 仪表->VCU, 周期 200ms
 ///  byte0-4 RefMile6~10: 参考里程 6~10, 各 8bit, 单位 0.01Km
 ///  byte5-7 未定义, 填 0
-static void tx_456_msg_fun(rt_device_t can, void *param) {
+static void tx_ref_mile_tail_msg(uint32_t id, uint8_t pack) {
     struct rt_can_msg txmsg = {0};
     uint8_t arr[REF_MILE_ARR_NUM] = {0};
 
     txmsg.ide = 0;
     txmsg.rtr = 0;
     txmsg.len = 8;
-    txmsg.id = 0x456;
+    txmsg.id = id;
 
-    ref_mile_arr_read(REF_MILE_DEBUG_PACK, arr);
+    ref_mile_arr_read(pack, arr);
     txmsg.data[0] = arr[5];
     txmsg.data[1] = arr[6];
     txmsg.data[2] = arr[7];
@@ -178,6 +188,36 @@ static void tx_456_msg_fun(rt_device_t can, void *param) {
     txmsg.data[4] = arr[9];
 
     mq_can_send_msg(&txmsg);
+}
+
+///< 0x455 Display_mileage_Debug2: 1 号包(固定包) 数组前半 + 均值 + CountMile
+static void tx_455_msg_fun(rt_device_t can, void *param) {
+    tx_ref_mile_head_msg(0x455, 1, VEH_REF_MILE_COUNT_MILE);
+}
+
+///< 0x456 Display_mileage_Debug3: 1 号包(固定包) 数组后半
+static void tx_456_msg_fun(rt_device_t can, void *param) {
+    tx_ref_mile_tail_msg(0x456, 1);
+}
+
+///< 0x457: 2 号包(换电包) 数组前半 + 均值 + CountMile
+static void tx_457_msg_fun(rt_device_t can, void *param) {
+    tx_ref_mile_head_msg(0x457, 2, VEH_REF_MILE_COUNT_MILE_P2);
+}
+
+///< 0x458: 2 号包(换电包) 数组后半
+static void tx_458_msg_fun(rt_device_t can, void *param) {
+    tx_ref_mile_tail_msg(0x458, 2);
+}
+
+///< 0x459: 3 号包(换电包) 数组前半 + 均值 + CountMile
+static void tx_459_msg_fun(rt_device_t can, void *param) {
+    tx_ref_mile_head_msg(0x459, 3, VEH_REF_MILE_COUNT_MILE_P3);
+}
+
+///< 0x45A: 3 号包(换电包) 数组后半
+static void tx_45a_msg_fun(rt_device_t can, void *param) {
+    tx_ref_mile_tail_msg(0x45A, 3);
 }
 
 ///< 0x451 Meter_TCS: 仪表->TCS, ifactive, 触发后 10ms 连发 3 帧
@@ -383,7 +423,7 @@ int can_tx_init(rt_device_t can) {
     ///< 设置can发送中断使能
     rt_device_control(can_dev, RT_DEVICE_CTRL_SET_INT, NULL);
 
-    can_tx_mq = rt_mq_create("can_tx_mq", sizeof(struct rt_can_msg *),
+    can_tx_mq = rt_mq_create("can_tx_mq", sizeof(int),
             CAN_TX_QUEUE_LEN, RT_IPC_FLAG_PRIO);
     if (can_tx_mq == NULL) {
         rt_kprintf("create can_tx_mq failed\n");

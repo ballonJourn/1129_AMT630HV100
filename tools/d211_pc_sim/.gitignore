@@ -1,0 +1,5 @@
+obj/
+sim
+*.log
+srcs.txt
+compile_fail.txt

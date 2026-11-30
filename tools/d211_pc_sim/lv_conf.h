@@ -1,0 +1,36 @@
+/* PC simulator lv_conf.h -- derived from luban-lite lvgl_v9/lv_conf.h, board bits removed */
+#ifndef LV_CONF_H
+#define LV_CONF_H
+#define LV_COLOR_DEPTH 16
+#define LV_USE_LOG 1
+#define LV_LOG_LEVEL LV_LOG_LEVEL_WARN
+#define LV_LOG_PRINTF 1
+#define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
+#define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
+#define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
+#define LV_USE_SYSMON 0
+#define LV_USE_PERF_MONITOR 0
+#define LV_USE_MEM_MONITOR 0
+#define LV_DEF_REFR_PERIOD 10
+#define LV_INDEV_DEF_READ_PERIOD 10
+#define LV_USE_FS_POSIX 1
+#define LV_FS_POSIX_LETTER 'L'
+#define LV_FS_POSIX_PATH ""
+#define LV_FS_POSIX_CACHE_SIZE 0
+#define LV_USE_LODEPNG 1
+#define LV_USE_TJPGD 1
+#define LV_USE_SDL 1
+#define LV_SDL_INCLUDE_PATH <SDL2/SDL.h>
+#define LV_USE_SNAPSHOT 1
+#define LV_USE_QRCODE 1
+#define LV_USE_FREETYPE 1
+#define LV_FREETYPE_USE_LVGL_PORT 0
+#define LV_FREETYPE_CACHE_FT_GLYPH_CNT 256
+#define LV_USE_GIF 0
+#define LV_CACHE_DEF_SIZE (16 * 1024 * 1024)
+#define LV_IMAGE_HEADER_CACHE_DEF_CNT 20
+#define LV_DRAW_BUF_STRIDE_ALIGN 1
+#define LV_DRAW_BUF_ALIGN 4
+#define LV_FONT_MONTSERRAT_12 1
+#define LV_FONT_MONTSERRAT_16 1
+#endif

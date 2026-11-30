@@ -5,7 +5,13 @@ T="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SIM_INC_ONLY=1 source "$T/../build.sh" || exit 1
 cd "$SIM_DIR" || exit 1
 OUT=$(mktemp -d)
-gcc -Wall -Wextra -Wno-unused-parameter -DMW_BT_TPMS_ENABLE=1 -DLV_CONF_INCLUDE_SIMPLE -DCACHE_LINE_SIZE=64 -DHCN_D123BBV_DEMO $INC \
-    "$T/test_vehicle_tpms.c" "$UI/proxy/vehicle_tpms.c" -o "$OUT/t" 2> "$OUT/err.log" \
-  || { grep -E "error" "$OUT/err.log" | head; echo "编译失败"; exit 1; }
-"$OUT/t"; rc=$?; rm -rf "$OUT"; exit $rc
+CF="-Wall -Wextra -Wno-unused-parameter -DLV_CONF_INCLUDE_SIMPLE -DCACHE_LINE_SIZE=64 -DHCN_D123BBV_DEMO $INC"
+rc=0
+run() {   # run <名字> <源文件...>   (额外的 -D 通过环境变量 XD 传入)
+  local name=$1; shift
+  gcc $CF $XD "$@" -o "$OUT/$name" 2> "$OUT/$name.err" || { grep -E "error" "$OUT/$name.err" | head -5; echo "[$name] 编译失败"; rc=1; return; }
+  "$OUT/$name" || rc=1
+}
+XD="-DMW_BT_TPMS_ENABLE=1" run tpms   "$T/test_vehicle_tpms.c"   "$UI/proxy/vehicle_tpms.c"
+XD=""                      run status "$T/test_vehicle_status.c" "$UI/proxy/vehicle_status.c"
+rm -rf "$OUT"; exit $rc

@@ -19,6 +19,7 @@
 #include "ui_init.h"
 #include "key_common.h"
 #include "vehicle_param.h"
+#include "vehicle_status.h"
 #include "window_manager.h"
 #include "setting_menu.h"
 #include "instrument.h"
@@ -36,15 +37,42 @@ extern int  sim_web_wants_frame(void);
 extern int  sim_web_pop(char *name, int *down, int *speed);
 extern void sim_web_publish(const uint16_t *fb, const char *state);
 
+/* 把 vehicle_status 的一个量格式化成字符串：有效则 "123"/"12.3"，无效 "--"。div10=1 表示 ×10 的值 */
+static void fmt_val(char *o, size_t n, vehicle_val_t v, int div10)
+{
+    if (!v.valid) { snprintf(o, n, "--"); return; }
+    if (div10) snprintf(o, n, "%d.%d", (int)(v.value / 10), (int)(v.value < 0 ? -v.value : v.value) % 10);
+    else       snprintf(o, n, "%d", (int)v.value);
+}
+
+/* 设计稿 1.4 接口的当前取值（调试显示用，不是界面） */
+static void status_str(char *out, size_t n)
+{
+    vehicle_status_t st; char a[16], b[16], c[16], f[16], rr[16], rl[16], t[16], sp[16], co[16];
+    vehicle_status_get(&st);
+    fmt_val(a, sizeof a, st.battery_voltage_x10, 1); fmt_val(b, sizeof b, st.battery_soc, 0);
+    fmt_val(c, sizeof c, st.battery_temp, 0);
+    fmt_val(f, sizeof f, st.tire_pressure[VEHICLE_STATUS_TIRE_FRONT], 0);
+    fmt_val(rr, sizeof rr, st.tire_pressure[VEHICLE_STATUS_TIRE_REAR_RIGHT], 0);
+    fmt_val(rl, sizeof rl, st.tire_pressure[VEHICLE_STATUS_TIRE_REAR_LEFT], 0);
+    fmt_val(t, sizeof t, st.trip_distance_x10, 1); fmt_val(sp, sizeof sp, st.avg_speed_x10, 1);
+    fmt_val(co, sizeof co, st.avg_consumption_x10, 1);
+    snprintf(out, n, "[1.4] bat=%sV soc=%s%% temp=%sC tire F/RR/RL=%s/%s/%s kPa trip=%skm avg=%skm/h cons=%s",
+             a, b, c, f, rr, rl, t, sp, co);
+}
+
 static void state_str(char *out, size_t n)
 {
-    snprintf(out, n, "window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d",
+    char st[300];
+    status_str(st, sizeof st);
+    snprintf(out, n, "window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d | %s",
              (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
-             (int)get_l2_instrument_index(), (int)get_l2_meter_index());
+             (int)get_l2_instrument_index(), (int)get_l2_meter_index(), st);
 }
 
 static void log_state(const char *tag)
 {
+    { char st[300]; status_str(st, sizeof st); fprintf(stderr, "[sim] status(%s): %s\n", tag, st); }
     fprintf(stderr, "[sim] state(%s): window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d fade_busy=%d\n", tag,
             (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
             (int)get_l2_instrument_index(), (int)get_l2_meter_index(), (int)tpl_fade_busy());
@@ -111,7 +139,7 @@ static void web_capture(void)
             for (uint32_t x = 0; x < w; x++, p += 4)
                 fb[y * w + x] = (uint16_t)(((p[2] & 0xF8) << 8) | ((p[1] & 0xFC) << 3) | (p[0] >> 3));
         }
-        char st[200]; state_str(st, sizeof st);
+        char st[500]; state_str(st, sizeof st);
         sim_web_publish(fb, st);
     }
     lv_draw_buf_destroy(snap);

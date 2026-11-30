@@ -46,6 +46,14 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 动作：`UP DOWN SET SETL BACK BACKL HOME SPEED=<n> SHOT=<名字> EXIT`，前面的数字是启动后的毫秒数。
 自检约 2.5 秒后才接受按键。
 
+## 单元测试
+    bash tests/run_tests.sh      # proxy/vehicle_tpms（产品路径）和 proxy/vehicle_status（设计稿 1.4 接口）
+
+## 设计稿 1.4「车辆状态」数据接口的调试显示
+网页底部的状态行末尾（以及按键/截图日志里的 `[sim] status(...)`）会显示 `vehicle_status_get()` 当前取到的 9 个值：
+`[1.4] bat=73.6V soc=60% temp=32C tire F/RR/RL=240/240/240 kPa trip=32.8km avg=36.0km/h cons=4.2`，
+`--` 表示该项当前无有效数据。这只是调试输出，不是界面。演示数据在 `pc_stubs.c` 的 `sim_demo_data_init()`。
+
 ## 说明
 - 编译的是仓库里的真实源码：LVGL v9.1.0、ui_builder 的 view/logic/proxy/font/1024x600，
   以及中间层的 vehicle_param / set_param / mile_param / cJSON（真实代码，里程参数为 RAM 模式）。

@@ -22,7 +22,7 @@ static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_cv = PTHREAD_COND_INITIALIZER;
 static uint16_t g_fb[FB_W * FB_H];
 static uint32_t g_seq = 0;
-static char g_state[200] = "";
+static char g_state[500] = "";
 static volatile long g_last_req_ms = -100000;
 static web_ev_t g_q[128]; static int g_qh, g_qt;
 
@@ -121,7 +121,7 @@ static void push_ev(const char *name, int down, int speed)
 
 static void reply(int fd, const char *status, const char *ctype, const void *body, size_t n, const char *extra)
 {
-    char h[512];
+    char h[1024];
     int hl = snprintf(h, sizeof h, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nCache-Control: no-store\r\nConnection: close\r\n%s\r\n",
                       status, ctype, n, extra ? extra : "");
     if (send_all(fd, h, (size_t)hl) == 0 && n) send_all(fd, body, n);
@@ -141,7 +141,7 @@ static void *client(void *arg)
 
     if (!strncmp(path, "/frame", 6)) {
         uint32_t cs = 0; if (qget(path, "seq", v, sizeof v)) cs = (uint32_t)strtoul(v, NULL, 10);
-        uint16_t *copy = (uint16_t *)malloc(FB_BYTES); char state[200]; uint32_t seq;
+        uint16_t *copy = (uint16_t *)malloc(FB_BYTES); char state[500]; uint32_t seq;
         struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_sec += 2;
         pthread_mutex_lock(&g_mu);
         if (cs > g_seq) cs = 0;                                   /* simulator restarted */
@@ -151,7 +151,7 @@ static void *client(void *arg)
         seq = g_seq;
         pthread_mutex_unlock(&g_mu);
         if (have && copy) {
-            char ex[300]; snprintf(ex, sizeof ex, "X-Seq: %u\r\nX-State: %s\r\n", seq, state);
+            char ex[700]; snprintf(ex, sizeof ex, "X-Seq: %u\r\nX-State: %s\r\n", seq, state);
             reply(fd, "200 OK", "application/octet-stream", copy, FB_BYTES, ex);
         } else {
             char ex[64]; snprintf(ex, sizeof ex, "X-Seq: %u\r\n", seq);

@@ -55,6 +55,18 @@ void can_tx_set_power_down(uint8_t c)  { printf("[sim] can_tx power_down=%u\n", 
 void aic_set_reboot_reason(int r) { printf("[sim] aic_set_reboot_reason(%d)\n", r); }
 void aic_clr_reboot_reason(void)  { }
 
+/* ---- TPMS demo backend ------------------------------------------------------
+ * proxy/vehicle_tpms.c 在没有蓝牙胎压中间层时(MW_BT_TPMS_ENABLE=0)会找这些同名弱符号取数据，
+ * 这里提供强符号：四个轮位都给演示值，方便界面开发。产品构建不会用到本文件。
+ * 轮位: 0=左前 1=右前 2=左后 3=右后。想模拟 "两轮 / 三轮 / 四轮"，改 g_tpms_enabled 即可。 */
+static const int g_tpms_enabled[4]  = { 1, 1, 1, 1 };       /* 前轮 / 右前 / 左后 / 右后 */
+static const int g_tpms_pressure[4] = { 250, 248, 280, 278 };
+static const int g_tpms_temp[4]     = { 28, 27, 35, 34 };
+bool    vehicle_tpms_ext_supported(uint8_t slot)  { return slot < 4 && g_tpms_enabled[slot]; }
+int32_t vehicle_tpms_ext_pressure(uint8_t slot)   { return slot < 4 ? g_tpms_pressure[slot] : -1; }
+int32_t vehicle_tpms_ext_temp(uint8_t slot)       { return slot < 4 ? g_tpms_temp[slot] : -1; }
+uint8_t vehicle_tpms_ext_pair_state(uint8_t slot) { (void)slot; return 2; /* VEHICLE_TPMS_PAIR_SUCCESS */ }
+
 /* demo values so the dashboard shows something */
 void sim_demo_data_init(void)
 {

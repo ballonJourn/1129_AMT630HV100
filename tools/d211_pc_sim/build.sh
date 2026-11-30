@@ -1,6 +1,6 @@
 #!/bin/bash
 # 用法: bash build.sh    (默认使用仓库根目录下的 luban-lite；FORCE=1 强制全量重编；可用 LUBAN_ROOT 覆盖)
-SIM_DIR="$(cd "$(dirname "$0")" && pwd)"
+SIM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${LUBAN_ROOT:=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../luban-lite" 2>/dev/null && pwd)}"
 # Build D211 ui_builder on PC. Usage: ./build.sh   (objects in obj/, binary: sim)
 R=$LUBAN_ROOT
@@ -13,6 +13,7 @@ for d in "" /custom /font /view /view/home_view /view/setting_view /view/phone_v
 for d in /common /common/config /common/log /common/utils /hal/hal_pwm /hal/hal_eeprom /hal/hal_psadc /mw/init /mw/vehicle_param /mw/set_param /mw/uart_tpms /mw/can /mw/dashboard_state /mw/backlight /mw/light_sensor /mw/display_mode /mw/battery_module /mw/key_module /mw/io_module /mw/mileage_param /mw/avg_consumption /mw/power_manage /mw/wireless_unlock /mw/pwm_cap /mw/bt_module /mw/bt_tpms /mw/wifi_test /mw/watchdog /mw/usbhost /mw/dvr /third /third/json /third/carlink/inc /third/btstack/inc; do INC="$INC -I$HW$d"; done
 DEF="-DCACHE_LINE_SIZE=64 -DLV_CONF_INCLUDE_SIMPLE -DHCN_D123BBV_DEMO"
 CFLAGS="-O1 -g0 -w -fno-strict-aliasing $DEF $INC $(sdl2-config --cflags)"
+[ -n "$SIM_INC_ONLY" ] && return 0   # 被 tests/run_tests.sh source 时，只取 INC/UI/HW 等变量
 
 { find $LVR/lvgl/src -name '*.c'
   for p in '*.c' 'custom/*.c' 'font/*.c' 'view/*.c' 'view/home_view/*.c' 'view/setting_view/*.c' 'view/phone_view/*.c' 'view/pop_tip_view/*.c' 'proxy/*.c' 'logic/*.c' '1024x600/*.c'; do ls $UI/$p 2>/dev/null; done

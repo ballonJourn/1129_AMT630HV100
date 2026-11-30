@@ -3,6 +3,16 @@
 在电脑上直接运行 `luban-lite/packages/artinchip/lvgl-ui/aic_demo/ui_builder`（1024x600）这套**现有**界面，
 用鼠标当触摸屏。不修改仓库里的任何文件，只读取它。
 
+## 用 VS Code Remote / SSH 连远程机器时（看不到窗口？用这个）
+SDL 窗口会开在**远端机器的桌面**上，你本地看不到。改用网页模式：
+
+    bash run_web.sh            # 默认端口 8765
+    # 然后在你本地浏览器打开 http://localhost:8765
+
+VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现就手动添加 8765。
+网页里有按键按钮和车速滑块，键盘也可以用（↑ ↓ Enter Backspace H）。按住 SET/BACK ≥0.6 秒 = 长按。
+只监听 127.0.0.1，不对外开放。每秒约 10 帧，画面不变时不传输；`SIM_WEB_FPS=5 bash run_web.sh` 可降帧率。
+
 ## 依赖（Ubuntu）
     sudo apt install build-essential libsdl2-dev libfreetype-dev python3-pil
 

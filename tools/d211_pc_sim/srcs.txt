@@ -367,3 +367,4 @@
 /tmp/d211/luban-lite/application/rt-thread/helloworld/mw/dashboard_state/dev_state.c
 /tmp/d211/tools/d211_pc_sim/pc_main.c
 /tmp/d211/tools/d211_pc_sim/pc_stubs.c
+/tmp/d211/tools/d211_pc_sim/pc_web.c

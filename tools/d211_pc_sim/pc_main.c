@@ -30,6 +30,19 @@ extern int usr_param_init(void);
 extern int mile_param_init(void);
 extern void *g_sim_key_event_cb;           /* pc_stubs.c: set by set_key_event_cb() */
 
+/* ---- web viewer (pc_web.c) ---- */
+extern int  sim_web_start(int port);
+extern int  sim_web_wants_frame(void);
+extern int  sim_web_pop(char *name, int *down, int *speed);
+extern void sim_web_publish(const uint16_t *fb, const char *state);
+
+static void state_str(char *out, size_t n)
+{
+    snprintf(out, n, "window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d",
+             (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
+             (int)get_l2_instrument_index(), (int)get_l2_meter_index());
+}
+
 static void log_state(const char *tag)
 {
     fprintf(stderr, "[sim] state(%s): window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d fade_busy=%d\n", tag,
@@ -86,6 +99,40 @@ static int kbd_watch(void *ud, SDL_Event *e)
     return 0;
 }
 
+static void web_capture(void)
+{
+    static uint16_t fb[1024 * 600];
+    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    if (!snap) return;
+    uint32_t w = snap->header.w, h = snap->header.h, stride = snap->header.stride;
+    if (w == 1024 && h == 600) {
+        for (uint32_t y = 0; y < h; y++) {
+            const uint8_t *p = (const uint8_t *)snap->data + (size_t)y * stride;
+            for (uint32_t x = 0; x < w; x++, p += 4)
+                fb[y * w + x] = (uint16_t)(((p[2] & 0xF8) << 8) | ((p[1] & 0xFC) << 3) | (p[0] >> 3));
+        }
+        char st[200]; state_str(st, sizeof st);
+        sim_web_publish(fb, st);
+    }
+    lv_draw_buf_destroy(snap);
+}
+
+static void web_events(void)
+{
+    static uint32_t down_ms[8]; static const char *names[] = { "UP", "MODE", "SET", "BACK", "HOME" };
+    static const uint8_t se[] = { UP_KEY_SHORT_PR, MODE_KEY_SHORT_PR, SET_KEY_SHORT_PR, BACK_KEY_SHORT_PR, HOME_KEY_SHORT_PR };
+    static const uint8_t le[] = { UP_KEY_LONG_PR,  MODE_KEY_LONG_PR,  SET_KEY_LONG_PR,  BACK_KEY_LONG_PR,  HOME_KEY_SHORT_PR };
+    char name[8]; int down, speed;
+    while (sim_web_pop(name, &down, &speed)) {
+        if (!strcmp(name, "SPEED")) { vehicle_set_data(VEH_SPEED_CURRENT, speed); continue; }
+        for (int i = 0; i < 5; i++) {
+            if (strcmp(name, names[i])) continue;
+            if (down) down_ms[i] = SDL_GetTicks();
+            else send_key((SDL_GetTicks() - down_ms[i]) >= 600 ? le[i] : se[i]);
+        }
+    }
+}
+
 /* ---- scripted run ---- */
 typedef struct { uint32_t at; char act[160]; int done; } step_t;
 static step_t g_steps[256]; static int g_nsteps;
@@ -125,6 +172,11 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0); setvbuf(stderr, NULL, _IONBF, 0);
     if (getenv("SIM_SCRIPT")) parse_script(getenv("SIM_SCRIPT"));
 
+    const char *web_env = getenv("SIM_WEB");
+    int web_port = web_env ? atoi(web_env) : 0;
+    int web_fps  = getenv("SIM_WEB_FPS") ? atoi(getenv("SIM_WEB_FPS")) : 10;
+    if (web_fps < 1) web_fps = 1;
+    uint32_t last_cap = 0;
     fprintf(stderr, "[sim] lv_init\n");
     lv_init();
     lv_tick_set_cb(SDL_GetTicks);
@@ -133,6 +185,7 @@ int main(void)
     lv_sdl_mouse_create();
     SDL_AddEventWatch(kbd_watch, NULL);
 
+    if (web_port && sim_web_start(web_port) != 0) { fprintf(stderr, "[sim] web viewer failed to start (port busy?)\n"); return 1; }
     fprintf(stderr, "[sim] usr_param_init=%d\n", usr_param_init());
     fprintf(stderr, "[sim] mile_param_init=%d\n", mile_param_init());
     sim_demo_data_init();
@@ -146,6 +199,10 @@ int main(void)
     while (!quit) {
         uint32_t d = lv_timer_handler();
         uint32_t now = SDL_GetTicks() - start;
+        if (web_port) {
+            web_events();
+            if (sim_web_wants_frame() && now - last_cap >= (uint32_t)(1000 / web_fps)) { last_cap = now; web_capture(); }
+        }
         for (int i = 0; i < g_nsteps; i++)
             if (!g_steps[i].done && now >= g_steps[i].at) { g_steps[i].done = 1; if (run_step(g_steps[i].act)) quit = 1; }
         SDL_Event ev; (void)ev;

@@ -367,3 +367,4 @@ obj/application__rt-thread__helloworld__mw__set_param__find_file_name.c.o
 obj/application__rt-thread__helloworld__mw__dashboard_state__dev_state.c.o
 obj/sim__pc_main.c.o
 obj/sim__pc_stubs.c.o
+obj/sim__pc_web.c.o

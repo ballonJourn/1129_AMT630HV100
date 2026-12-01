@@ -92,6 +92,20 @@ def solid(f):
     return f.get('color'), int(round(255 * (f.get('alpha', 1) if 'alpha' in f else 1)))
 
 
+def own_stroke(n):
+    """节点自己的描边。纯色直接用；渐变描边近似成起点色（原生控件画不了渐变描边），
+    且只近似粗描边（>=2px，如导航选中框）；细渐变线（1px，如默认项的淡边）不画。"""
+    ss = fills(n, 'strokes')
+    if not ss or not n.get('strokeWeight'):
+        return None
+    st = ss[0]
+    if st.get('type') == 'SOLID':
+        return solid(st)
+    if 'GRADIENT' in st.get('type', '') and n.get('strokeWeight', 0) >= 2 and st.get('stops'):
+        return (st['stops'][0].get('color'), 204)
+    return None
+
+
 def plan_page(container, parents):
     items, eff_stack = [], []
     cx, cy = container['abs']['x'], container['abs']['y']
@@ -138,15 +152,15 @@ def plan_page(container, parents):
                                   stroke=(solid(s[0]) if s and s[0].get('type') == 'SOLID' else None),
                                   sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
             return
-        # 有文字：自己是纯色 / 描边的框就先画一个
-        if n['type'] in ('RECTANGLE', 'FRAME') and not is_complex(n):
-            f = fills(n); s = fills(n, 'strokes')
-            if (f and f[0].get('type') == 'SOLID') or s:
+        # 有文字：自己带填充 / 描边的框（含组件实例）就先画一个原生矩形
+        if n['type'] in ('RECTANGLE', 'FRAME', 'INSTANCE', 'GROUP') and not any(f.get('type') == 'IMAGE' for f in fills(n)):
+            f = fills(n)
+            fill = solid(f[0]) if f and f[0].get('type') == 'SOLID' else None
+            stroke = own_stroke(n)
+            if fill or stroke:
                 items.append(dict(kind='rect', id=n['id'], name=n['name'], shape=n['type'],
                                   x=b['x'], y=b['y'], w=b['w'], h=b['h'], radius=n.get('radius', 0),
-                                  fill=(solid(f[0]) if f and f[0].get('type') == 'SOLID' else None),
-                                  stroke=(solid(s[0]) if s and s[0].get('type') == 'SOLID' else None),
-                                  sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
+                                  fill=fill, stroke=stroke, sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
         for k in n['kids']:
             walk(k, opa)
 

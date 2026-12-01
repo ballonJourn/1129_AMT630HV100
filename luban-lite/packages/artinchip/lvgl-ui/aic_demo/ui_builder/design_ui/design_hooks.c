@@ -107,6 +107,16 @@ static void bind_common(const sc_inst_t *inst)
     else                      snprintf(t, sizeof t, "--%%");
     put_text(inst, "60%", 0, t);
 
+    /* 主页 / 互联页圆盘里的当前歌曲："歌名-歌手"（设计稿占位 Starboy-The Weeknd） */
+    {
+        vehicle_music_t m;
+        if (vehicle_music_get(&m) && m.title[0])
+            snprintf(t, sizeof t, "%s%s%s", m.title, m.artist[0] ? "-" : "", m.artist);
+        else
+            snprintf(t, sizeof t, "--");
+        put_text(inst, "Starboy-The Weeknd", 0, t);
+    }
+
     /* 状态栏时钟：逻辑层还没有时间来源（home_refresh_clock_* 恒为 0）时不显示示例时间 */
     if (design_live.clock_hour || design_live.clock_min)
         snprintf(t, sizeof t, "%02d:%02d", design_live.clock_hour, design_live.clock_min);

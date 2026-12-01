@@ -13,8 +13,7 @@
  *   长按 SET  : 来电 / 通话时挂断
  *   HOME      : 直接回主页
  *
- * 现状：除「车辆状态」是真控件，其余页面先用设计稿整屏图（assets/image/design/ref）顶着，
- * 导航、数据选页都是真的；控件逐页替换，见 README。 */
+ * 页面由 tools/design_gen 从设计稿生成（scenes/），数据绑定见 design_hooks.c。 */
 #include <stdio.h>
 #include <string.h>
 #include "design_nav.h"
@@ -44,12 +43,11 @@ static bool started;
 static lv_obj_t *cur_obj;
 static sc_inst_t cur_inst;          /* 当前页是生成的场景时有效 */
 static char      cur_name[32];     /* 当前页名：场景名 / ref 图名 / "status" */
-static bool      cur_live;         /* true = 当前是手写的车辆状态页（没有场景素材时的回退）*/
 static lv_timer_t *poll_timer;
 
 static const char *prefix = LVGL_IMAGE_PATH(design/ref/);
 
-/* 生成的场景要用到导出的素材（assets/image/design/a/）；素材没到位时（目录里没有 READY 标记）回退参考整屏图 */
+/* 场景用到导出的素材（assets/image/design/a/）；没有 READY 标记说明素材没装，页面只显示一行提示，不会黑屏卡死 */
 static bool design_scenes_ready(void)
 {
     static int ready = -1;
@@ -61,16 +59,13 @@ static bool design_scenes_ready(void)
     return ready;
 }
 
-static lv_obj_t *ref_create(const char *name)
+static lv_obj_t *missing_create(const char *name)
 {
-    char path[160];
-    lv_obj_t *page = lv_obj_create(NULL);
-    lv_obj_remove_style_all(page);
-    lv_obj_set_size(page, 1024, 600);
-    lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *im = lv_image_create(page);
-    snprintf(path, sizeof path, "%sref_%s.png", prefix, name);
-    lv_image_set_src(im, path);
+    lv_obj_t *page = design_page_new();
+    lv_obj_t *l = lv_label_create(page);
+    lv_label_set_text_fmt(l, "design assets missing: %s", name);
+    lv_obj_set_style_text_color(l, lv_color_hex(0x9cd3dc), 0);
+    lv_obj_center(l);
     return page;
 }
 
@@ -133,28 +128,22 @@ static void show(const char *name, bool force)
         return;
 
     lv_obj_t *old = cur_obj;
-    bool old_live = cur_live && old;
     sc_inst_t old_inst = cur_inst;
     memset(&cur_inst, 0, sizeof cur_inst);
     snprintf(cur_name, sizeof cur_name, "%s", name);
 
     const sc_page_t *sc = design_scenes_ready() ? design_scene_find(name) : NULL;
-    cur_live = false;
     if (sc) {
         cur_obj = design_page_new();
         design_scene_build(sc, cur_obj, &cur_inst);
-    } else if (!strcmp(name, "status")) {          /* 没有场景素材：回退手写的车辆状态页 */
-        cur_obj = design_page14_create();
-        cur_live = true;
     } else {
-        cur_obj = ref_create(name);                /* 没有场景素材：回退设计稿整屏图 */
+        cur_obj = missing_create(name);
     }
     lv_scr_load(cur_obj);
-    if (old_live)       design_page14_destroy();     /* 先切屏再删旧页 */
-    else if (old)       lv_obj_delete(old);
+    if (old)            lv_obj_delete(old);          /* 先切屏再删旧页 */
     if (old_inst.objs)  design_scene_free(&old_inst);
     if (cur_inst.objs)  design_hooks_show(cur_name, &cur_inst);
-    fprintf(stderr, "[design] page: %s%s\n", name, sc ? "" : (cur_live ? " (live)" : " (ref)"));
+    fprintf(stderr, "[design] page: %s%s\n", name, sc ? "" : " (assets missing)");
 }
 
 static void refresh(bool force)

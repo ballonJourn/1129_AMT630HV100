@@ -2,6 +2,7 @@
 #include "design_scene.h"
 
 static const sc_item_t items_music_call[] = {
+    { 1, 0, 255, 0, 1, 0, 255, 255, 0, 0, 0, 0, 0, 1024, 600, 0, 0xffffff, 0x000000, 0x000000, NULL, NULL, "43:5209" },
     { 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 383, 0, 258, 64, 0, 0x000000, 0x000000, 0x000000, NULL, "design/a/6ffc30b4b6d8.png", "43:5209/39:14208/35:4350" },
     { 2, 1, 255, 0, 0, 0, 255, 255, 0, 0, 36, 458, 12, 107, 40, 0, 0x000000, 0x000000, 0x14ff3c, "READY", NULL, "43:5209/39:14208/35:4360" },
     { 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 8, 8, 48, 48, 0, 0x000000, 0x000000, 0x000000, NULL, "design/a/8cff87be1779.png", "43:5209/39:14208/35:4365" },
@@ -34,4 +35,4 @@ static const sc_item_t items_music_call[] = {
     { 2, 1, 178, 0, 0, 0, 255, 255, 0, 0, 16, 352, 68, 76, 23, 0, 0x000000, 0x000000, 0xffffff, "来电中...", NULL, "43:1508" },
     { 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 572, 44, 100, 40, 0, 0x000000, 0x000000, 0x000000, NULL, "design/a/61d485caabb6.png", "43:1588" },
 };
-const sc_page_t scene_music_call = { "music_call", items_music_call, 31 };
+const sc_page_t scene_music_call = { "music_call", items_music_call, 32 };

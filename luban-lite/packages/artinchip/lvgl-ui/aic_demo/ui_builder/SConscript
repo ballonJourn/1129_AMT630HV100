@@ -16,6 +16,7 @@ CPPPATH += [cwd + '/view/phone_view']
 CPPPATH += [cwd + '/view/pop_tip_view']
 CPPPATH += [cwd + '/proxy']
 CPPPATH += [cwd + '/logic']
+CPPPATH += [cwd + '/design_ui']
 CPPPATH += [cwd + '/' + UI_RES_DIR]
 
 src  = Glob('*.c')
@@ -28,6 +29,7 @@ src += Glob('view/phone_view/*.c')
 src += Glob('view/pop_tip_view/*.c')
 src += Glob('proxy/*.c')
 src += Glob('logic/*.c')
+src += Glob('design_ui/*.c')
 src += Glob(UI_RES_DIR + '/*.c')
 
 list = os.listdir(cwd)

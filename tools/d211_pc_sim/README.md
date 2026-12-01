@@ -46,6 +46,10 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 动作：`UP DOWN SET SETL BACK BACKL HOME SPEED=<n> SHOT=<名字> EXIT`，前面的数字是启动后的毫秒数。
 自检约 2.5 秒后才接受按键。
 
+## 新设计稿页面预览（design_ui）
+`bash script.sh "15000:DESIGN14,17000:SHOT=p14,17300:EXIT"` 切到设计稿 1.4「车辆状态」页并截图，详见
+`luban-lite/packages/artinchip/lvgl-ui/aic_demo/ui_builder/design_ui/README.md`。
+
 ## 单元测试
     bash tests/run_tests.sh      # proxy/vehicle_tpms（产品路径）和 proxy/vehicle_status（设计稿 1.4 接口）
 

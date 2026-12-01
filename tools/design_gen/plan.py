@@ -111,12 +111,26 @@ def signature(n):
     return hashlib.sha1(repr(parts).encode()).hexdigest()[:12]
 
 
+STYLES = {}     # 文字节点 id -> 标准化样式（来自 v5 导出的 textStyles；旧数据里的文字节点用 STYLES_JSON 补）
+
+
+def norm_style(ts):
+    """MasterGo textStyles 的第一段 -> {size, family, style, weight, italic}（字段结构以真实导出为准：
+    textStyles[0].textStyle = {fontName:{family,style}, fontSize, fontWeight, lineHeightByPx, ...}）"""
+    if not isinstance(ts, list) or not ts or not isinstance(ts[0], dict):
+        return None
+    st = ts[0].get('textStyle') or ts[0]
+    fn = st.get('fontName') or {}
+    size = st.get('fontSize')
+    if not isinstance(size, (int, float)):
+        return None
+    return dict(size=size, family=fn.get('family'), style=fn.get('style'), weight=st.get('fontWeight'),
+                italic='italic' in str(fn.get('style', '')).lower(), line_h=st.get('lineHeightByPx'))
+
+
 def text_style(n):
-    """文字的真实样式（MasterGo 的 textStyles）：第一段的字号 / 字体 / 字重等，取不到返回 None；字段名以导出数据为准，这里宽松地找"""
     ts = (n.get('textRaw') or {}).get('textStyles') or n.get('textStyles')
-    if isinstance(ts, list) and ts and isinstance(ts[0], dict):
-        return ts[0]
-    return None
+    return norm_style(ts) or STYLES.get(n['id'])
 
 
 def solid(f):
@@ -244,8 +258,20 @@ PAGES_MAP = None
 USE_BUILTIN_PAGES = False
 
 
+def load_styles(path):
+    """从 v5 导出（mastergo_layers_*.json）里取每个文字节点的样式，给只有旧导出的页面补真实字号 / 字重"""
+    for c in json.load(open(path))['containers']:
+        for k in c['children']:
+            if k['type'] == 'TEXT':
+                st = norm_style((k.get('textRaw') or {}).get('textStyles'))
+                if st:
+                    STYLES[k['id']] = st
+
+
 def main():
     global PAGES_MAP, USE_BUILTIN_PAGES
+    if os.environ.get('STYLES_JSON'):
+        load_styles(os.environ['STYLES_JSON'])
     if os.environ.get('PAGES_JSON'):
         PAGES_MAP = json.load(open(os.environ['PAGES_JSON']))   # {容器id: 页面名}，下一套 UI 用
     src = sys.argv[1]

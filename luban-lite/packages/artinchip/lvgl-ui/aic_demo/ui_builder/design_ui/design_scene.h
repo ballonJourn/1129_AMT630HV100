@@ -43,12 +43,13 @@ typedef struct {
     lv_obj_t **objs;       /* 与 page->items 一一对应 */
 } sc_inst_t;
 
+/* 样式码 = 字重序号*2 + 斜体（字重序号 400→0 / 500→1 / 700→2 / 300→3 / 350→4），|0x80 = 拉丁字母也用思源（Noto）；见 tools/design_gen/genfonts.py */
 typedef struct { int size; int bi; const lv_font_t *font; } design_font_t;
 extern const design_font_t design_font_table[];
 extern const int design_font_table_n;
 
-/** 取字体：按字号 + 是否粗斜体就近取；文本含泰文时用仓库自带的 c_thai_* */
-const lv_font_t *design_font(int size, bool bi, const char *text);
+/** 取字体：按字号 + 样式码就近取（斜体不符的惩罚最大，其次字重 / 字体，其次字号）；文本含泰文时用仓库自带的 c_thai_* */
+const lv_font_t *design_font(int size, int style, const char *text);
 
 /** 按名字找页面数据（scenes/scenes.c 生成），没有返回 NULL */
 const sc_page_t *design_scene_find(const char *name);

@@ -38,3 +38,5 @@
 - 预览：`preview/pages_cmp_*.jpg`（左设计稿、右 sim）。sim 里 `PAGE=<名字>`（脚本）或网页下拉框「跳到页面」直接看某页。
 - 导出的素材 PNG 已经带上节点自己的透明度，所以场景里图的透明度只叠祖先的，不再重复叠加节点自己的。
 - 整页的外层实例 / 框（设计稿 3.2、3.3 把 3.1 整页嵌进来）的白色填充是占位，不画。
+- 文字样式来自真实导出的 `textStyles[0].textStyle`（字体 / 字号 / 字重 / 行高）：`plan.py` 读 `style`，`genfonts.py` 按「字号 + 字重 + 斜体」生成字库（字号差 ≤1px 合并），`gen.py` 用同一份映射写进场景。旧导出里没有 textStyles 时用 `STYLES_JSON=<v5 图层数据>` 补，再没有就退回按文字框高度估。
+- 圆弧的 `arcRaw`（`arcData: {startingAngle, endingAngle, innerRadius}`，弧度）是真实读到的：速度弧的起止角以后可以直接读，不用再按「270°」的惯例假设。

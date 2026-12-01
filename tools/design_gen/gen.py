@@ -12,7 +12,7 @@ import json, sys, os, io, base64, argparse, re
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from genfonts import font_size, style_of
+from genfonts import build_font_map
 
 
 def c_str(s):
@@ -57,6 +57,7 @@ def main():
     dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'decor.json')
     if os.path.exists(dp):
         decor = json.load(open(dp))
+    fmap = build_font_map(plan)          # 文字节点 id -> (字号, 样式码)，和 genfonts 用同一份
     regs = []
     for name, pg in plan['pages'].items():
         rows = []
@@ -110,8 +111,7 @@ def main():
             else:
                 f['kind'] = 2
                 f['x'], f['y'], f['w'], f['h'] = [int(round(it[k])) for k in ('x', 'y', 'w', 'h')]
-                size, cjk = font_size(it['text'], it['h'], it.get('style'))
-                f['size'] = size; f['bi'] = 1 if style_of(it['text'], size, cjk) == 'BI' else 0
+                f['size'], f['bi'] = fmap[it['id']]
                 f['color'] = hex_rgb(it['color']); f['text'] = c_str(it['text'])
                 f['align'] = {'CENTER': 1, 'RIGHT': 2}.get(it.get('align'), 0)
             rows.append(f)

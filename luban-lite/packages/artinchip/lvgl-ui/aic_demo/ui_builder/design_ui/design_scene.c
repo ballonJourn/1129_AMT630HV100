@@ -15,24 +15,18 @@ static bool has_thai(const char *s)
     return false;
 }
 
-const lv_font_t *design_font(int size, bool bi, const char *text)
+const lv_font_t *design_font(int size, int style, const char *text)
 {
     if (has_thai(text))
         return &c_thai_22;
     const lv_font_t *best = NULL;
-    int best_d = 1 << 30;
+    long best_score = 1L << 30;
     for (int i = 0; i < design_font_table_n; i++) {
         const design_font_t *f = &design_font_table[i];
-        if ((f->bi != 0) != bi && !(bi == false && f->bi == 0))
-            continue;
-        int d = abs(f->size - size);
-        if (d < best_d) { best_d = d; best = f->font; }
-    }
-    if (!best) {    /* 没有这种样式：退回常规体 */
-        for (int i = 0; i < design_font_table_n; i++) {
-            int d = abs(design_font_table[i].size - size);
-            if (!design_font_table[i].bi && d < best_d) { best_d = d; best = design_font_table[i].font; }
-        }
+        long score = labs((long)f->size - size) * 4;                    /* 字号差 */
+        if ((f->bi & 1) != (style & 1))        score += 4000;         /* 斜体不符最难看 */
+        if ((f->bi >> 1) != (style >> 1))      score += 300;          /* 字重 / 字体不符 */
+        if (score < best_score) { best_score = score; best = f->font; }
     }
     return best;
 }

@@ -75,7 +75,7 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
 - 素材由 `mastergo_*.js`（MasterGo 控制台脚本）导出。
 
 ## 上板前核对（我没有板子的工具链，下面是静态核对的结论和需要你在板子上确认的）
-**体积**（sim 编译产物统计）：设计稿字库 .rodata 约 363 KB（17 个字号，最大的 40 号 73 KB）；场景数据约 148 KB；
+**体积**（sim 编译产物统计）：设计稿字库 .rodata 约 642 KB（33 个「字号 + 字重 + 斜体」组合，按设计稿 textStyles 的真实字号 / 字重生成）；场景数据约 148 KB；
 素材 PNG 约 160 个共约 4.9 MB（最大的是倒车 / 行车记录仪的照片背景，各 0.6~0.8 MB）。旧界面的素材（约 25 MB）已全部删除。
 
 **LVGL 配置核对**（`lvgl_v9/lv_conf.h` + `lv_conf_custom.h`）：板子是 `LV_COLOR_DEPTH 16`；`LV_USE_QRCODE 1` 已开（二维码用）；
@@ -86,5 +86,6 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
    卡的话把小图标合成图集，或预解码常驻。
 2. 速度指针用 `lv_image_set_rotation` 旋转 380×380 的图（软件旋转），看刷新帧率；不够就把指针改成 `lv_line` / 三角形原生绘制。
 3. 速度弧是 `lv_arc`（270°，纯色）。设计稿的弧是青→绿渐变，这里取了起点色，板子上如要还原渐变需要换绘制方式。
-4. 字库用到 Roboto + Noto Sans CJK SC 子集（均为可商用开源字体）；新增中文文案后要重新运行 `tools/design_gen/genfonts.py`（它会扫本目录代码里写死的中文）。
+4. 字库：拉丁用 Roboto（Light / Regular / Medium / Bold + 斜体），汉字用 Noto Sans CJK SC（设计稿的「Source Han Sans CN」）对应字重的子集，均为可商用开源字体；
+   字号、字重、斜体取自设计稿 `textStyles`（`STYLES_JSON=<mastergo_layers_*.json> python3 plan.py …`）。新增中文文案后要重新运行 `tools/design_gen/genfonts.py`（它会扫本目录代码里写死的中文）。
 5. 构建：`SConscript` 已加入 `design_ui/`、`design_ui/fonts/`、`design_ui/scenes/` 和 `design_ui/compat/` 头文件路径，没有在板子工具链上编译过。

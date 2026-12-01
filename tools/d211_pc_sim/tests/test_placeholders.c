@@ -8,12 +8,20 @@
 #include "vehicle_reverse.h"
 #include "vehicle_carlink.h"
 #include "vehicle_adas.h"
+#include "vehicle_param.h"
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
+/* vehicle_carlink_is_connected() 读数据总线：测试里用桩（总线上没有亿联连接 = 0） */
+static int g_carlink_bus = 0;
+int32_t vehicle_get_data(veh_data_e id) { return id == VEH_CARLINK_CONNECTED ? g_carlink_bus : 0; }
+
 int main(void)
 {
+    g_carlink_bus = 0; CHECK(!vehicle_carlink_is_connected());
+    g_carlink_bus = 1; CHECK(vehicle_carlink_is_connected());
+    g_carlink_bus = 0;
     /* 音量：取值 false 且不写，设置 -1（含非法参数） */
     int32_t lv = 1234;
     for (int ch = 0; ch < VEHICLE_VOLUME_CH_NUM; ch++) { CHECK(!vehicle_volume_get((vehicle_volume_ch_e)ch, &lv)); CHECK(vehicle_volume_set((vehicle_volume_ch_e)ch, 5) == -1); }

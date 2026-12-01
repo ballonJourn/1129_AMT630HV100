@@ -12,12 +12,16 @@ typedef enum {
     WINDOW_DVR,    /* 预留：AWTK dvr_page */
     WINDOW_CP,     /* 预留：AWTK cp_page (CarPlay) */
     WINDOW_LINK,   /* 预留：AWTK link_page (手机互联) */
+    WINDOW_MUSIC,  /* 设计稿 3.x 音乐 */
+    WINDOW_STATUS, /* 设计稿 1.4 车辆状态 */
     WINDOW_NULL,
 } window_e;
 
 void window_manager_set_target(window_e e);
 window_e window_manager_get();
 bool window_manager_is_active(window_e id);
+/* 设计稿页面切换后回报当前窗口（design_nav 调用） */
+void window_manager_notify(window_e w);
 
 
 

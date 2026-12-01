@@ -2,6 +2,7 @@
 #ifndef BUTTON_MANAGER_H_
 #define BUTTON_MANAGER_H_
 
+#include <stdint.h>
 #include "ui_init.h"
 
 typedef enum 

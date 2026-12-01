@@ -1,9 +1,7 @@
 #include "button_manager.h"
 #include "window_manager.h"
 #include "aic_ui.h"
-#include "set_page_key.h"
-#include "home_page_key.h"
-#include "link_page_key.h"
+#include "design_nav.h"
 #include "selfcheck.h"
 #include "key_common.h"
 #include "dev_config.h"
@@ -36,20 +34,7 @@ click_e button_manager_get_click() {
 }
 
 static void handle_non_call_state() {
-    window_e window = window_manager_get();
-    switch (window) {
-    case WINDOW_MAIN:
-        home_manager_click(current_click) ;
-        break;
-    case WINDOW_MENU:
-        menu_manager_click(current_click);
-        break;
-    case WINDOW_MOBILE:
-        phone_manager_click(current_click);
-        break;
-    default:
-        break;
-    }
+    design_nav_click(current_click);   /* 旧的按窗口分发（home/menu/phone_manager_click）已由设计稿页面接管 */
 }
 
 static void handle_call_state() 

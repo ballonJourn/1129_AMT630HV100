@@ -8,7 +8,7 @@
  *
  * Scripted run (headless friendly), env SIM_SCRIPT="ms:ACTION,ms:ACTION,..." with ACTION one of
  *   UP DOWN SET SETL BACK BACKL HOME  or  SHOT=<name>   (writes $SIM_SHOT_DIR/<name>.raw)
- *   SPEED=<n>  sets the demo speed;  DESIGN14 enters the new design;  and  EXIT
+ *   SPEED=<n>  sets the demo speed;   and  EXIT
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,13 +22,7 @@
 #include "vehicle_status.h"
 #include "vehicle_bt.h"
 #include "window_manager.h"
-#include "setting_menu.h"
-#include "instrument.h"
-#include "meter_view.h"
-#include "template.h"
 #include "design_page.h"
-#include "ui_objects.h"
-#include "home_page.h"
 
 extern void sim_demo_data_init(void);
 extern void sim_bt_demo_init(void);
@@ -87,30 +81,18 @@ static void state_str(char *out, size_t n)
     char st[300], bt[420];
     status_str(st, sizeof st);
     bt_str(bt, sizeof bt);
-    snprintf(out, n, "window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d | %s | %s",
-             (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
-             (int)get_l2_instrument_index(), (int)get_l2_meter_index(), st, bt);
+    snprintf(out, n, "window=%d | %s | %s", (int)window_manager_get(), st, bt);
 }
 
 static void log_state(const char *tag)
 {
     { char st[300]; status_str(st, sizeof st); fprintf(stderr, "[sim] status(%s): %s\n", tag, st); }
-    fprintf(stderr, "[sim] state(%s): window=%d menu_level=%d l1=%d l2_instrument=%d l2_meter=%d fade_busy=%d\n", tag,
-            (int)window_manager_get(), (int)get_current_menu_level(), (int)get_l1_index(),
-            (int)get_l2_instrument_index(), (int)get_l2_meter_index(), (int)tpl_fade_busy());
+    fprintf(stderr, "[sim] state(%s): window=%d\n", tag, (int)window_manager_get());
 }
 
+/* 按键走和板子一样的路径：key 回调 -> button_manager（防抖 / 长短按）-> design_nav_click */
 static void send_key(uint8_t ev)
 {
-    /* 新设计稿页面接管按键：UP = dock 向左，MODE(下) = dock 向右，HOME = 回车辆状态；其余暂无动作。
-     * 不再漏给旧界面。 */
-    if (design_nav_active()) {
-        if (ev == UP_KEY_SHORT_PR || ev == UP_KEY_LONG_PR)            design_nav_prev();
-        else if (ev == MODE_KEY_SHORT_PR || ev == MODE_KEY_LONG_PR)   design_nav_next();
-        else if (ev == HOME_KEY_SHORT_PR)                             design_nav_home();
-        else fprintf(stderr, "[sim] design: key 0x%02x has no action yet\n", ev);
-        return;
-    }
     log_state("before key");
     if (!g_sim_key_event_cb) { fprintf(stderr, "[sim] key 0x%02x dropped (no key callback yet)\n", ev); return; }
     ((void (*)(uint8_t))g_sim_key_event_cb)(ev);
@@ -216,7 +198,6 @@ static int run_step(const char *a)
     else if (!strcmp(a, "BACK"))  send_key(BACK_KEY_SHORT_PR);
     else if (!strcmp(a, "BACKL")) send_key(BACK_KEY_LONG_PR);
     else if (!strcmp(a, "HOME"))  send_key(HOME_KEY_SHORT_PR);
-    else if (!strcmp(a, "DESIGN14")) design_nav_start();   /* 切到新设计稿（开机动画结束后再用） */
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);
@@ -233,8 +214,6 @@ int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0); setvbuf(stderr, NULL, _IONBF, 0);
     if (getenv("SIM_SCRIPT")) parse_script(getenv("SIM_SCRIPT"));
-    /* 默认直接进新设计稿（旧工程的开机动画 / 自检约 3 秒，结束后立刻切走）；SIM_OLD_UI=1 才保留旧主页 */
-    if (!getenv("SIM_OLD_UI")) parse_script("4000:DESIGN14");
 
     const char *web_env = getenv("SIM_WEB");
     int web_port = web_env ? atoi(web_env) : 0;

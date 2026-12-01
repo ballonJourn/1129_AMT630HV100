@@ -20,12 +20,9 @@ lv_obj_t *design_page_new(void);
 /** 在页面上加状态栏和 dock；dock_slot 是高亮的标签（DESIGN_DOCK_*），-1 不高亮 */
 void design_chrome_add(lv_obj_t *page, int dock_slot);
 
-/* ---- 页面切换（dock 四个标签 = 四个页面）---- */
-void design_nav_start(void);          /* 进入「车辆状态」并开始接管 */
-void design_nav_goto(int idx);
-void design_nav_prev(void);           /* dock 向左一个 */
-void design_nav_next(void);           /* dock 向右一个 */
-void design_nav_home(void);           /* 回「车辆状态」 */
+/* ---- 页面切换（见 design_nav.c）---- */
+void design_nav_start(void);          /* 进入主页并开始接管（ui_init 调用） */
+void design_nav_relayout(void);       /* 语言等变化后重建当前页 */
 bool design_nav_active(void);         /* 当前屏幕是不是设计稿页面 */
 
 /** 创建 1.4 车辆状态页（重复调用返回同一个）。不加载，由调用方 lv_scr_load。 */

@@ -2,8 +2,7 @@
 #define VEHICLE_SIGNAL_H
 
 #include <stdint.h>
-#include "definition.h"
-#include "home_view_interface.h"
+#include "design_types.h"
 #define ON_PC_CACLE   0
 
 int32_t vehicle_get_data_signal_lamp(signal_e lamp);

@@ -1,29 +1,48 @@
-# design_ui —— MasterGo 新设计稿（1024×600，黑夜）的页面
+# design_ui —— MasterGo 新设计稿（1024×600，黑夜）
 
-| 设计稿 | 文件 | 状态 |
-|---|---|---|
-| 1.4 车辆状态 | `design_page14.c` | 布局、数据、刷新、素材都已做（sim 里与设计稿对照基本一致） |
+旧界面（ZION 主页 / 设置弹窗 / 手机互联 / 开机动画 / UIBuilder 工程 / 800×480）已经删除，这里就是界面。
+**业务逻辑没有重写**：`logic/`（定时刷新、参数恢复、里程）、`selfcheck`、`button_manager`（按键防抖 / 长短按）、
+`window_manager` 的接口、`pop_tip_manager`（CAN 故障弹窗）、`custom_init`、`proxy/`、`mileage_calc` 全部沿用，
+只是它们原来调用的「界面接口」换了实现。
 
-## 页面切换（`design_nav.c`）
-dock 四个标签 = 四个页面：手机互联 / 音乐 / 设置 / 车辆状态。目前只有「车辆状态」做完，其余是占位页（英文）。
-sim 里按键：UP = 向左一个标签，MODE（键盘 ↓）= 向右一个标签，HOME = 回车辆状态，其余键暂无动作。
-共用的背景、状态栏、dock 在 `design_common.c`。接板子时由 `window_manager` / `button_manager` 调 `design_nav_prev/next/home`。
+## 怎么解耦的
+| 原来 | 现在 |
+|---|---|
+| `home_refresh_*`（逻辑层刷新主界面）| 接口名不变，`design_compat.c` 实现：值落到 `design_live`，页面按需取（`compat/` 里是旧头文件名的转发，逻辑层一行没改）|
+| 速度 / 功率平滑累加器 | 原样搬到 `design_compat.c` |
+| `window_manager_set_target(WINDOW_x)` | 接口不变，落点是 `design_nav_window()`；换页后 `design_nav` 回报当前窗口 |
+| `button_manager` 按窗口分发到 home/menu/phone 的按键处理 | 防抖和长短按保留，分发改成 `design_nav_click()` |
+| `pop_tip_manager`（故障位图、5s、优先级）| 逻辑不动，呈现层 `design_pop_tip_page.c` 重写成顶部圆角条 |
+| 开机动画 → `custom_init()` | `ui_init()` 直接 `design_nav_start()` → `custom_init()`；`boot_animation` 状态直接置 END（中间层在等它）|
+| 语言选项 → 系统语言 | `language_option_to_lang_type()` 搬到 `design_compat.c`（菜单只有中英文）|
 
-## 预览（PC 模拟器）
-    cd tools/d211_pc_sim && bash build.sh && bash link.sh
-    bash script.sh "15000:DESIGN14,17000:SHOT=p14,17300:EXIT"     # 开机动画结束后再切
-    python3 raw2png.py /tmp/sim_shots/p14.raw p14.png
-网页模式里目前没有切换入口（只有脚本动作 `DESIGN14`）。
+## 页面与切换（`design_nav.c`）
+页面环：主页 1.1 → 手机互联 1.2/1.3 → 音乐 3.1 → 设置 2.x → 车辆状态 1.4 → 回主页。
+叠加页：倒车（挡位 R）1.5、行车记录仪 1.6（`vehicle_get_dvr_playing`，沿用「先开预览再切页」）。
+随数据换版本：主页（来电 / 蓝牙未连接 / 驾驶模式 E·N·S）、互联（亿联连接 1.3 / 未连接 1.2）、音乐（来电 3.2 / 通话中 3.3）。
 
-## 素材（`1024x600/assets/image/design/`）
-`scooter_1_4.png`（535×357）、`icon_battery_v.png`、`icon_battery.png`、`icon_temp.png`（各 48×48）由 `mastergo_export_nodes.js` 按图层 id 导出；
-`status_bar_dark.png`、`dock_dark.png`、`dock_taiya_p.png` 来自切图。
+按键：UP/DOWN = 前后一页（设置列表里是上下一项）；SET = 设置→进列表、音乐→播放暂停（来电=接听）、列表里选 OTA→升级页；
+BACK = 退一级；长按 SET = 挂断；HOME = 回主页。
 
-## 已知简化
-- 数字是正体（设计稿斜体，现有字库没有斜体）；数字字号受限于现有字库（41 / 36）。
-- 汉字标签写死中文，没接 `aic_lang` 文案表。
-- 设计稿新增汉字（温次平均能耗前轮右后左℃）在 `font_design_22.c`，用 `lv_font_conv` 从同一个 `default.ttf` 生成，
-  通过 fallback 挂在当前语言的 22 号字体后面：
-  `lv_font_conv --size 22 --bpp 4 --font UIBuilde_Project/resources/temps/default.ttf -r <新增码点> --format lvgl --no-compress --lv-include lvgl.h -o design_ui/font_design_22.c`
-- 状态栏、dock 是整张静态图（状态栏里的时间 / READY / 图标都在图里），后面要换成动态控件。
-- 单位恒为公制；还没接窗口管理（`window_manager`）和按键，只在 sim 里能看。
+**沿用的业务规则**：设置页打开时车速非 0 会被强制退回主页（`logic.c`）。sim 里先 `SPEED=0` 才能进设置。
+
+## 现状：哪些是真控件
+| 页面 | 状态 |
+|---|---|
+| 1.4 车辆状态 | 真控件（`design_page14.c`），数据走 `vehicle_status` |
+| 其余 22 页 | 设计稿整屏图（`assets/image/design/ref/`，共 5MB）顶着；页面选择、按键、数据切换版本都是真的 |
+
+整屏图是脚手架，逐页换成真控件；换一页就把对应 `ref_*.png` 从目录里删掉。**设置各项的取值（语言 / 单位 / 亮度…）现在改不了**，等设置页做成真控件。
+
+## 已丢掉 / 还没接的
+- 旧品牌开机动画、旧主页的仪表动画 / 自检指针扫动（`selfcheck` 逻辑还在，只是没有画面）。
+- 白天主题（设计稿只有黑夜稿；`global_refresh_display` 先空实现）。
+- 故障弹窗的图标和底图（旧品牌图已删，只显示文字条）。
+- 单位恒为公制；时间显示是图里的静态 15:25。
+
+## 开发辅助
+- `design_common.c`：背景渐变、状态栏、dock（真控件页用）。
+- `font_design_22.c`：设计稿新增汉字（温次平均能耗前轮右后左℃）的补充字库，fallback 挂在当前语言 22 号字体后：
+  `lv_font_conv --size 22 --bpp 4 --font <default.ttf> -r <码点> --format lvgl --no-compress --lv-include lvgl.h -o design_ui/font_design_22.c`
+  （`default.ttf` 来自已删除的 UIBuilde_Project/resources/temps，需要时从 git 历史取）。
+- 素材由 `mastergo_*.js`（MasterGo 控制台脚本）导出。

@@ -15,7 +15,7 @@
 | 1.1 主页 | 车速、驾驶模式、电量、ODO、TRIP | `vehicle_data.h` / `vehicle_mile.h` 里现有函数（现有主页在用） | 已有 |
 | 1.1 主页 | 歌曲信息、来电号码 / 归属地、"蓝牙未连接" | `vehicle_bt.h` | 等后端 |
 | 1.1 主页 | "车距 5"、"0°" | `vehicle_adas.h`（名字是猜的） | 占位 + 待确认 |
-| 1.2 亿联未连接 | 连接状态 | 总线 `VEH_CARLINK_CONNECTED`（carlink 模块在写），**代理层还没有读取函数** | 已有数据，缺代理函数 |
+| 1.2 亿联未连接 | 连接状态 | `vehicle_carlink.h`：`vehicle_carlink_is_connected()`（读总线 `VEH_CARLINK_CONNECTED`） | 已有 |
 | 1.2 亿联未连接 | 设备名 ABCD-1234、二维码内容 | `vehicle_carlink.h` | 占位 |
 | 1.4 车辆状态 | 电压、电量、电池温度、三轮胎压、本次里程、平均速度、平均能耗 | `vehicle_status.h`（胎压见 `vehicle_tpms.h`） | 电压/电量/温度/里程/左前左后胎压已有；**右后胎压**中间层不支持；**平均速度、平均能耗缺来源** |
 | 1.5 倒车 | 倒车状态、影像预览 | `vehicle_reverse.h` | 占位 |

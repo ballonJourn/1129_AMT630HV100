@@ -13,6 +13,9 @@
  */
 
 /** 本机设备名（如 "ABCD-1234"）；不可用返回 false，buf 置空串 */
+/** 亿联是否已连接（数据总线 VEH_CARLINK_CONNECTED） */
+bool vehicle_carlink_is_connected(void);
+
 bool vehicle_carlink_get_device_name(char *buf, size_t len);
 
 /** 二维码要编码的内容；不可用返回 false，buf 置空串 */

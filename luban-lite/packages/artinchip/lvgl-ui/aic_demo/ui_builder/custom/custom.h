@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#include "ui_objects.h"
+#include "lvgl.h"
 #include "aic_ui.h"
 #include "ui_util.h"
 

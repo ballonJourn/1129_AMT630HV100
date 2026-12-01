@@ -166,6 +166,7 @@ static void web_events(void)
     char name[8]; int down, speed;
     while (sim_web_pop(name, &down, &speed)) {
         if (!strcmp(name, "SPEED")) { vehicle_set_data(VEH_SPEED_CURRENT, speed); continue; }
+        if (!strncmp(name, "D:PAGE=", 7)) { design_nav_debug_show(name + 7); continue; }   /* 网页「跳到页面」 */
         if (!strncmp(name, "D:", 2)) { sim_bt_demo_action(name + 2); continue; }
         for (int i = 0; i < 5; i++) {
             if (strcmp(name, names[i])) continue;

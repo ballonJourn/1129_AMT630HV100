@@ -120,7 +120,7 @@ def plan_page(container, parents):
     def opa_of(n, parent_opa):
         return parent_opa * (n.get('opacity', 1) if isinstance(n.get('opacity', 1), (int, float)) else 1)
 
-    def walk(n, parent_opa, clip=None):
+    def walk(n, parent_opa, clip=None, role=None):
         if not n['visible']:
             return
         opa = opa_of(n, parent_opa)
@@ -128,6 +128,21 @@ def plan_page(container, parents):
         if n.get('clip') and n['type'] != 'TEXT':
             rr = n.get('radius', 0)
             clip = (b['x'], b['y'], b['w'], b['h'], rr if isinstance(rr, (int, float)) else 0)
+        # 速度弧：设计稿的「圆形 76」是底轨、「圆形 80」是进度（粗描边椭圆，导出数据里没有起止角，
+        # 按仪表惯例 270°：左下 135° 顺时针到右下 45°）。画成原生圆弧，按车速变化。
+        if n['type'] == 'ELLIPSE' and n['name'] in ('圆形 76', '圆形 80') and (n.get('strokeWeight') or 0) >= 10:
+            rr = n.get('render') or {'x': b['x'], 'y': b['y'], 'w': b['w'], 'h': b['h']}   # 旋转后渲染框的中心 = 圆心
+            st = fills(n, 'strokes')
+            col = (st[0].get('color') or (st[0]['stops'][0]['color'] if st[0].get('stops') else '#ffffff')) if st else '#ffffff'
+            items.append(dict(kind='arc', role=1 if n['name'] == '圆形 76' else 2, id=n['id'], name=n['name'],
+                              cx=rr['x'] + rr['w'] / 2, cy=rr['y'] + rr['h'] / 2, d=b['w'], sw=n['strokeWeight'],
+                              color=col, opa=round(opa, 3)))
+            return
+        # 电量条：10 个格子（前几个亮，其余暗）各自单独成图，按电量切换亮暗
+        if n['name'] == '容器 592787' and n['type'] == 'FRAME':
+            for k in n['kids']:
+                walk(k, opa, clip, 4)
+            return
         r0 = n.get('render')
         if r0 and r0['w'] <= 1.5 and r0['h'] <= 1.5 and (b['w'] > 3 or b['h'] > 3):
             return   # 渲染范围几乎为 0：设计稿里实际不显示（被裁掉 / 透明）
@@ -153,6 +168,8 @@ def plan_page(container, parents):
                                   x=b['x'], y=b['y'], w=b['w'], h=b['h'],
                                   rx=r['x'], ry=r['y'], rw=r['w'], rh=r['h'],
                                   opa=round(opa, 3)))
+                if role: items[-1]['role'] = role
+                if n['name'] == '指针': items[-1]['role'] = 3      # 速度指针：按车速绕中心旋转
                 if clip and (r['x'] < clip[0] - 1 or r['y'] < clip[1] - 1 or r['x'] + r['w'] > clip[0] + clip[2] + 1 or r['y'] + r['h'] > clip[1] + clip[3] + 1):
                     items[-1]['clip'] = list(clip)   # 素材超出所在裁剪框：设计稿里被裁掉（圆角画面、光晕…）
                 return

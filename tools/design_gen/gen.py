@@ -53,14 +53,24 @@ def main():
 
     if a.assets:
         open(f'{adir}/READY', 'w').write('1')   # 引擎据此判断素材已到位
+    decor = {}
+    dp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'decor.json')
+    if os.path.exists(dp):
+        decor = json.load(open(dp))
     regs = []
     for name, pg in plan['pages'].items():
         rows = []
+        for dr in decor.get(name, []):      # 面板垫在最底下
+            f = dict(kind=1, align=0, opa=255, ellipse=0, has_fill=1, has_stroke=1, fill_a=dr.get('fill_a', 255), stroke_a=dr.get('stroke_a', 255), sw=dr.get('sw', 1), bi=0, size=0,
+                     x=dr['x'], y=dr['y'], w=dr['w'], h=dr['h'], radius=dr.get('radius', 0), fill=hex_rgb(dr['fill']), stroke=hex_rgb(dr['stroke']), color=0,
+                     text='NULL', src='NULL', id=c_str('decor'), cx=0, cy=0, cw=0, ch=0, cr=0, has_clip=0, role=0,
+                     grad_dir=1 if dr.get('fill2') else 0, fill2=hex_rgb(dr.get('fill2', '#000000')))
+            rows.append(f)
         for it in pg['items']:
             opa = int(round(255 * it.get('opa', 1)))
             f = dict(kind=0, align=0, opa=opa, ellipse=0, has_fill=0, has_stroke=0, fill_a=255, stroke_a=255, sw=0, bi=0, size=0,
                      x=0, y=0, w=0, h=0, radius=0, fill=0, stroke=0, color=0, text='NULL', src='NULL', id=c_str(it['id']),
-                     cx=0, cy=0, cw=0, ch=0, cr=0, has_clip=0)
+                     cx=0, cy=0, cw=0, ch=0, cr=0, has_clip=0, role=int(it.get('role') or 0), grad_dir=0, fill2=0)
             if it['kind'] == 'img':
                 sig = it['sig']
                 if sig not in sizes:
@@ -79,6 +89,11 @@ def main():
                 if it.get('clip'):
                     cl = it['clip']
                     f['has_clip'] = 1; f['cx'], f['cy'], f['cw'], f['ch'], f['cr'] = [int(round(v)) for v in cl]
+            elif it['kind'] == 'arc':
+                f['kind'] = 3; d = it['d']
+                f['x'], f['y'] = round(it['cx'] - d / 2), round(it['cy'] - d / 2)
+                f['w'] = f['h'] = round(d)
+                f['sw'] = int(max(1, round(it['sw']))); f['color'] = hex_rgb(it['color'])
             elif it['kind'] == 'rect':
                 f['kind'] = 1
                 f['x'], f['y'], f['w'], f['h'] = [int(round(it[k])) for k in ('x', 'y', 'w', 'h')]
@@ -106,7 +121,7 @@ def main():
             for f in rows:
                 o.write('    { %(kind)d, %(align)d, %(opa)d, %(ellipse)d, %(has_fill)d, %(has_stroke)d, %(fill_a)d, %(stroke_a)d, %(sw)d, %(bi)d, %(size)d, '
                         '%(x)d, %(y)d, %(w)d, %(h)d, %(radius)d, 0x%(fill)06x, 0x%(stroke)06x, 0x%(color)06x, %(text)s, %(src)s, %(id)s, '
-                        '%(cx)d, %(cy)d, %(cw)d, %(ch)d, %(cr)d, %(has_clip)d },\n' % f)
+                        '%(cx)d, %(cy)d, %(cw)d, %(ch)d, %(cr)d, %(has_clip)d, %(role)d, %(grad_dir)d, 0x%(fill2)06x },\n' % f)
             o.write('};\n')
             o.write(f'const sc_page_t scene_{name} = {{ "{name}", items_{name}, {len(rows)} }};\n')
         regs.append(name)

@@ -10,7 +10,9 @@
 #include <stdbool.h>
 #include "lvgl.h"
 
-typedef enum { SC_IMG = 0, SC_RECT = 1, SC_TEXT = 2 } sc_kind_e;
+typedef enum { SC_IMG = 0, SC_RECT = 1, SC_TEXT = 2, SC_ARC = 3 } sc_kind_e;
+/* 条目的角色（运行时按数据驱动）：弧的底轨 / 进度，速度指针，电量格 */
+enum { SC_ROLE_NONE = 0, SC_ROLE_ARC_TRACK = 1, SC_ROLE_ARC_FILL = 2, SC_ROLE_NEEDLE = 3, SC_ROLE_BATT_CELL = 4 };
 typedef enum { SC_LEFT = 0, SC_CENTER = 1, SC_RIGHT = 2 } sc_align_e;
 
 typedef struct {
@@ -25,6 +27,8 @@ typedef struct {
     const char *id;        /* 设计稿节点 id，如 "84:5878" */
     int16_t  cx, cy, cw, ch, cr;   /* SC_IMG：设计稿里被所在裁剪框（可圆角）裁掉的素材，按此框裁 */
     uint8_t  has_clip;
+    uint8_t  role, grad_dir;       /* grad_dir：0 无 / 1 水平 / 2 竖直，渐变终点色 fill2 */
+    uint32_t fill2;
 } sc_item_t;
 
 typedef struct {
@@ -52,6 +56,9 @@ const sc_page_t *design_scene_find(const char *name);
 /** 在 root 上按条目建控件，inst 记录控件指针（objs 内部分配，用 design_scene_free 释放） */
 void design_scene_build(const sc_page_t *p, lv_obj_t *root, sc_inst_t *inst);
 void design_scene_free(sc_inst_t *inst);
+
+/** 按角色找第 nth 个条目下标；找不到 -1 */
+int design_scene_find_role(const sc_inst_t *inst, int role, int nth);
 
 /** 用设计稿节点 id 找条目下标 / 控件；找不到 -1 / NULL */
 int       design_scene_index(const sc_inst_t *inst, const char *id);

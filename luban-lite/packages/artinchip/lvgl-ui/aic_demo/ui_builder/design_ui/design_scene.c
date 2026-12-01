@@ -82,12 +82,39 @@ static void build_one(lv_obj_t *root, const sc_item_t *it, lv_obj_t **out)
         lv_obj_set_style_radius(o, it->ellipse ? LV_RADIUS_CIRCLE : it->radius, 0);
         if (it->has_fill) {
             lv_obj_set_style_bg_color(o, lv_color_hex(it->fill), 0);
+            if (it->grad_dir) {
+                lv_obj_set_style_bg_grad_color(o, lv_color_hex(it->fill2), 0);
+                lv_obj_set_style_bg_grad_dir(o, it->grad_dir == 1 ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_VER, 0);
+            }
             lv_obj_set_style_bg_opa(o, (uint32_t)it->fill_a * it->opa / 255, 0);
         }
         if (it->has_stroke && it->sw) {
             lv_obj_set_style_border_width(o, it->sw, 0);
             lv_obj_set_style_border_color(o, lv_color_hex(it->stroke), 0);
             lv_obj_set_style_border_opa(o, (uint32_t)it->stroke_a * it->opa / 255, 0);
+        }
+        break;
+    case SC_ARC:      /* 速度弧：270°，左下 135° 顺时针到右下 45°；底轨整段显示，进度只显示指示条 */
+        o = lv_arc_create(root);
+        lv_obj_remove_style_all(o);
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(o, it->x, it->y);
+        lv_obj_set_size(o, it->w, it->h);
+        lv_arc_set_bg_angles(o, 135, 45);
+        lv_arc_set_range(o, 0, 1000);
+        lv_arc_set_value(o, 0);
+        lv_obj_set_style_arc_width(o, it->sw, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(o, it->sw, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_rounded(o, false, LV_PART_MAIN);
+        lv_obj_set_style_arc_rounded(o, false, LV_PART_INDICATOR);
+        if (it->role == SC_ROLE_ARC_TRACK) {
+            lv_obj_set_style_arc_color(o, lv_color_hex(it->color), LV_PART_MAIN);
+            lv_obj_set_style_arc_opa(o, it->opa, LV_PART_MAIN);
+            lv_obj_set_style_arc_opa(o, LV_OPA_TRANSP, LV_PART_INDICATOR);
+        } else {
+            lv_obj_set_style_arc_opa(o, LV_OPA_TRANSP, LV_PART_MAIN);
+            lv_obj_set_style_arc_color(o, lv_color_hex(it->color), LV_PART_INDICATOR);
+            lv_obj_set_style_arc_opa(o, it->opa, LV_PART_INDICATOR);
         }
         break;
     case SC_TEXT:
@@ -117,6 +144,16 @@ void design_scene_free(sc_inst_t *inst)
     inst->objs = NULL;
     inst->page = NULL;
     inst->root = NULL;
+}
+
+int design_scene_find_role(const sc_inst_t *inst, int role, int nth)
+{
+    if (!inst || !inst->page)
+        return -1;
+    for (int i = 0; i < inst->page->n; i++)
+        if (inst->page->items[i].role == role && nth-- == 0)
+            return i;
+    return -1;
 }
 
 int design_scene_index(const sc_inst_t *inst, const char *id)

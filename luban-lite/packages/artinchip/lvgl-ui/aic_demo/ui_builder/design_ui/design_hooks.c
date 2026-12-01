@@ -12,6 +12,7 @@
 #include "aic_lang.h"
 #include "language.h"
 #include "logic.h"
+#include "aic_ui.h"
 
 #define CYAN   0x1afcfc
 #define WHITE  0xffffff
@@ -146,6 +147,54 @@ static void group_number(char *o, size_t n, const char *num)
         snprintf(o, n, "%s", num);
 }
 
+
+/* ---------- 仪表：速度弧 / 指针 / 电量格 ----------
+ * 速度弧（设计稿「圆形 76 / 80」）270°，左下 135° 顺时针到右下 45°，进度 = 车速 / SPEED_MAX；
+ * 指针是一张 380×380 的图（针尖朝正上方 = 270°），绕中心转到 135° + 270° × 比例；
+ * 电量格 10 个：前 (电量/10) 个用亮格图，其余用暗格图（取第一个和最后一个格子的图当亮 / 暗）。 */
+static int cells_state = -1;      /* 上次的亮格位掩码，没变就不重设图片（重设 = 重新解码 PNG）*/
+
+static void bind_gauge(const sc_inst_t *inst)
+{
+    int ratio = design_live.speed * 1000 / SPEED_MAX;
+    if (ratio < 0) ratio = 0;
+    if (ratio > 1000) ratio = 1000;
+
+    int fi = design_scene_find_role(inst, SC_ROLE_ARC_FILL, 0);
+    if (fi >= 0) lv_arc_set_value(inst->objs[fi], ratio);
+
+    int ni = design_scene_find_role(inst, SC_ROLE_NEEDLE, 0);
+    if (ni >= 0) {
+        const sc_item_t *it = &inst->page->items[ni];
+        double deg = 135.0 + 270.0 * ratio / 1000.0 - 270.0;        /* 素材里针尖在 270° */
+        int a10 = ((int)(deg * 10) % 3600 + 3600) % 3600;
+        lv_image_set_pivot(inst->objs[ni], it->w / 2, it->h / 2);
+        lv_image_set_antialias(inst->objs[ni], true);
+        lv_image_set_rotation(inst->objs[ni], a10);
+    }
+
+    int first = design_scene_find_role(inst, SC_ROLE_BATT_CELL, 0), n = 0;
+    while (design_scene_find_role(inst, SC_ROLE_BATT_CELL, n) >= 0) n++;
+    if (first >= 0 && n >= 2) {
+        vehicle_status_t st;
+        vehicle_status_get(&st);
+        int lit = st.battery_soc.valid ? ((int)st.battery_soc.value + 5) / 10 : 0;
+        if (lit > n) lit = n;
+        int mask = (1 << lit) - 1;
+        if (mask != cells_state) {
+            cells_state = mask;
+            const char *lit_src = inst->page->items[first].src;
+            const char *dim_src = inst->page->items[design_scene_find_role(inst, SC_ROLE_BATT_CELL, n - 1)].src;
+            for (int k = 0; k < n; k++) {
+                int idx = design_scene_find_role(inst, SC_ROLE_BATT_CELL, k);
+                char path[200];
+                snprintf(path, sizeof path, LVGL_DIR "image/%s", k < lit ? lit_src : dim_src);
+                lv_image_set_src(inst->objs[idx], path);
+            }
+        }
+    }
+}
+
 /* ---------- 各页都有的：车速 / 小计 / 总里程 / 电量 / 时间 ---------- */
 static void bind_common(const sc_inst_t *inst)
 {
@@ -168,6 +217,8 @@ static void bind_common(const sc_inst_t *inst)
     if (st.battery_soc.valid) snprintf(t, sizeof t, "%d%%", (int)st.battery_soc.value);
     else                      snprintf(t, sizeof t, "--%%");
     put_text(inst, "60%", 0, t);
+
+    bind_gauge(inst);
 
     /* 主页 / 互联页圆盘里的当前歌曲："歌名-歌手"（设计稿占位 Starboy-The Weeknd） */
     {
@@ -470,6 +521,7 @@ static void bind_all(const char *page, sc_inst_t *inst)
 
 void design_hooks_show(const char *page, sc_inst_t *inst)
 {
+    cells_state = -1;
     bind_all(page, inst);
     const opt_page_t *p = opt_find(page);
     if (p) {                                     /* 选项页：高亮先放在当前值上 */

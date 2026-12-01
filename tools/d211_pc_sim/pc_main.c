@@ -27,6 +27,8 @@
 #include "meter_view.h"
 #include "template.h"
 #include "design_page.h"
+#include "ui_objects.h"
+#include "home_page.h"
 
 extern void sim_demo_data_init(void);
 extern void sim_bt_demo_init(void);
@@ -100,6 +102,17 @@ static void log_state(const char *tag)
 
 static void send_key(uint8_t ev)
 {
+    /* 新设计稿页面还没接按键：BACK / HOME 回旧主页，其余按键忽略（不再漏给看不见的旧界面） */
+    if (design_page14_get() && lv_screen_active() == design_page14_get()) {
+        if (ev == BACK_KEY_SHORT_PR || ev == BACK_KEY_LONG_PR || ev == HOME_KEY_SHORT_PR) {
+            lv_scr_load(home_page_get(&ui_manager)->obj);
+            design_page14_destroy();
+            fprintf(stderr, "[sim] design 1.4: key 0x%02x -> back to old home\n", ev);
+        } else {
+            fprintf(stderr, "[sim] design 1.4: key 0x%02x ignored (page has no key handling yet; BACK/HOME = old home)\n", ev);
+        }
+        return;
+    }
     log_state("before key");
     if (!g_sim_key_event_cb) { fprintf(stderr, "[sim] key 0x%02x dropped (no key callback yet)\n", ev); return; }
     ((void (*)(uint8_t))g_sim_key_event_cb)(ev);

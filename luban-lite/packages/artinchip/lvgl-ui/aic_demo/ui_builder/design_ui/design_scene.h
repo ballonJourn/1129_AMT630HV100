@@ -12,7 +12,7 @@
 
 typedef enum { SC_IMG = 0, SC_RECT = 1, SC_TEXT = 2, SC_ARC = 3 } sc_kind_e;
 /* 条目的角色（运行时按数据驱动）：弧的底轨 / 进度，速度指针，电量格 */
-enum { SC_ROLE_NONE = 0, SC_ROLE_ARC_TRACK = 1, SC_ROLE_ARC_FILL = 2, SC_ROLE_NEEDLE = 3, SC_ROLE_BATT_CELL = 4 };
+enum { SC_ROLE_NONE = 0, SC_ROLE_ARC_TRACK = 1, SC_ROLE_ARC_FILL = 2, SC_ROLE_NEEDLE = 3, SC_ROLE_BATT_CELL = 4, SC_ROLE_CHEV_GRAY = 5, SC_ROLE_CHEV_GREEN = 6 };
 typedef enum { SC_LEFT = 0, SC_CENTER = 1, SC_RIGHT = 2 } sc_align_e;
 
 typedef struct {

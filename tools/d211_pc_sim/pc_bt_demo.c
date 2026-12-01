@@ -7,6 +7,7 @@
 
 static struct {
     bool     connected;          /* 手机是否连接 */
+    int      cur;                /* 当前连着的是第几个已配对设备 */
     int      playing;            /* 1 播放 / 0 暂停 */
     int      call;               /* vehicle_call_state_e */
     time_t   call_start;
@@ -23,10 +24,10 @@ static const char *PAIRED[] = { "iphone15", "iphone16" };
 
 static uint32_t call_secs(void) { return g.call == VEHICLE_CALL_ACTIVE ? (uint32_t)(time(NULL) - g.call_start) : 0; }
 
-static bool be_state(vehicle_bt_state_t *o) { o->connected = g.connected; if (g.connected) snprintf(o->name, sizeof o->name, "%s", PAIRED[0]); return true; }
+static bool be_state(vehicle_bt_state_t *o) { o->connected = g.connected; if (g.connected) snprintf(o->name, sizeof o->name, "%s", PAIRED[g.cur]); return true; }
 static uint8_t be_count(void) { return 2; }
-static bool be_paired(uint8_t i, vehicle_bt_device_t *o) { snprintf(o->name, sizeof o->name, "%s", PAIRED[i]); o->connected = g.connected && i == 0; return true; }
-static int be_connect(uint8_t i) { g.connected = (i == 0); return 0; }      /* 演示：只有第 0 个设备能连上 */
+static bool be_paired(uint8_t i, vehicle_bt_device_t *o) { snprintf(o->name, sizeof o->name, "%s", PAIRED[i]); o->connected = g.connected && i == g.cur; return true; }
+static int be_connect(uint8_t i) { g.connected = true; g.cur = i; return 0; }      /* 演示：连哪个就是哪个（同一时间只连一个） */
 static int be_disconnect(void) { g.connected = false; return 0; }
 static bool be_music(vehicle_music_t *o)
 {
@@ -80,6 +81,6 @@ int sim_bt_demo_action(const char *a)
     if (!strcmp(a, "CALL_HANGUP"))    return vehicle_call_cmd(VEHICLE_CALL_CMD_HANGUP);
     if (!strcmp(a, "MUSIC_PLAYPAUSE")) return vehicle_music_cmd(VEHICLE_MUSIC_CMD_PLAYPAUSE);
     if (!strcmp(a, "MUSIC_NEXT"))     return vehicle_music_cmd(VEHICLE_MUSIC_CMD_NEXT);
-    if (!strcmp(a, "BT_TOGGLE"))      return g.connected ? vehicle_bt_disconnect() : vehicle_bt_connect(0);
+    if (!strcmp(a, "BT_TOGGLE"))      return g.connected ? vehicle_bt_disconnect() : vehicle_bt_connect((uint8_t)g.cur);
     return -1;
 }

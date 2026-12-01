@@ -223,6 +223,9 @@ static int run_step(const char *a)
     else if (!strcmp(a, "BACKL")) send_key(BACK_KEY_LONG_PR);
     else if (!strcmp(a, "HOME"))  send_key(HOME_KEY_SHORT_PR);
     else if (!strncmp(a, "PAGE=", 5)) design_nav_debug_show(a + 5);   /* 直接显示某页，仅调试 */
+    else if (!strncmp(a, "FAULT_MCU=", 10))  vehicle_set_data(VEH_MCU_DTC, atoi(a + 10));      /* 故障信息页演示 */
+    else if (!strncmp(a, "FAULT_BMS1=", 11)) vehicle_set_data(VEH_BAT_DTC_P1, atoi(a + 11));
+    else if (!strncmp(a, "FAULT_BMS2=", 11)) vehicle_set_data(VEH_BAT_DTC_P2, atoi(a + 11));
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);

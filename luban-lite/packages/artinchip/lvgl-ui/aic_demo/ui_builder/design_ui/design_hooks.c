@@ -196,6 +196,33 @@ static void bind_gauge(const sc_inst_t *inst)
     }
 }
 
+/* 功率箭头条：灰色底 10 个，前 N 个换成绿色图（N = 功率 / 量程 × 10）。设计稿里绿色那组只有 6 个，这里统一用灰色位置换图，绿色那组藏起来。 */
+static int chev_state = -1;
+
+static void bind_chevrons(const sc_inst_t *inst)
+{
+    int ng = 0;
+    while (design_scene_find_role(inst, SC_ROLE_CHEV_GRAY, ng) >= 0) ng++;
+    int g0 = design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, 0);
+    if (!ng || g0 < 0)
+        return;
+    for (int k = 0; design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, k) >= 0; k++)
+        lv_obj_add_flag(inst->objs[design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, k)], LV_OBJ_FLAG_HIDDEN);
+    int p = design_live.power;
+    if (p < POWER_MIN) p = POWER_MIN;
+    if (p > POWER_MAX) p = POWER_MAX;
+    int lit = ((p - POWER_MIN) * ng + (POWER_MAX - POWER_MIN) / 2) / (POWER_MAX - POWER_MIN);
+    if (lit == chev_state)
+        return;
+    chev_state = lit;
+    for (int k = 0; k < ng; k++) {
+        int idx = design_scene_find_role(inst, SC_ROLE_CHEV_GRAY, k);
+        char path[200];
+        snprintf(path, sizeof path, LVGL_DIR "image/%s", k < lit ? inst->page->items[g0].src : inst->page->items[idx].src);
+        lv_image_set_src(inst->objs[idx], path);
+    }
+}
+
 /* ---------- 各页都有的：车速 / 小计 / 总里程 / 电量 / 时间 ---------- */
 static void bind_common(const sc_inst_t *inst)
 {
@@ -220,6 +247,7 @@ static void bind_common(const sc_inst_t *inst)
     put_text(inst, "60%", 0, t);
 
     bind_gauge(inst);
+    bind_chevrons(inst);
 
     /* 主页 / 互联页圆盘里的当前歌曲："歌名-歌手"（设计稿占位 Starboy-The Weeknd） */
     {
@@ -369,7 +397,7 @@ static void bind_volume(const sc_inst_t *inst)
 /* ---------- 音量页的编辑态：UP 加 / DOWN 减当前一路，SET 换下一路 ---------- */
 static int vol_row = -1;
 
-static void vol_focus(const sc_inst_t *inst, int row)
+static void panel_focus(const sc_inst_t *inst, int row)
 {
     for (int k = 0; k < 3; k++) {
         char id[12];
@@ -392,6 +420,86 @@ static void vol_step(const sc_inst_t *inst, int delta)
     if (lv > VEHICLE_VOLUME_MAX) lv = VEHICLE_VOLUME_MAX;
     if (vehicle_volume_set((vehicle_volume_ch_e)vol_row, lv) == 0)
         bind_volume(inst);
+}
+
+/* ---------- 蓝牙页编辑态：UP/DOWN 在「开关 / 已配对设备…」之间移，SET 切换开关 / 连接 / 断开，BACK 退出 ---------- */
+static int bt_row = -1;
+
+static int bt_rows(void)
+{
+    uint8_t n = vehicle_bt_paired_count();
+    return 1 + (n > 2 ? 2 : n);                  /* 设计稿有三行 */
+}
+
+static void bt_apply(const sc_inst_t *inst)
+{
+    if (bt_row == 0) {
+        vehicle_set_param_bluetooth(vehicle_get_param_bluetooth() ? 0 : 1);
+        vehicle_save_param();
+    } else {
+        vehicle_bt_device_t d;
+        if (vehicle_bt_get_paired((uint8_t)(bt_row - 1), &d)) {
+            if (d.connected) vehicle_bt_disconnect();
+            else             vehicle_bt_connect((uint8_t)(bt_row - 1));
+        }
+    }
+    bind_bt(inst);
+}
+
+/* ---------- 故障信息页：BMS1/2/3、MCU 的当前故障码，一次显示两条（设计稿的 2×2 表），编辑态里 UP/DOWN 滚动 ---------- */
+static int fault_off;
+static lv_obj_t *fault_lab[4];
+
+static void fault_label(const sc_inst_t *inst, int i, const char *text, bool left)
+{
+    const int col_x = left ? 428 : 517, col_w = left ? 73 : 423;
+    if (!fault_lab[i]) {
+        fault_lab[i] = lv_label_create(inst->root);
+        lv_obj_set_style_text_color(fault_lab[i], lv_color_hex(WHITE), 0);
+    }
+    lv_obj_t *l = fault_lab[i];
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, design_font(22, false, text), 0);
+    lv_obj_update_layout(l);
+    int lw = lv_obj_get_width(l), lh = lv_obj_get_height(l), y0 = 185 + 69 * (i / 2);
+    lv_obj_set_pos(l, left ? col_x + (col_w - lw) / 2 : col_x + 16, y0 + (69 - lh) / 2);
+}
+
+static int fault_collect(const char *names[4], char texts[4][40])
+{
+    static const char *const nm[4] = { "BMS1", "BMS2", "BMS3", "MCU" };
+    int n = 0;
+    for (int k = 0; k < VEH_FAULT_ITEM_NUM && n < 4; k++) {
+        int32_t code = vehicle_get_fault_code((veh_fault_item_e)k);
+        if (!code) continue;
+        names[n] = nm[k];
+        if (k == VEH_FAULT_MCU) snprintf(texts[n], 40, "故障位 0x%02X", (unsigned)code);
+        else                    snprintf(texts[n], 40, "故障码 0x%04X", (unsigned)code);
+        n++;
+    }
+    return n;
+}
+
+static void bind_fault(const sc_inst_t *inst)
+{
+    const char *names[4];
+    char texts[4][40];
+    int n = fault_collect(names, texts);
+    if (fault_off > n - 2) fault_off = n - 2;
+    if (fault_off < 0) fault_off = 0;
+    for (int r = 0; r < 2; r++) {
+        int k = fault_off + r;
+        if (k < n) {
+            fault_label(inst, r * 2, names[k], true);
+            fault_label(inst, r * 2 + 1, texts[k], false);
+        } else if (n == 0 && r == 0) {
+            fault_label(inst, 0, "--", true);
+            fault_label(inst, 1, "无故障", false);
+        } else {
+            fault_label(inst, r * 2, "", true);
+            fault_label(inst, r * 2 + 1, "", false);
+        }
+    }
 }
 
 /* ---------- OTA 升级进度页 ---------- */
@@ -496,26 +604,23 @@ static void opt_show_cursor(const opt_page_t *p, const sc_inst_t *inst)
     }
 }
 
-/* 设置里不需要选项态的「即时动作」页：蓝牙开关按 SET 直接切换。返回 true = 已处理 */
+/* 设置里不需要编辑态的「即时动作」页：目前没有 */
 bool design_hooks_press(const char *page, sc_inst_t *inst)
 {
-    if (!strcmp(page, "set_bt")) {
-        vehicle_set_param_bluetooth(vehicle_get_param_bluetooth() ? 0 : 1);
-        vehicle_save_param();
-        set_toggle(inst, vehicle_get_param_bluetooth() != 0);
-        return true;
-    }
+    (void)page; (void)inst;               /* 蓝牙改成编辑态（可选设备），这里暂时没有即时动作页 */
     return false;
 }
 
 bool design_hooks_has_options(const char *page)
 {
-    return opt_find(page) != NULL || !strcmp(page, "set_volume");
+    return opt_find(page) != NULL || !strcmp(page, "set_volume") || !strcmp(page, "set_bt") || !strcmp(page, "set_fault");
 }
 
 void design_hooks_opt_enter(const char *page, sc_inst_t *inst)
 {
-    if (!strcmp(page, "set_volume")) { vol_row = 0; vol_focus(inst, vol_row); return; }
+    if (!strcmp(page, "set_volume")) { vol_row = 0; panel_focus(inst, vol_row); return; }
+    if (!strcmp(page, "set_bt"))     { bt_row = 0; panel_focus(inst, bt_row); return; }
+    if (!strcmp(page, "set_fault"))  { fault_off = 0; return; }
     const opt_page_t *p = opt_find(page);
     if (!p) return;
     cursor = p->get();
@@ -526,6 +631,8 @@ void design_hooks_opt_enter(const char *page, sc_inst_t *inst)
 void design_hooks_opt_move(const char *page, sc_inst_t *inst, int dir)
 {
     if (!strcmp(page, "set_volume")) { vol_step(inst, -dir); return; }     /* UP(dir=-1) = 加 */
+    if (!strcmp(page, "set_bt"))     { int n = bt_rows(); bt_row = (bt_row + n + dir) % n; panel_focus(inst, bt_row); return; }
+    if (!strcmp(page, "set_fault"))  { fault_off += dir; bind_fault(inst); return; }
     const opt_page_t *p = opt_find(page);
     if (!p) return;
     cursor = (cursor + p->n + dir) % p->n;
@@ -535,10 +642,12 @@ void design_hooks_opt_move(const char *page, sc_inst_t *inst, int dir)
 int design_hooks_opt_apply(const char *page, sc_inst_t *inst)
 {
     if (!strcmp(page, "set_volume")) {
-        if (++vol_row >= 3) { vol_row = -1; vol_focus(inst, -1); return DESIGN_OPT_DONE; }
-        vol_focus(inst, vol_row);
+        if (++vol_row >= 3) { vol_row = -1; panel_focus(inst, -1); return DESIGN_OPT_DONE; }
+        panel_focus(inst, vol_row);
         return DESIGN_OPT_STAY;
     }
+    if (!strcmp(page, "set_bt"))    { bt_apply(inst); return DESIGN_OPT_STAY; }
+    if (!strcmp(page, "set_fault")) return DESIGN_OPT_DONE;
     const opt_page_t *p = opt_find(page);
     if (!p) return DESIGN_OPT_DONE;
     if (!strcmp(page, "set_ota")) {
@@ -565,15 +674,20 @@ static void bind_all(const char *page, sc_inst_t *inst)
     else if (!strcmp(page, "set_system"))        bind_system(inst);
     else if (!strcmp(page, "set_bt"))            bind_bt(inst);
     else if (!strcmp(page, "set_volume"))        bind_volume(inst);
+    else if (!strcmp(page, "set_fault"))         bind_fault(inst);
     else if (!strcmp(page, "ota_hmi"))           bind_ota(inst);
 }
 
 void design_hooks_show(const char *page, sc_inst_t *inst)
 {
     cells_state = -1;
+    chev_state = -1;
     vol_row = -1;
+    bt_row = -1;
+    fault_off = 0;
+    memset(fault_lab, 0, sizeof fault_lab);
     bind_all(page, inst);
-    if (!strcmp(page, "set_volume")) vol_focus(inst, -1);
+    if (!strcmp(page, "set_volume")) panel_focus(inst, -1);
     const opt_page_t *p = opt_find(page);
     if (p) {                                     /* 选项页：高亮先放在当前值上 */
         cursor = p->get();

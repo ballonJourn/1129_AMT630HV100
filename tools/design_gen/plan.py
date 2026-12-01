@@ -138,6 +138,15 @@ def plan_page(container, parents):
                               cx=rr['x'] + rr['w'] / 2, cy=rr['y'] + rr['h'] / 2, d=b['w'], sw=n['strokeWeight'],
                               color=col, opa=round(opa, 3)))
             return
+        # 功率箭头条：组 593001 里是两组各 10 个箭头（灰色底 + 绿色，绿色那组被裁成 98 宽显示 6 个），逐个单独成图，按功率显示前 N 个绿色
+        if n['name'] == '组 593001' and n['type'] == 'GROUP':
+            for k in n['kids']:
+                walk(k, opa, clip, None)
+            return
+        if n['name'] in ('组 592999', '组 593000') and n['type'] == 'GROUP':
+            for k in n['kids']:
+                walk(k, opa, clip, 5 if n['name'] == '组 592999' else 6)
+            return
         # 电量条：10 个格子（前几个亮，其余暗）各自单独成图，按电量切换亮暗
         if n['name'] == '容器 592787' and n['type'] == 'FRAME':
             for k in n['kids']:

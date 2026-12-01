@@ -32,7 +32,8 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
 |---|---|
 | 语言 / 显示 / 时间 / 单位 / 亮度 | SET 进编辑态 → UP/DOWN 移光标 → SET 应用并 `vehicle_save_param()`；BACK 放弃 |
 | 音量 | SET 进编辑态（当前一路的行框变青色）→ UP 加 / DOWN 减 → SET 换下一路（最后一路再按 SET 退出）；BACK 退出。走 `vehicle_volume_get/set` |
-| 蓝牙 | SET 直接切换开关并落盘 |
+| 蓝牙 | SET 进编辑态（当前行框变青色）→ UP/DOWN 在「开关 / 已配对设备」间移 → SET：开关行切换并落盘，设备行连接 / 断开；BACK 退出。走 `vehicle_bt_connect/disconnect` |
+| 故障信息 | 显示 BMS1/2/3、MCU 的当前故障码（一次两条，设计稿的 2×2 表），没有故障显示「无故障」；SET 进编辑态后 UP/DOWN 滚动 |
 | OTA | 选 HMI 升级 → SET：`vehicle_ota_start()` 成功就进升级页（进度条 + 百分比，完成显示「升级完成」）；没有升级包的目标提示「没有可用的升级包」 |
 
 音量、OTA 和蓝牙一样是 proxy 层的接口 + 后端注册（`vehicle_volume_register_backend()` / `vehicle_ota_register_backend()`），
@@ -56,8 +57,10 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
 速度弧（270°，进度 = 车速 / `SPEED_MAX`）、速度指针（绕仪表中心旋转）、电量格（10 格按电量亮 / 暗）。
 设计稿数据里没有的面板（音量 / 蓝牙 / 系统页的行底板）按设计稿截图量出的位置补在 `tools/design_gen/decor.json`。
 
-**还没做的**：故障信息表的内容、主页「功率」箭头条（`>>>>>>`）不随数据变；电量格的两张图（亮 / 暗）目前是用设计稿截图裁的替身，
-等 `tools/design_gen/mastergo/export_missing_assets.js` 导出真素材后重新运行 `gen.py` 即可覆盖。
+**功率箭头条**（主页速度表下面的 `>>>>>>`）：10 个箭头，前 N 个换成绿色，N = (功率 − `POWER_MIN`) / (`POWER_MAX` − `POWER_MIN`) × 10。
+
+**临时替身**：电量格的亮 / 暗图和功率箭头的灰 / 绿图目前是用设计稿截图裁的替身（几乎一样，但箭头偏暗），
+等 `tools/design_gen/mastergo/export_missing_assets.js`（6 个素材）导出真素材后重新运行 `gen.py` 即可覆盖。
 
 ## 已丢掉 / 还没接的
 - 旧品牌开机动画、旧主页的仪表动画 / 自检指针扫动（`selfcheck` 逻辑还在，只是没有画面）。

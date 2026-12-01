@@ -334,6 +334,43 @@ static void bind_home_call(const sc_inst_t *inst)
     put_text(inst, "中国 北京", 0, c.location[0] ? c.location : "");
 }
 
+
+/* ---------- 1.2 亿联二维码：设计稿里是一张 180×180 的图（图层名「亿联」），换成按真实内容生成的 lv_qrcode ----------
+ * 内容来自 vehicle_carlink_get_qr_payload()；取不到就不显示二维码（不放设计稿里那张示例码，扫出来是假的）。 */
+#define QR_ID_SUFFIX "84:5477"
+static char qr_last[160];
+static lv_obj_t *qr_obj;
+
+static void bind_qr(const sc_inst_t *inst)
+{
+    int i = find_id_suffix(inst, QR_ID_SUFFIX);
+    if (i < 0)
+        return;
+    char payload[160];
+    bool ok = vehicle_carlink_get_qr_payload(payload, sizeof payload) && payload[0];
+    lv_obj_add_flag(inst->objs[i], LV_OBJ_FLAG_HIDDEN);              /* 设计稿的示例二维码图，一律不用 */
+    if (!ok) {
+        if (qr_obj) lv_obj_add_flag(qr_obj, LV_OBJ_FLAG_HIDDEN);
+        qr_last[0] = '\0';
+        return;
+    }
+    const sc_item_t *it = &inst->page->items[i];
+    if (!qr_obj) {
+        qr_obj = lv_qrcode_create(inst->root);
+        lv_qrcode_set_size(qr_obj, it->w);
+        lv_qrcode_set_dark_color(qr_obj, lv_color_black());
+        lv_qrcode_set_light_color(qr_obj, lv_color_white());
+        lv_obj_set_pos(qr_obj, it->x, it->y);
+        lv_obj_set_style_border_color(qr_obj, lv_color_white(), 0);        /* 白边：扫码要有静区 */
+        lv_obj_set_style_border_width(qr_obj, 6, 0);
+    }
+    if (strcmp(payload, qr_last)) {                                   /* 内容变了才重新编码 */
+        snprintf(qr_last, sizeof qr_last, "%s", payload);
+        lv_qrcode_update(qr_obj, payload, strlen(payload));
+    }
+    lv_obj_remove_flag(qr_obj, LV_OBJ_FLAG_HIDDEN);
+}
+
 /* ---------- 1.2 亿联未连接 ---------- */
 static void bind_link(const sc_inst_t *inst)
 {
@@ -670,7 +707,7 @@ static void bind_all(const char *page, sc_inst_t *inst)
     if (!strcmp(page, "status"))                 bind_status(inst);
     else if (!strncmp(page, "music", 5))         bind_music(inst);
     else if (!strcmp(page, "home_call"))         bind_home_call(inst);
-    else if (!strncmp(page, "link_", 5))         bind_link(inst);
+    else if (!strncmp(page, "link_", 5))         { bind_link(inst); if (!strcmp(page, "link_wait")) bind_qr(inst); }
     else if (!strcmp(page, "set_system"))        bind_system(inst);
     else if (!strcmp(page, "set_bt"))            bind_bt(inst);
     else if (!strcmp(page, "set_volume"))        bind_volume(inst);
@@ -682,6 +719,8 @@ void design_hooks_show(const char *page, sc_inst_t *inst)
 {
     cells_state = -1;
     chev_state = -1;
+    qr_obj = NULL;
+    qr_last[0] = '\0';
     vol_row = -1;
     bt_row = -1;
     fault_off = 0;

@@ -6,6 +6,7 @@
 #include <time.h>
 #include "vehicle_volume.h"
 #include "vehicle_ota.h"
+#include "vehicle_carlink.h"
 
 static int32_t vol[VEHICLE_VOLUME_CH_NUM] = { 8, 8, 10 };      /* 设计稿示例值 */
 
@@ -49,8 +50,14 @@ static int ota_start(vehicle_ota_target_e t)
 static bool mcu_ver(char *buf, size_t len) { snprintf(buf, len, "SS522MCU_EES_28"); return true; }
 static const vehicle_ota_backend_t OTA_BE = { ota_get, ota_start, mcu_ver };
 
+/* 亿联：设备名 + 二维码内容（演示） */
+static bool cl_name(char *b, size_t n) { snprintf(b, n, "ABCD-1234"); return true; }
+static bool cl_qr(char *b, size_t n)   { snprintf(b, n, "https://example.com/connect?dev=ABCD-1234"); return true; }
+static const vehicle_carlink_backend_t CL_BE = { cl_name, cl_qr };
+
 void sim_settings_demo_init(void)
 {
     vehicle_volume_register_backend(&VOL_BE);
     vehicle_ota_register_backend(&OTA_BE);
+    vehicle_carlink_register_backend(&CL_BE);
 }

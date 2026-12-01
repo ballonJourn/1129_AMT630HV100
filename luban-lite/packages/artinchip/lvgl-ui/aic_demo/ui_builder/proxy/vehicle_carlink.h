@@ -21,4 +21,13 @@ bool vehicle_carlink_get_device_name(char *buf, size_t len);
 /** 二维码要编码的内容；不可用返回 false，buf 置空串 */
 bool vehicle_carlink_get_qr_payload(char *buf, size_t len);
 
+
+/* 后端：carlink 模块（third/carlink）能给出设备名 / 二维码内容后注册，界面和本文件都不用改（和 vehicle_bt 一样）。
+ * 未注册时这两个接口仍是"不可用"。 */
+typedef struct {
+    bool (*get_device_name)(char *buf, size_t len);
+    bool (*get_qr_payload)(char *buf, size_t len);
+} vehicle_carlink_backend_t;
+void vehicle_carlink_register_backend(const vehicle_carlink_backend_t *ops);
+
 #endif

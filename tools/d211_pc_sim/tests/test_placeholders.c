@@ -27,6 +27,10 @@ static int  be_ota_start(vehicle_ota_target_e t) { g_ota_started = (int)t; retur
 static bool be_ota_ver(char *b, size_t n) { snprintf(b, n, "MCU_X"); return true; }
 static const vehicle_ota_backend_t OTA_BE = { be_ota_get, be_ota_start, be_ota_ver };
 
+static bool be_cl_name(char *b, size_t n) { snprintf(b, n, "DEV-1"); return true; }
+static bool be_cl_qr(char *b, size_t n)   { snprintf(b, n, "https://x/y"); return true; }
+static const vehicle_carlink_backend_t CL_BE = { be_cl_name, be_cl_qr };
+
 int main(void)
 {
     g_carlink_bus = 0; CHECK(!vehicle_carlink_is_connected());
@@ -83,6 +87,11 @@ int main(void)
     CHECK(vehicle_ota_start(VEHICLE_OTA_TARGET_ADAS) == -1);
     CHECK(vehicle_ota_start((vehicle_ota_target_e)99) == -1 && g_ota_started == VEHICLE_OTA_TARGET_ADAS);
     memset(buf, 'x', sizeof buf); CHECK(vehicle_sys_get_mcu_version(buf, sizeof buf) && !strcmp(buf, "MCU_X"));
+
+    vehicle_carlink_register_backend(&CL_BE);
+    memset(buf, 'x', sizeof buf); CHECK(vehicle_carlink_get_device_name(buf, sizeof buf) && !strcmp(buf, "DEV-1"));
+    memset(buf, 'x', sizeof buf); CHECK(vehicle_carlink_get_qr_payload(buf, sizeof buf) && !strcmp(buf, "https://x/y"));
+    CHECK(!vehicle_carlink_get_device_name(NULL, 0) && !vehicle_carlink_get_qr_payload(buf, 0));
 
     printf(fails ? "PLACEHOLDER TESTS FAILED: %d\n" : "ALL TESTS PASSED (placeholders)\n", fails);
     return fails != 0;

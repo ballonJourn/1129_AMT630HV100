@@ -4,6 +4,11 @@
 |---|---|---|
 | 1.4 车辆状态 | `design_page14.c` | 布局、数据、刷新、素材都已做（sim 里与设计稿对照基本一致） |
 
+## 页面切换（`design_nav.c`）
+dock 四个标签 = 四个页面：手机互联 / 音乐 / 设置 / 车辆状态。目前只有「车辆状态」做完，其余是占位页（英文）。
+sim 里按键：UP = 向左一个标签，MODE（键盘 ↓）= 向右一个标签，HOME = 回车辆状态，其余键暂无动作。
+共用的背景、状态栏、dock 在 `design_common.c`。接板子时由 `window_manager` / `button_manager` 调 `design_nav_prev/next/home`。
+
 ## 预览（PC 模拟器）
     cd tools/d211_pc_sim && bash build.sh && bash link.sh
     bash script.sh "15000:DESIGN14,17000:SHOT=p14,17300:EXIT"     # 开机动画结束后再切

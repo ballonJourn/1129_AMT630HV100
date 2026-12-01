@@ -308,23 +308,12 @@ lv_obj_t *design_page14_create(void)
     memset(tires, 0, sizeof tires);
     memset(sums, 0, sizeof sums);
 
-    page = lv_obj_create(NULL);
-    lv_obj_remove_style_all(page);
-    lv_obj_set_size(page, 1024, 600);
-    lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(page, lv_color_hex(0x000000), 0);        /* 背景：黑 -> #00111a */
-    lv_obj_set_style_bg_grad_color(page, lv_color_hex(0x00111a), 0);
-    lv_obj_set_style_bg_grad_dir(page, LV_GRAD_DIR_VER, 0);
-    lv_obj_set_style_bg_main_stop(page, 60, 0);
-    lv_obj_set_style_bg_grad_stop(page, 255, 0);
-    lv_obj_set_style_bg_opa(page, LV_OPA_COVER, 0);
+    page = design_page_new();
 
     build_rows(page);
     build_scooter(page);
     build_summary(page);
-    mk_img(page, IMG(status_bar_dark.png), 0, 0);
-    mk_img(page, IMG(dock_dark.png), 0, 536);
-    mk_img(page, IMG(dock_taiya_p.png), 737, 544);                      /* 焦点图标：轮胎/车辆状态 */
+    design_chrome_add(page, DESIGN_DOCK_STATUS);                        /* 状态栏 + dock，焦点在「车辆状态」 */
 
     for (int i = 0; i < ROW_NUM; i++) row_place(&rows[i]);
     timer = lv_timer_create(timer_cb, REFRESH_MS, NULL);

@@ -23,8 +23,10 @@ echo "sources: $(wc -l < srcs.txt)"
 
 # 目标文件名只由源文件路径决定（不用 md5），并且每次构建后清理不在本次清单里的旧 .o
 objname() { local s="$1" rel; case "$s" in "$R"/*) rel="${s#$R/}";; "$SIM_DIR"/*) rel="sim/${s#$SIM_DIR/}";; *) rel="$s";; esac; echo "obj/${rel//\//__}.o"; }
-compile_one() { s="$1"; o="$(objname "$s")"; if [ ! -f "$o" ] || [ "$s" -nt "$o" ] || [ -n "$FORCE" ]; then gcc $CFLAGS -c "$s" -o "$o" 2>>build_err.log || echo "FAIL $s"; fi; }
-export -f objname compile_one; export CFLAGS FORCE R SIM_DIR
+compile_one() { s="$1"; o="$(objname "$s")"; if [ ! -f "$o" ] || [ "$s" -nt "$o" ] || [ "$NEWEST_H" -nt "$o" ] || [ -n "$FORCE" ]; then gcc $CFLAGS -c "$s" -o "$o" 2>>build_err.log || echo "FAIL $s"; fi; }
+# 项目头文件改了（如结构体加字段）要全量重编：没有依赖文件，只改头文件会留下布局不一致的旧 .o，运行时崩溃
+NEWEST_H=$(find "$UI" "$R/packages/artinchip/lvgl-ui/aic_ui.h" "$HW/mw" "$HW/common" -name '*.h' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d" " -f2-)
+export -f objname compile_one; export CFLAGS FORCE R SIM_DIR NEWEST_H
 : > build_err.log
 xargs -a srcs.txt -P "$(nproc)" -I{} bash -c 'compile_one {}' | tee compile_fail.txt | head -40
 while read -r f; do objname "$f"; done < srcs.txt > objs.txt

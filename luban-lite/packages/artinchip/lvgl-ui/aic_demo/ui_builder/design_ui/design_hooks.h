@@ -11,6 +11,8 @@ void design_hooks_show(const char *page, sc_inst_t *inst);   /* 页面刚建好 
 void design_hooks_tick(const char *page, sc_inst_t *inst);   /* 每 200ms */
 
 /* 设置里的「选项页」（语言 / 显示 / 时间 / 单位 / 亮度 / OTA）：SET 进入选项态，上下移光标，SET 应用，BACK 放弃 */
+/* 不需要选项态的即时动作页（蓝牙开关）：SET 直接切换；返回 true = 已处理 */
+bool design_hooks_press(const char *page, sc_inst_t *inst);
 bool design_hooks_has_options(const char *page);
 void design_hooks_opt_enter(const char *page, sc_inst_t *inst);
 void design_hooks_opt_move(const char *page, sc_inst_t *inst, int dir);

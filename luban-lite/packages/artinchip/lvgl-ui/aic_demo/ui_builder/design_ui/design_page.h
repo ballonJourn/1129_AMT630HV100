@@ -17,6 +17,7 @@ lv_obj_t *design_page_new(void);
 /* ---- 页面切换（见 design_nav.c）---- */
 void design_nav_start(void);          /* 进入主页并开始接管（ui_init 调用） */
 void design_nav_relayout(void);       /* 语言等变化后重建当前页 */
+void design_nav_debug_show(const char *name);   /* sim 调试：直接显示某页 */
 bool design_nav_active(void);         /* 当前屏幕是不是设计稿页面 */
 
 #endif

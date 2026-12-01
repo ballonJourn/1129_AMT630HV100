@@ -23,6 +23,8 @@ typedef struct {
     const char *text;      /* SC_TEXT */
     const char *src;       /* SC_IMG：相对 image/ 的路径 */
     const char *id;        /* 设计稿节点 id，如 "84:5878" */
+    int16_t  cx, cy, cw, ch, cr;   /* SC_IMG：设计稿里被所在裁剪框（可圆角）裁掉的素材，按此框裁 */
+    uint8_t  has_clip;
 } sc_item_t;
 
 typedef struct {

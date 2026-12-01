@@ -6,8 +6,17 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "lvgl.h"      /* 旧头文件会带进来的 LV_LOG_* 等，proxy / logic 在用 */
 
 #define KM_CONVERT_MILE  (0.62137f)
+
+/* 量程常量（原 definition.h） */
+#define SPEED_MAX    (150)      /* 最大速度 */
+#define RPM_MAX      (199)      /* 最大转速 */
+#define POWER_MAX    (52500)    /* 最大功率 */
+#define POWER_MIN    (25500)    /* 最小功率 */
+#define ELECTRI_MAX  (100)      /* 最大续航里程 km */
+#define ANGLE_MAX    (270)      /* 最大角度 */
 
 typedef enum {
     KM_H     ,

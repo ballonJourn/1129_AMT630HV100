@@ -39,6 +39,7 @@ static int  set_idx;
 static bool in_list, in_ota, in_opt;
 static bool dvr_on;
 static bool started;
+static bool debug_hold;            /* sim 调试：PAGE= 显示的页不被轮询换回去，下一次按键解除 */
 
 static lv_obj_t *cur_obj;
 static sc_inst_t cur_inst;          /* 当前页是生成的场景时有效 */
@@ -150,6 +151,8 @@ static void refresh(bool force)
 {
     if (!started)
         return;
+    if (debug_hold && !force)
+        return;
     show(want_page(), force);
     window_manager_notify(dvr_on ? WINDOW_DVR : window_of_tab());
 }
@@ -173,6 +176,14 @@ void design_nav_start(void)
 void design_nav_relayout(void)
 {
     refresh(true);
+}
+
+/* 调试 / sim：不管当前状态，直接显示某一页（页名 = scenes 里的名字）；下一次 refresh 会按真实状态换回去，
+ * 所以只在 sim 脚本里用（PAGE=<name>），之后马上截图 */
+void design_nav_debug_show(const char *name)
+{
+    debug_hold = true;
+    show(name, true);
 }
 
 bool design_nav_active(void)
@@ -214,6 +225,7 @@ void design_nav_click(click_e click)
 {
     if (!started)
         return;
+    debug_hold = false;
     if (dvr_on)                         /* 行车记录仪、倒车是全屏叠加页：按键先不动页面（HOME 例外） */
         { if (click == CLICK_SHORT_HOME) { dvr_on = false; tab = TAB_HOME; refresh(false); } return; }
 
@@ -242,6 +254,7 @@ void design_nav_click(click_e click)
                 in_ota = true;
         } else if (tab == TAB_SETTINGS) {
             if (!in_list)        in_list = true;
+            else if (design_hooks_press(cur_name, &cur_inst)) break;
             else if (opt_page) { in_opt = true; design_hooks_opt_enter(cur_name, &cur_inst); return; }
         } else if (tab == TAB_MUSIC) {
             vehicle_call_t c;

@@ -69,8 +69,15 @@ def is_gradient(n):
     return any('GRADIENT' in f.get('type', '') for f in fills(n) + fills(n, 'strokes'))
 
 
+def has_blur(n):
+    """图层模糊 / 背景模糊（光晕）原生画不了，必须导成图；投影 / 内阴影只是修饰，原生控件不画它"""
+    return any(e.get('type') in ('LAYER_BLUR', 'BACKGROUND_BLUR') for e in (n.get('effects') or []))
+
+
 def is_complex(n):
-    return (n['type'] in VEC or n['type'] == 'INSTANCE' or bool(n.get('effects')) or is_gradient(n)
+    # 带描边的椭圆多半是圆弧（速度弧 / 电量弧；导出数据里没有弧的起止角），原生只能画整圆 -> 导成图
+    ring = n['type'] == 'ELLIPSE' and bool(fills(n, 'strokes'))
+    return (n['type'] in VEC or n['type'] == 'INSTANCE' or ring or has_blur(n) or is_gradient(n)
             or any(f.get('type') == 'IMAGE' for f in fills(n)))
 
 
@@ -113,11 +120,14 @@ def plan_page(container, parents):
     def opa_of(n, parent_opa):
         return parent_opa * (n.get('opacity', 1) if isinstance(n.get('opacity', 1), (int, float)) else 1)
 
-    def walk(n, parent_opa):
+    def walk(n, parent_opa, clip=None):
         if not n['visible']:
             return
         opa = opa_of(n, parent_opa)
         b = n['bbox']
+        if n.get('clip') and n['type'] != 'TEXT':
+            rr = n.get('radius', 0)
+            clip = (b['x'], b['y'], b['w'], b['h'], rr if isinstance(rr, (int, float)) else 0)
         r0 = n.get('render')
         if r0 and r0['w'] <= 1.5 and r0['h'] <= 1.5 and (b['w'] > 3 or b['h'] > 3):
             return   # 渲染范围几乎为 0：设计稿里实际不显示（被裁掉 / 透明）
@@ -143,6 +153,8 @@ def plan_page(container, parents):
                                   x=b['x'], y=b['y'], w=b['w'], h=b['h'],
                                   rx=r['x'], ry=r['y'], rw=r['w'], rh=r['h'],
                                   opa=round(opa, 3)))
+                if clip and (r['x'] < clip[0] - 1 or r['y'] < clip[1] - 1 or r['x'] + r['w'] > clip[0] + clip[2] + 1 or r['y'] + r['h'] > clip[1] + clip[3] + 1):
+                    items[-1]['clip'] = list(clip)   # 素材超出所在裁剪框：设计稿里被裁掉（圆角画面、光晕…）
                 return
             f = fills(n); s = fills(n, 'strokes')
             if f or s:
@@ -151,21 +163,28 @@ def plan_page(container, parents):
                                   fill=(solid(f[0]) if f and f[0].get('type') == 'SOLID' else None),
                                   stroke=(solid(s[0]) if s and s[0].get('type') == 'SOLID' else None),
                                   sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
+            for k in n['kids']:        # 组 / 框里的子形状（滑条的轨道、填充、旋钮…）逐个画
+                walk(k, opa, clip)
             return
         # 有文字：自己带填充 / 描边的框（含组件实例）就先画一个原生矩形
         if n['type'] in ('RECTANGLE', 'FRAME', 'INSTANCE', 'GROUP') and not any(f.get('type') == 'IMAGE' for f in fills(n)):
             f = fills(n)
             fill = solid(f[0]) if f and f[0].get('type') == 'SOLID' else None
             stroke = own_stroke(n)
+            # 导航项：设计稿里有的页面把「选中状态」实例的文字改成了灰色（实际没选中，也没有选中框），
+            # 组件的描边数据却还是选中样式。只有文字是高亮青色时才画渐变描边。
+            if stroke and n['type'] == 'INSTANCE' and any(st.get('type') != 'SOLID' for st in fills(n, 'strokes')):
+                if not any(x['type'] == 'TEXT' and x['visible'] and any(ff.get('color') == '#1afcfc' for ff in fills(x)) for x in sub):
+                    stroke = None
             if fill or stroke:
                 items.append(dict(kind='rect', id=n['id'], name=n['name'], shape=n['type'],
                                   x=b['x'], y=b['y'], w=b['w'], h=b['h'], radius=n.get('radius', 0),
                                   fill=fill, stroke=stroke, sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
         for k in n['kids']:
-            walk(k, opa)
+            walk(k, opa, clip)
 
     for r in build_tree(container['children'], parents):
-        walk(r, 1.0)
+        walk(r, 1.0, None)
     return items
 
 

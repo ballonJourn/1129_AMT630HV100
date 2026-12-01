@@ -55,9 +55,21 @@ static void build_one(lv_obj_t *root, const sc_item_t *it, lv_obj_t **out)
     case SC_IMG: {
         char path[200];
         snprintf(path, sizeof path, LVGL_DIR "image/%s", it->src);
-        o = lv_image_create(root);
+        lv_obj_t *parent = root;
+        int ox = it->x, oy = it->y;
+        if (it->has_clip) {                       /* 裁剪框（可圆角）：图放进去，超出的部分被裁掉 */
+            lv_obj_t *c = lv_obj_create(root);
+            lv_obj_remove_style_all(c);
+            lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_pos(c, it->cx, it->cy);
+            lv_obj_set_size(c, it->cw, it->ch);
+            lv_obj_set_style_radius(c, it->cr, 0);
+            lv_obj_set_style_clip_corner(c, true, 0);
+            parent = c; ox -= it->cx; oy -= it->cy;
+        }
+        o = lv_image_create(parent);
         lv_image_set_src(o, path);
-        lv_obj_set_pos(o, it->x, it->y);
+        lv_obj_set_pos(o, ox, oy);
         if (it->opa != 255) lv_obj_set_style_image_opa(o, it->opa, 0);
         break;
     }

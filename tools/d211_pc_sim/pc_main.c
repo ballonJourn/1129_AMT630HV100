@@ -8,7 +8,7 @@
  *
  * Scripted run (headless friendly), env SIM_SCRIPT="ms:ACTION,ms:ACTION,..." with ACTION one of
  *   UP DOWN SET SETL BACK BACKL HOME  or  SHOT=<name>   (writes $SIM_SHOT_DIR/<name>.raw)
- *   SPEED=<n>  sets the demo speed;   and  EXIT
+ *   SPEED=<n>  sets the demo speed;  PAGE=<name> shows one design page (debug);   and  EXIT
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -198,6 +198,7 @@ static int run_step(const char *a)
     else if (!strcmp(a, "BACK"))  send_key(BACK_KEY_SHORT_PR);
     else if (!strcmp(a, "BACKL")) send_key(BACK_KEY_LONG_PR);
     else if (!strcmp(a, "HOME"))  send_key(HOME_KEY_SHORT_PR);
+    else if (!strncmp(a, "PAGE=", 5)) design_nav_debug_show(a + 5);   /* 直接显示某页，仅调试 */
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);

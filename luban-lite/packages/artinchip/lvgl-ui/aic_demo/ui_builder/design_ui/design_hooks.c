@@ -54,6 +54,68 @@ static void put_id(const sc_inst_t *inst, const char *id, const char *text)
     design_scene_set_text(inst, id, text);
 }
 
+
+/* ---------- 滑条 / 进度条 / 开关（设计稿里是简单形状：轨道 + 填充 + 旋钮，不是整块图）----------
+ * 填充条两端圆角不变，只改宽度（= 轨道宽 × 比例）；旋钮跟着填充末端走。 */
+static int find_id_suffix(const sc_inst_t *inst, const char *suffix)
+{
+    size_t sl = strlen(suffix);
+    for (int i = 0; i < inst->page->n; i++) {
+        const char *id = inst->page->items[i].id;
+        size_t n = id ? strlen(id) : 0;
+        if (n >= sl && !strcmp(id + n - sl, suffix))
+            return i;
+    }
+    return -1;
+}
+
+typedef struct { const char *track, *fill, *knob, *knob_in; } slider_t;
+
+/* ratio_x1000: 0..1000；<0 表示没有有效值（填充清零，旋钮停在最左） */
+static void set_slider(const sc_inst_t *inst, const slider_t *sl, int ratio_x1000)
+{
+    int ti = find_id_suffix(inst, sl->track), fi = find_id_suffix(inst, sl->fill);
+    if (ti < 0 || fi < 0)
+        return;
+    const sc_item_t *tr = &inst->page->items[ti];
+    int fw = ratio_x1000 <= 0 ? 0 : tr->w * (ratio_x1000 > 1000 ? 1000 : ratio_x1000) / 1000;
+    if (fw > 0 && fw < tr->h) fw = tr->h;                 /* 太短时保证两端圆角完整 */
+    lv_obj_set_width(inst->objs[fi], fw > 0 ? fw : 1);
+    if (fw <= 0) lv_obj_add_flag(inst->objs[fi], LV_OBJ_FLAG_HIDDEN);
+    else         lv_obj_remove_flag(inst->objs[fi], LV_OBJ_FLAG_HIDDEN);
+    if (sl->knob) {
+        int ki = find_id_suffix(inst, sl->knob);
+        if (ki >= 0) {
+            int kx = tr->x + fw - inst->page->items[ki].w / 2;
+            if (kx < tr->x) kx = tr->x;
+            lv_obj_set_x(inst->objs[ki], kx);
+            int ni = sl->knob_in ? find_id_suffix(inst, sl->knob_in) : -1;
+            if (ni >= 0) lv_obj_set_x(inst->objs[ni], kx + (inst->page->items[ki].w - inst->page->items[ni].w) / 2);
+        }
+    }
+}
+
+static const slider_t vol_sliders[3] = {
+    { "35:4185", "35:4187", "35:4186", "35:4188" },
+    { "35:4245", "35:4246", "35:4247", "35:4248" },
+    { "35:4268", "35:4269", "35:4270", "35:4271" },
+};
+static const slider_t music_slider = { "39:14296", "39:14297", "39:14298", "39:14299" };
+static const slider_t ota_slider   = { "104:13530", "104:13529", NULL, NULL };
+
+#define TOGGLE_PILL "39:1185"
+#define TOGGLE_KNOB "39:1186"
+
+static void set_toggle(const sc_inst_t *inst, bool on)
+{
+    int pi = find_id_suffix(inst, TOGGLE_PILL), ki = find_id_suffix(inst, TOGGLE_KNOB);
+    if (pi < 0 || ki < 0)
+        return;
+    const sc_item_t *pill = &inst->page->items[pi], *knob = &inst->page->items[ki];
+    lv_obj_set_style_bg_color(inst->objs[pi], lv_color_hex(on ? 0x1afcfc : 0x56666c), 0);
+    lv_obj_set_x(inst->objs[ki], on ? knob->x : pill->x + 4);     /* 设计稿是开：旋钮在右 */
+}
+
 /* ---------- 数值格式化 ---------- */
 static void fmt_x10(char *o, size_t n, vehicle_val_t v)
 {
@@ -159,6 +221,8 @@ static void bind_music(const sc_inst_t *inst)
         put_text(inst, "Just know that I would die for you", 0, "");
     }
 
+    set_slider(inst, &music_slider, (vehicle_music_get(&m) && m.duration_s) ? (int)((uint32_t)m.position_s * 1000 / m.duration_s) : -1);
+
     vehicle_call_t c;
     if ((i = find_text(inst, "137 9611 2548", 0)) >= 0) {
         if (vehicle_call_get(&c)) {
@@ -218,6 +282,7 @@ static void bind_bt(const sc_inst_t *inst)
 {
     static const char *const ph_name[2]  = { "iphone15", "iphone16" };
     static const char *const ph_state[2] = { "已连接", "未连接" };
+    set_toggle(inst, vehicle_get_param_bluetooth() != 0);
     uint8_t cnt = vehicle_bt_paired_count();
     for (int k = 0; k < 2; k++) {
         vehicle_bt_device_t d;
@@ -240,9 +305,11 @@ static void bind_volume(const sc_inst_t *inst)
     for (int k = 0; k < 3; k++) {
         int32_t lv;
         char t[8];
-        if (vehicle_volume_get((vehicle_volume_ch_e)k, &lv)) snprintf(t, sizeof t, "%d", (int)lv);
-        else                                                 snprintf(t, sizeof t, "--");
+        bool okv = vehicle_volume_get((vehicle_volume_ch_e)k, &lv);
+        if (okv) snprintf(t, sizeof t, "%d", (int)lv);
+        else     snprintf(t, sizeof t, "--");
         put_id(inst, ids[k], t);
+        set_slider(inst, &vol_sliders[k], okv ? (int)(lv * 1000 / VEHICLE_VOLUME_MAX) : -1);
     }
 }
 
@@ -256,6 +323,7 @@ static void bind_ota(const sc_inst_t *inst)
     else
         snprintf(t, sizeof t, "--%%");
     put_text(inst, "8%", 0, t);
+    set_slider(inst, &ota_slider, (vehicle_ota_get(VEHICLE_OTA_TARGET_HMI, &o) && o.state == VEHICLE_OTA_UPGRADING) ? o.progress_pct * 10 : -1);
 }
 
 /* ---------- 设置选项页 ---------- */
@@ -311,12 +379,12 @@ static const opt_page_t *opt_find(const char *page)
 
 static int cursor;
 
-/* 高亮框 = 右侧第一个 384×76 的图（设计稿的「矩形 66」），按光标项的行位移 */
+/* 高亮框 = 右侧 384×76 的矩形（设计稿的「矩形 66」），按光标项的行位移 */
 static int find_highlight(const sc_inst_t *inst)
 {
     for (int i = 0; i < inst->page->n; i++) {
         const sc_item_t *it = &inst->page->items[i];
-        if (it->kind == SC_IMG && it->w == 384 && it->h == 76 && it->x >= 440)
+        if ((it->kind == SC_RECT || it->kind == SC_IMG) && it->w == 384 && it->h == 76 && it->x >= 440)
             return i;
     }
     return -1;
@@ -338,6 +406,18 @@ static void opt_show_cursor(const opt_page_t *p, const sc_inst_t *inst)
             lv_obj_set_y(inst->objs[hl], inst->page->items[hl].y + (ik->y - i0->y));
         }
     }
+}
+
+/* 设置里不需要选项态的「即时动作」页：蓝牙开关按 SET 直接切换。返回 true = 已处理 */
+bool design_hooks_press(const char *page, sc_inst_t *inst)
+{
+    if (!strcmp(page, "set_bt")) {
+        vehicle_set_param_bluetooth(vehicle_get_param_bluetooth() ? 0 : 1);
+        vehicle_save_param();
+        set_toggle(inst, vehicle_get_param_bluetooth() != 0);
+        return true;
+    }
+    return false;
 }
 
 bool design_hooks_has_options(const char *page)

@@ -8,6 +8,7 @@
 #ifndef AIC_LANG_H
 #define AIC_LANG_H
 #include "lvgl.h"
+#include "font/font_decl.h"
 #include "font_list.h"
 
 /* 列序 = 枚举值：translations[key][current_lang] 直接以枚举作列下标，勿调整顺序 */

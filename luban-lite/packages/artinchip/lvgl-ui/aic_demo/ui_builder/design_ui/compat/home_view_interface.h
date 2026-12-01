@@ -9,11 +9,6 @@
 #include <stdbool.h>
 #include "design_types.h"
 
-#define SPEED_MAX   (150)
-#define POWER_MAX   (52500)
-#define POWER_MIN   (25500)
-#define ELECTRI_MAX (100)
-
 /* 主界面实时数据（逻辑层每次刷新都会更新这里） */
 typedef struct {
     int      speed, power;

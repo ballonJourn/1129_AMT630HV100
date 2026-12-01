@@ -47,7 +47,7 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 自检约 2.5 秒后才接受按键。
 
 ## 新设计稿页面预览（design_ui）
-网页模式：`SIM_DESIGN14=1 bash run_web.sh`，等约 15 秒后自动切到设计稿 1.4「车辆状态」页。
+`bash run_web.sh` 默认开机约 4 秒后直接进设计稿 1.4「车辆状态」页（`SIM_OLD_UI=1` 才保留旧主页）。
 无界面截图：`bash script.sh "15000:DESIGN14,17000:SHOT=p14,17300:EXIT"`。详见
 `luban-lite/packages/artinchip/lvgl-ui/aic_demo/ui_builder/design_ui/README.md`。
 

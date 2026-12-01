@@ -235,7 +235,8 @@ int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0); setvbuf(stderr, NULL, _IONBF, 0);
     if (getenv("SIM_SCRIPT")) parse_script(getenv("SIM_SCRIPT"));
-    if (getenv("SIM_DESIGN14")) parse_script("15000:DESIGN14");   /* 开机动画 + 自检结束后自动切到新设计稿 1.4 */
+    /* 默认直接进新设计稿（旧工程的开机动画 / 自检约 3 秒，结束后立刻切走）；SIM_OLD_UI=1 才保留旧主页 */
+    if (!getenv("SIM_OLD_UI")) parse_script("4000:DESIGN14");
 
     const char *web_env = getenv("SIM_WEB");
     int web_port = web_env ? atoi(web_env) : 0;

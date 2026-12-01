@@ -1,7 +1,7 @@
 (async () => {
   // 导出设计稿页面用到的图形素材（只读）。IDS: 图层 id -> 素材签名。
   // 分批下载：每个文件约 8 MB，浏览器若拦截多个下载请点"允许"。
-  const IDS = {"104:09760": "06ce4be31b84", "104:10360": "a208ade35fc4", "104:10372": "f19297e094c7", "104:10380": "bfe2c3842944", "84:8189": "52a0cdc783bf", "84:8195": "683cf5df1183"};
+  const IDS = {};
   const BATCH_BYTES = 8 * 1024 * 1024;
   const L = (...a) => console.log('%c[导出素材]', 'color:#09f;font-weight:bold', ...a);
   const kids = n => { try { return n.children || []; } catch (e) { return []; } };

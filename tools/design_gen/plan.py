@@ -176,7 +176,8 @@ def plan_page(container, parents):
                 items.append(dict(kind='img', sig=signature(n), id=n['id'], name=n['name'],
                                   x=b['x'], y=b['y'], w=b['w'], h=b['h'],
                                   rx=r['x'], ry=r['y'], rw=r['w'], rh=r['h'],
-                                  opa=round(opa, 3)))
+                                  # 导出的 PNG 已经带上节点自己的透明度，只再叠上祖先的（否则重复变淡）
+                                  opa=round(parent_opa, 3)))
                 if role: items[-1]['role'] = role
                 if n['name'] == '指针': items[-1]['role'] = 3      # 速度指针：按车速绕中心旋转
                 if clip and (r['x'] < clip[0] - 1 or r['y'] < clip[1] - 1 or r['x'] + r['w'] > clip[0] + clip[2] + 1 or r['y'] + r['h'] > clip[1] + clip[3] + 1):
@@ -193,7 +194,8 @@ def plan_page(container, parents):
                 walk(k, opa, clip)
             return
         # 有文字：自己带填充 / 描边的框（含组件实例）就先画一个原生矩形
-        if n['type'] in ('RECTANGLE', 'FRAME', 'INSTANCE', 'GROUP') and not any(f.get('type') == 'IMAGE' for f in fills(n)):
+        full_page = b['w'] >= 1000 and b['h'] >= 500      # 整页的外层实例 / 框（设计稿里 3.2、3.3 把 3.1 整页嵌进来）的填充是白色占位，不是背景
+        if not full_page and n['type'] in ('RECTANGLE', 'FRAME', 'INSTANCE', 'GROUP') and not any(f.get('type') == 'IMAGE' for f in fills(n)):
             f = fills(n)
             fill = solid(f[0]) if f and f[0].get('type') == 'SOLID' else None
             stroke = own_stroke(n)

@@ -28,4 +28,12 @@ bool vehicle_volume_get(vehicle_volume_ch_e ch, int32_t *level);
 /** 设某路音量；0:已受理 -1:不可用/参数非法 */
 int vehicle_volume_set(vehicle_volume_ch_e ch, int32_t level);
 
+
+/* 后端：中间层接上音频通路后注册，界面和本文件都不用改（和 vehicle_bt 一样）。未注册时仍是"不可用"。 */
+typedef struct {
+    bool (*get)(vehicle_volume_ch_e ch, int32_t *level);
+    int  (*set)(vehicle_volume_ch_e ch, int32_t level);
+} vehicle_volume_backend_t;
+void vehicle_volume_register_backend(const vehicle_volume_backend_t *ops);
+
 #endif

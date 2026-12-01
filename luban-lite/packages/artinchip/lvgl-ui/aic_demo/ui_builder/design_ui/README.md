@@ -24,7 +24,19 @@
 按键：UP/DOWN = 前后一页（设置列表里是上下一项）；SET = 设置→进列表、音乐→播放暂停（来电=接听）、列表里选 OTA→升级页；
 BACK = 退一级；长按 SET = 挂断；HOME = 回主页。
 
-**沿用的业务规则**：设置页打开时车速非 0 会被强制退回主页（`logic.c`）。sim 里先 `SPEED=0` 才能进设置。
+**沿用的业务规则**：设置页打开时车速非 0 会被强制退回主页（`logic.c`）。页面环里车速非 0 时直接跳过设置标签，并在屏幕上方提示「行驶中无法进入设置」。
+sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`。
+
+## 设置页交互
+| 页 | 操作 |
+|---|---|
+| 语言 / 显示 / 时间 / 单位 / 亮度 | SET 进编辑态 → UP/DOWN 移光标 → SET 应用并 `vehicle_save_param()`；BACK 放弃 |
+| 音量 | SET 进编辑态（当前一路的行框变青色）→ UP 加 / DOWN 减 → SET 换下一路（最后一路再按 SET 退出）；BACK 退出。走 `vehicle_volume_get/set` |
+| 蓝牙 | SET 直接切换开关并落盘 |
+| OTA | 选 HMI 升级 → SET：`vehicle_ota_start()` 成功就进升级页（进度条 + 百分比，完成显示「升级完成」）；没有升级包的目标提示「没有可用的升级包」 |
+
+音量、OTA 和蓝牙一样是 proxy 层的接口 + 后端注册（`vehicle_volume_register_backend()` / `vehicle_ota_register_backend()`），
+中间层接上音频通路 / 各 ECU 升级协议后注册即可，界面不用改；未注册时音量显示 `--`。sim 里 `pc_settings_demo.c` 注册了演示后端（音量存内存，HMI 升级 8 秒走完）。
 
 ## 现状：页面怎么来的（`tools/design_gen`）
 页面不是手写坐标：`tools/design_gen` 读 MasterGo 导出的图层数据，生成每页的条目（`scenes/scene_*.c`）、字库（`fonts/`，Roboto + Noto SC 子集）和素材 PNG（`assets/image/design/a/`）。
@@ -36,7 +48,7 @@ BACK = 退一级；长按 SET = 挂断；HOME = 回主页。
 | 1.1 主页 | 按驾驶模式 / 蓝牙连接 / 来电选版本；来电页号码 + 归属地 |
 | 1.2 / 1.3 互联 | 亿联连接选版本；设备名 |
 | 1.4 车辆状态 | 9 个数据项，无效显示 `--` |
-| 2.x 设置 | 语言 / 显示 / 时间 / 单位 / 亮度：SET 进选项态 → 上下移光标 → SET 应用并 `vehicle_save_param()`，BACK 放弃；系统版本、MCU 版本；蓝牙已配对设备；音量（接口还是占位 → `--`）；OTA 升级进度 |
+| 2.x 设置 | 见下「设置页交互」；系统版本、MCU 版本；蓝牙已配对设备 |
 | 3.x 音乐 / 来电 | 歌名、歌手 · 专辑、歌词；来电号码、通话时长 |
 
 素材没到位（`assets/image/design/a/READY` 不存在）时，页面回退到整屏参考图 `design/ref/`，车辆状态回退手写版 `design_page14.c`。

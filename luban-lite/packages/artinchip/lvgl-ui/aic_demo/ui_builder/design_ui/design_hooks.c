@@ -13,6 +13,7 @@
 #include "language.h"
 #include "logic.h"
 #include "aic_ui.h"
+#include "design_page.h"
 
 #define CYAN   0x1afcfc
 #define WHITE  0xffffff
@@ -364,6 +365,35 @@ static void bind_volume(const sc_inst_t *inst)
     }
 }
 
+
+/* ---------- 音量页的编辑态：UP 加 / DOWN 减当前一路，SET 换下一路 ---------- */
+static int vol_row = -1;
+
+static void vol_focus(const sc_inst_t *inst, int row)
+{
+    for (int k = 0; k < 3; k++) {
+        char id[12];
+        snprintf(id, sizeof id, "decor%d", k);
+        lv_obj_t *o = design_scene_obj(inst, id);
+        if (!o) continue;
+        lv_obj_set_style_border_width(o, k == row ? 2 : 1, 0);
+        lv_obj_set_style_border_color(o, lv_color_hex(k == row ? CYAN : 0x0f7781), 0);
+        lv_obj_set_style_border_opa(o, k == row ? LV_OPA_COVER : 110, 0);
+    }
+}
+
+static void vol_step(const sc_inst_t *inst, int delta)
+{
+    int32_t lv;
+    if (vol_row < 0 || !vehicle_volume_get((vehicle_volume_ch_e)vol_row, &lv))
+        return;
+    lv += delta;
+    if (lv < 0) lv = 0;
+    if (lv > VEHICLE_VOLUME_MAX) lv = VEHICLE_VOLUME_MAX;
+    if (vehicle_volume_set((vehicle_volume_ch_e)vol_row, lv) == 0)
+        bind_volume(inst);
+}
+
 /* ---------- OTA 升级进度页 ---------- */
 static void bind_ota(const sc_inst_t *inst)
 {
@@ -374,7 +404,14 @@ static void bind_ota(const sc_inst_t *inst)
     else
         snprintf(t, sizeof t, "--%%");
     put_text(inst, "8%", 0, t);
-    set_slider(inst, &ota_slider, (vehicle_ota_get(VEHICLE_OTA_TARGET_HMI, &o) && o.state == VEHICLE_OTA_UPGRADING) ? o.progress_pct * 10 : -1);
+    if (vehicle_ota_get(VEHICLE_OTA_TARGET_HMI, &o)) {
+        if (o.state == VEHICLE_OTA_SUCCESS) { put_text(inst, "升级过程中不能断电。", 0, "升级完成"); put_text(inst, "8%", 0, "100%"); }
+        else if (o.state == VEHICLE_OTA_FAILED) put_text(inst, "升级过程中不能断电。", 0, "升级失败");
+    }
+    {
+        bool okg = vehicle_ota_get(VEHICLE_OTA_TARGET_HMI, &o);
+        set_slider(inst, &ota_slider, (okg && o.state == VEHICLE_OTA_UPGRADING) ? o.progress_pct * 10 : (okg && o.state == VEHICLE_OTA_SUCCESS) ? 1000 : -1);
+    }
 }
 
 /* ---------- 设置选项页 ---------- */
@@ -473,11 +510,12 @@ bool design_hooks_press(const char *page, sc_inst_t *inst)
 
 bool design_hooks_has_options(const char *page)
 {
-    return opt_find(page) != NULL;
+    return opt_find(page) != NULL || !strcmp(page, "set_volume");
 }
 
 void design_hooks_opt_enter(const char *page, sc_inst_t *inst)
 {
+    if (!strcmp(page, "set_volume")) { vol_row = 0; vol_focus(inst, vol_row); return; }
     const opt_page_t *p = opt_find(page);
     if (!p) return;
     cursor = p->get();
@@ -487,22 +525,33 @@ void design_hooks_opt_enter(const char *page, sc_inst_t *inst)
 
 void design_hooks_opt_move(const char *page, sc_inst_t *inst, int dir)
 {
+    if (!strcmp(page, "set_volume")) { vol_step(inst, -dir); return; }     /* UP(dir=-1) = 加 */
     const opt_page_t *p = opt_find(page);
     if (!p) return;
     cursor = (cursor + p->n + dir) % p->n;
     opt_show_cursor(p, inst);
 }
 
-bool design_hooks_opt_apply(const char *page, sc_inst_t *inst)
+int design_hooks_opt_apply(const char *page, sc_inst_t *inst)
 {
+    if (!strcmp(page, "set_volume")) {
+        if (++vol_row >= 3) { vol_row = -1; vol_focus(inst, -1); return DESIGN_OPT_DONE; }
+        vol_focus(inst, vol_row);
+        return DESIGN_OPT_STAY;
+    }
     const opt_page_t *p = opt_find(page);
-    if (!p) return false;
-    if (!strcmp(page, "set_ota"))
-        return cursor == 0;               /* HMI 升级 -> 进度页；其余目标还没有升级流程 */
+    if (!p) return DESIGN_OPT_DONE;
+    if (!strcmp(page, "set_ota")) {
+        static const vehicle_ota_target_e tgt[4] = { VEHICLE_OTA_TARGET_HMI, VEHICLE_OTA_TARGET_ADAS, VEHICLE_OTA_TARGET_TBOX, VEHICLE_OTA_TARGET_BMS };
+        if (vehicle_ota_start(tgt[cursor]) == 0)
+            return DESIGN_OPT_OPEN_OTA;
+        design_toast("没有可用的升级包");
+        return DESIGN_OPT_DONE;
+    }
     p->apply(cursor);
     vehicle_save_param();                 /* 设置页改参数后立即落盘（值没变中间层会判重跳过） */
     (void)inst;
-    return false;
+    return DESIGN_OPT_DONE;
 }
 
 /* ---------- 入口 ---------- */
@@ -522,7 +571,9 @@ static void bind_all(const char *page, sc_inst_t *inst)
 void design_hooks_show(const char *page, sc_inst_t *inst)
 {
     cells_state = -1;
+    vol_row = -1;
     bind_all(page, inst);
+    if (!strcmp(page, "set_volume")) vol_focus(inst, -1);
     const opt_page_t *p = opt_find(page);
     if (p) {                                     /* 选项页：高亮先放在当前值上 */
         cursor = p->get();

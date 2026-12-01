@@ -60,10 +60,10 @@ def main():
     regs = []
     for name, pg in plan['pages'].items():
         rows = []
-        for dr in decor.get(name, []):      # 面板垫在最底下
+        for di, dr in enumerate(decor.get(name, [])):      # 面板垫在最底下（id = decor0、decor1…，运行时按行高亮）
             f = dict(kind=1, align=0, opa=255, ellipse=0, has_fill=1, has_stroke=1, fill_a=dr.get('fill_a', 255), stroke_a=dr.get('stroke_a', 255), sw=dr.get('sw', 1), bi=0, size=0,
                      x=dr['x'], y=dr['y'], w=dr['w'], h=dr['h'], radius=dr.get('radius', 0), fill=hex_rgb(dr['fill']), stroke=hex_rgb(dr['stroke']), color=0,
-                     text='NULL', src='NULL', id=c_str('decor'), cx=0, cy=0, cw=0, ch=0, cr=0, has_clip=0, role=0,
+                     text='NULL', src='NULL', id=c_str('decor%d' % di), cx=0, cy=0, cw=0, ch=0, cr=0, has_clip=0, role=0,
                      grad_dir=1 if dr.get('fill2') else 0, fill2=hex_rgb(dr.get('fill2', '#000000')))
             rows.append(f)
         for it in pg['items']:

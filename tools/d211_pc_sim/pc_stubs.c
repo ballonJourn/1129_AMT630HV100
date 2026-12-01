@@ -71,7 +71,7 @@ uint8_t vehicle_tpms_ext_pair_state(uint8_t slot) { (void)slot; return 2; /* VEH
 /* demo values so the dashboard shows something */
 void sim_demo_data_init(void)
 {
-    vehicle_set_data(VEH_SPEED_CURRENT, 60);
+    vehicle_set_data(VEH_SPEED_CURRENT, 0);       /* 默认 0：设置页沿用的规则（行驶中不能停留）才进得去；网页滑块 / SPEED=<n> 调 */
     vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, 60);
     vehicle_set_data(VEH_VOLTAGE_BATTERY, 736);
     vehicle_set_data(VEH_MILEAGE_TOTAL, 830000);

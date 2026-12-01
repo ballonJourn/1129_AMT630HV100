@@ -26,6 +26,7 @@
 
 extern void sim_demo_data_init(void);
 extern void sim_bt_demo_init(void);
+extern void sim_settings_demo_init(void);
 extern int  sim_bt_demo_action(const char *a);
 extern int usr_param_init(void);
 extern int mile_param_init(void);
@@ -99,9 +100,31 @@ static void send_key(uint8_t ev)
     fprintf(stderr, "[sim] key event 0x%02x\n", ev);
 }
 
+/* 截整个显示：当前屏幕 + 顶层（lv_layer_top：提示条、故障弹窗等都画在这一层）。
+ * 只截 lv_screen_active() 会漏掉顶层，页面上的提示看不到。 */
+static lv_draw_buf_t *snapshot_all(void)
+{
+    lv_draw_buf_t *base = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    if (!base) return NULL;
+    lv_draw_buf_t *top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    if (top && top->header.w == base->header.w && top->header.h == base->header.h) {
+        for (uint32_t y = 0; y < base->header.h; y++) {
+            uint8_t *b = (uint8_t *)base->data + (size_t)y * base->header.stride;
+            const uint8_t *t = (const uint8_t *)top->data + (size_t)y * top->header.stride;
+            for (uint32_t x = 0; x < base->header.w; x++, b += 4, t += 4) {
+                unsigned a = t[3];
+                if (!a) continue;
+                for (int c = 0; c < 3; c++) b[c] = (uint8_t)((t[c] * a + b[c] * (255 - a)) / 255);
+            }
+        }
+    }
+    if (top) lv_draw_buf_destroy(top);
+    return base;
+}
+
 static void save_shot_raw(const char *path)
 {
-    lv_draw_buf_t *s = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    lv_draw_buf_t *s = snapshot_all();
     if (!s) { fprintf(stderr, "snapshot failed\n"); return; }
     FILE *f = fopen(path, "wb");
     if (!f) { perror("fopen"); lv_draw_buf_destroy(s); return; }
@@ -143,7 +166,7 @@ static int kbd_watch(void *ud, SDL_Event *e)
 static void web_capture(void)
 {
     static uint16_t fb[1024 * 600];
-    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    lv_draw_buf_t *snap = snapshot_all();
     if (!snap) return;
     uint32_t w = snap->header.w, h = snap->header.h, stride = snap->header.stride;
     if (w == 1024 && h == 600) {
@@ -235,6 +258,7 @@ int main(void)
     fprintf(stderr, "[sim] mile_param_init=%d\n", mile_param_init());
     sim_demo_data_init();
     sim_bt_demo_init();
+    sim_settings_demo_init();
     fprintf(stderr, "[sim] ui_init begin\n");
     ui_init();
     fprintf(stderr, "[sim] ui_init done\n");

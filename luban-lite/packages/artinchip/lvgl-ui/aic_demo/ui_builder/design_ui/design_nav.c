@@ -39,6 +39,7 @@ static int  set_idx;
 static bool in_list, in_ota, in_opt;
 static bool dvr_on;
 static bool started;
+static lv_timer_t *toast_timer;
 static bool debug_hold;            /* sim 调试：PAGE= 显示的页不被轮询换回去，下一次按键解除 */
 
 static lv_obj_t *cur_obj;
@@ -157,6 +158,40 @@ static void refresh(bool force)
     window_manager_notify(dvr_on ? WINDOW_DVR : window_of_tab());
 }
 
+static lv_obj_t *toast_bar, *toast_lab;
+
+static void toast_hide_cb(lv_timer_t *t)
+{
+    (void)t;
+    if (toast_bar) lv_obj_add_flag(toast_bar, LV_OBJ_FLAG_HIDDEN);
+    toast_timer = NULL;
+}
+
+/* 顶部圆角提示条（风格同设计稿来电条）；用设计稿字库，字形由 genfonts 扫本目录代码里的中文生成 */
+void design_toast(const char *text)
+{
+    if (!toast_bar) {
+        toast_bar = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(toast_bar);
+        lv_obj_set_size(toast_bar, 420, 56);
+        lv_obj_align(toast_bar, LV_ALIGN_TOP_MID, 0, 74);
+        lv_obj_remove_flag(toast_bar, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(toast_bar, 14, 0);
+        lv_obj_set_style_bg_color(toast_bar, lv_color_hex(0x3e4447), 0);       /* 设计稿来电条的底色 */
+        lv_obj_set_style_bg_opa(toast_bar, LV_OPA_COVER, 0);
+        toast_lab = lv_label_create(toast_bar);
+        lv_obj_set_style_text_color(toast_lab, lv_color_hex(0xffffff), 0);
+    }
+    lv_obj_set_style_text_font(toast_lab, design_font(22, false, text), 0);
+    lv_label_set_text(toast_lab, text);
+    lv_obj_center(toast_lab);
+    lv_obj_remove_flag(toast_bar, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(toast_bar);
+    if (toast_timer) lv_timer_delete(toast_timer);
+    toast_timer = lv_timer_create(toast_hide_cb, 1500, NULL);
+    lv_timer_set_repeat_count(toast_timer, 1);
+}
+
 static void poll_cb(lv_timer_t *t)
 {
     (void)t;
@@ -242,15 +277,23 @@ void design_nav_click(click_e click)
         if (tab == TAB_SETTINGS && in_list && !in_ota)
             set_idx = (set_idx + SET_NUM + d) % SET_NUM;
         else if (!in_ota) {
-            tab = (tab + TAB_NUM + d) % TAB_NUM;
+            int nt = (tab + TAB_NUM + d) % TAB_NUM;
+            if (nt == TAB_SETTINGS && vehicle_get_data_speed() != 0) {   /* 沿用的规则：行驶中不能停留在设置页，直接跳过并提示 */
+                design_toast("行驶中无法进入设置");
+                nt = (nt + TAB_NUM + d) % TAB_NUM;
+            }
+            tab = nt;
             in_list = false;
         }
         break;
     }
     case CLICK_SHORT_SET:
-        if (in_opt) {                                   /* 应用光标项（OTA 里选 HMI 升级会打开进度页）*/
+        if (in_opt) {                                   /* 应用光标项（OTA 开始升级会打开进度页）；音量页是切下一路 */
+            int r = design_hooks_opt_apply(cur_name, &cur_inst);
+            if (r == DESIGN_OPT_STAY)
+                return;
             in_opt = false;
-            if (design_hooks_opt_apply(cur_name, &cur_inst))
+            if (r == DESIGN_OPT_OPEN_OTA)
                 in_ota = true;
         } else if (tab == TAB_SETTINGS) {
             if (!in_list)        in_list = true;

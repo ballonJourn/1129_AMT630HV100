@@ -17,6 +17,16 @@ static int fails = 0;
 static int g_carlink_bus = 0;
 int32_t vehicle_get_data(veh_data_e id) { return id == VEH_CARLINK_CONNECTED ? g_carlink_bus : 0; }
 
+static int32_t g_vol[VEHICLE_VOLUME_CH_NUM] = { 8, 8, 10 };
+static int g_vol_set_calls, g_ota_started = -1;
+static bool be_vol_get(vehicle_volume_ch_e c, int32_t *l) { *l = g_vol[c]; return true; }
+static int  be_vol_set(vehicle_volume_ch_e c, int32_t l)  { g_vol[c] = l; g_vol_set_calls++; return 0; }
+static const vehicle_volume_backend_t VOL_BE = { be_vol_get, be_vol_set };
+static bool be_ota_get(vehicle_ota_target_e t, vehicle_ota_info_t *o) { o->has_package = (t == VEHICLE_OTA_TARGET_HMI); o->state = VEHICLE_OTA_UPGRADING; o->progress_pct = 42; return true; }
+static int  be_ota_start(vehicle_ota_target_e t) { g_ota_started = (int)t; return t == VEHICLE_OTA_TARGET_HMI ? 0 : -1; }
+static bool be_ota_ver(char *b, size_t n) { snprintf(b, n, "MCU_X"); return true; }
+static const vehicle_ota_backend_t OTA_BE = { be_ota_get, be_ota_start, be_ota_ver };
+
 int main(void)
 {
     g_carlink_bus = 0; CHECK(!vehicle_carlink_is_connected());
@@ -58,6 +68,21 @@ int main(void)
 
     /* 车距 / 角度（含义待确认） */
     int32_t v = 77; CHECK(!vehicle_adas_get_follow_distance(&v) && !vehicle_adas_get_angle(&v) && v == 77);
+
+    /* 注册后端后：音量 / OTA 走后端；越界参数被 proxy 挡住，不进后端 */
+    vehicle_volume_register_backend(&VOL_BE);
+    int32_t vlv = -1;
+    CHECK(vehicle_volume_get(VEHICLE_VOLUME_MEDIA, &vlv) && vlv == 10);
+    CHECK(vehicle_volume_set(VEHICLE_VOLUME_NAV, 3) == 0 && g_vol[VEHICLE_VOLUME_NAV] == 3 && g_vol_set_calls == 1);
+    CHECK(vehicle_volume_set(VEHICLE_VOLUME_NAV, VEHICLE_VOLUME_MAX + 1) == -1 && vehicle_volume_set(VEHICLE_VOLUME_NAV, -1) == -1 && g_vol_set_calls == 1);
+    CHECK(vehicle_volume_set((vehicle_volume_ch_e)99, 1) == -1 && !vehicle_volume_get((vehicle_volume_ch_e)99, &vlv));
+    vehicle_ota_register_backend(&OTA_BE);
+    vehicle_ota_info_t oinfo;
+    CHECK(vehicle_ota_get(VEHICLE_OTA_TARGET_HMI, &oinfo) && oinfo.has_package && oinfo.state == VEHICLE_OTA_UPGRADING && oinfo.progress_pct == 42);
+    CHECK(vehicle_ota_start(VEHICLE_OTA_TARGET_HMI) == 0 && g_ota_started == VEHICLE_OTA_TARGET_HMI);
+    CHECK(vehicle_ota_start(VEHICLE_OTA_TARGET_ADAS) == -1);
+    CHECK(vehicle_ota_start((vehicle_ota_target_e)99) == -1 && g_ota_started == VEHICLE_OTA_TARGET_ADAS);
+    memset(buf, 'x', sizeof buf); CHECK(vehicle_sys_get_mcu_version(buf, sizeof buf) && !strcmp(buf, "MCU_X"));
 
     printf(fails ? "PLACEHOLDER TESTS FAILED: %d\n" : "ALL TESTS PASSED (placeholders)\n", fails);
     return fails != 0;

@@ -15,7 +15,9 @@ extern "C" {
 #include "aic_ui.h"
 #include "ui_util.h"
 
-#define TOUCH_SCREEN
+/* 旧工程给触摸屏用的四个屏幕边缘虚拟按键（画在 lv_layer_top 上）。设计稿里没有这些按键，已关闭；
+ * 需要触摸演示时把下面这行打开。 */
+// #define TOUCH_SCREEN
 
 void custom_init();
 

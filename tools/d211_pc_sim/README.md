@@ -50,7 +50,7 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 界面是 MasterGo 设计稿（`design_ui/`，旧界面已删除），启动流程和板子一致：自检约 3 秒后进主页。
 按键走和板子相同的路径（key 回调 → button_manager 防抖 / 长短按 → design_nav）：UP/DOWN 前后切页，SET 确认，BACK 退一级，H 回主页，详见
 `luban-lite/packages/artinchip/lvgl-ui/aic_demo/ui_builder/design_ui/README.md`。
-**设置页要先把车速置 0**（沿用的业务规则：行驶中不能停在设置页）：`bash script.sh "4000:SPEED=0,..."`，网页模式里把车速滑块拖到 0。
+sim 默认车速是 0（设置页沿用的规则：行驶中不能停在设置页）；要看行驶效果用网页滑块或脚本 `SPEED=<n>`。网页里有「跳到页面」下拉框直接看设计稿任意一页。
 
 ## 单元测试
     bash tests/run_tests.sh      # proxy/vehicle_tpms（产品路径）和 proxy/vehicle_status（设计稿 1.4 接口）

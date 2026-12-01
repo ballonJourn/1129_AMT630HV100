@@ -49,4 +49,13 @@ int vehicle_ota_start(vehicle_ota_target_e target);
 /** MCU 版本字符串（如 "SS522MCU_EES_28"）；不可用返回 false，buf 置为空串 */
 bool vehicle_sys_get_mcu_version(char *buf, size_t len);
 
+
+/* 后端：中间层 / 各 ECU 的升级协议接上后注册（和 vehicle_bt 一样）。未注册时仍是"不可用"。 */
+typedef struct {
+    bool (*get)(vehicle_ota_target_e target, vehicle_ota_info_t *out);
+    int  (*start)(vehicle_ota_target_e target);
+    bool (*mcu_version)(char *buf, size_t len);
+} vehicle_ota_backend_t;
+void vehicle_ota_register_backend(const vehicle_ota_backend_t *ops);
+
 #endif

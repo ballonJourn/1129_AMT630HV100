@@ -57,6 +57,16 @@ def main():
                 continue
             size, cjk = font_size(it['text'], it['h'])
             need[(size, style_of(it['text'], size, cjk))] |= set(it['text'])
+    # 代码里写死的中文（提示、状态文字…）也要有字形：扫 design_ui/*.c 里的字符串，补进所有带汉字的字号
+    import glob, re
+    extra = set()
+    for fn in glob.glob(f'{ui}/design_ui/*.c'):
+        for lit in re.findall(r'"([^"\\\n]*)"', open(fn, encoding='utf-8').read()):
+            extra |= set(c for c in lit if ord(c) >= 0x2e80)
+    for k, chars in need.items():
+        if any(ord(c) >= 0x2e80 for c in chars) or k[0] in (20, 22, 24):
+            if k[1] == 'R':
+                chars |= extra
     # 1.4 车辆状态（手写页）也用这几个数字字号，补进去
     for k, chars in list(need.items()):
         size, st = k

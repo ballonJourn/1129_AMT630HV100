@@ -66,10 +66,14 @@ def main():
                     continue
                 f['kind'] = 0; f['src'] = c_str(f'design/a/{sig}.png')
                 rw, rh = it['rw'], it['rh']
-                if sizes[sig] and abs(sizes[sig][0] - round(rw)) <= 1 and abs(sizes[sig][1] - round(rh)) <= 1:
+                pw, ph = sizes[sig]
+                if abs(pw - round(rw)) <= 1 and abs(ph - round(rh)) <= 1:
                     f['x'], f['y'] = round(it['rx']), round(it['ry'])
-                else:
+                elif abs(pw - round(it['w'])) <= 1 and abs(ph - round(it['h'])) <= 1:
                     f['x'], f['y'] = round(it['x']), round(it['y'])
+                else:
+                    # 旋转 / 描边虚线圈等：导出的 PNG 尺寸和 bbox、渲染框都对不上，按渲染框中心居中
+                    f['x'], f['y'] = round(it['rx'] + rw / 2 - pw / 2), round(it['ry'] + rh / 2 - ph / 2)
                 f['w'], f['h'] = sizes[sig]
             elif it['kind'] == 'rect':
                 f['kind'] = 1

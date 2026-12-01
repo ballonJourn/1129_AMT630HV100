@@ -38,11 +38,12 @@ void home_page_update_current_language(void)    { design_nav_relayout(); }
 /* 主题：设计稿目前只有黑夜稿，先只记下来 */
 void global_refresh_display(display_option_e option) { (void)option; }
 
-/* ---- 语言选项 -> 系统语言（原 setting_view/language.c，菜单只提供中英文，其余回落英文） ---- */
+/* ---- 语言选项 -> 系统语言（设计稿语言页：中文 / English / ไทย，其余回落英文） ---- */
 lang_type_t language_option_to_lang_type(language_option_e o)
 {
     switch (o) {
     case LANGUAGE_CHINESE_OPTION: return AIC_LANG_CH;
+    case LANGUAGE_THAI_OPTION:    return AIC_LANG_TH;
     case LANGUAGE_ENGLISH_OPTION:
     default:                      return AIC_LANG_EN;
     }

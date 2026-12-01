@@ -7,7 +7,8 @@
  *
  * 按键（button_manager 传来）：
  *   UP / DOWN : 页面环里前后一页；在设置列表里是上下一项
- *   SET       : 设置标签→进入列表；音乐标签→播放/暂停（来电时=接听）；列表里选 OTA→升级页
+ *   SET       : 设置标签→进入列表→（有选项的页）进入选项态：上下移光标，SET 应用并落盘，BACK 放弃；
+ *               音乐标签→播放/暂停（来电时=接听）；OTA 选 HMI 升级→升级页
  *   BACK      : 退一级（升级页→列表→标签→主页）
  *   长按 SET  : 来电 / 通话时挂断
  *   HOME      : 直接回主页
@@ -18,6 +19,7 @@
 #include <string.h>
 #include "design_nav.h"
 #include "design_scene.h"
+#include "design_hooks.h"
 #include "aic_ui.h"
 #include "vehicle_data.h"
 #include "vehicle_bt.h"
@@ -35,13 +37,14 @@ static const char *const set_ref[] = {
 
 static int  tab;
 static int  set_idx;
-static bool in_list, in_ota;
+static bool in_list, in_ota, in_opt;
 static bool dvr_on;
 static bool started;
 
 static lv_obj_t *cur_obj;
 static sc_inst_t cur_inst;          /* 当前页是生成的场景时有效 */
-static char      cur_name[32];     /* "" = 车辆状态（真控件）；其余 = ref 图名 */
+static char      cur_name[32];     /* 当前页名：场景名 / ref 图名 / "status" */
+static bool      cur_live;         /* true = 当前是手写的车辆状态页（没有场景素材时的回退）*/
 static lv_timer_t *poll_timer;
 
 static const char *prefix = LVGL_IMAGE_PATH(design/ref/);
@@ -112,7 +115,7 @@ static const char *want_page(void)
     case TAB_SETTINGS:
         return in_ota ? "ota_hmi" : set_ref[set_idx];
     case TAB_STATUS:
-        return "";
+        return "status";
     default:   /* 主页：来电 > 蓝牙未连接 > 驾驶模式 */
         if (call_incoming())            return "home_call";
         if (!vehicle_bt_is_connected()) return "home_nolink";
@@ -130,22 +133,28 @@ static void show(const char *name, bool force)
         return;
 
     lv_obj_t *old = cur_obj;
-    bool old_live = (cur_name[0] == '\0') && old;
-    snprintf(cur_name, sizeof cur_name, "%s", name);
+    bool old_live = cur_live && old;
     sc_inst_t old_inst = cur_inst;
     memset(&cur_inst, 0, sizeof cur_inst);
-    const sc_page_t *sc = (name[0] && design_scenes_ready()) ? design_scene_find(name) : NULL;
+    snprintf(cur_name, sizeof cur_name, "%s", name);
+
+    const sc_page_t *sc = design_scenes_ready() ? design_scene_find(name) : NULL;
+    cur_live = false;
     if (sc) {
         cur_obj = design_page_new();
         design_scene_build(sc, cur_obj, &cur_inst);
+    } else if (!strcmp(name, "status")) {          /* 没有场景素材：回退手写的车辆状态页 */
+        cur_obj = design_page14_create();
+        cur_live = true;
     } else {
-        cur_obj = name[0] ? ref_create(name) : design_page14_create();
+        cur_obj = ref_create(name);                /* 没有场景素材：回退设计稿整屏图 */
     }
     lv_scr_load(cur_obj);
     if (old_live)       design_page14_destroy();     /* 先切屏再删旧页 */
     else if (old)       lv_obj_delete(old);
     if (old_inst.objs)  design_scene_free(&old_inst);
-    fprintf(stderr, "[design] page: %s\n", name[0] ? name : "status(live)");
+    if (cur_inst.objs)  design_hooks_show(cur_name, &cur_inst);
+    fprintf(stderr, "[design] page: %s%s\n", name, sc ? "" : (cur_live ? " (live)" : " (ref)"));
 }
 
 static void refresh(bool force)
@@ -160,6 +169,8 @@ static void poll_cb(lv_timer_t *t)
 {
     (void)t;
     refresh(false);
+    if (cur_inst.objs)
+        design_hooks_tick(cur_name, &cur_inst);
 }
 
 void design_nav_start(void)
@@ -217,10 +228,16 @@ void design_nav_click(click_e click)
     if (dvr_on)                         /* 行车记录仪、倒车是全屏叠加页：按键先不动页面（HOME 例外） */
         { if (click == CLICK_SHORT_HOME) { dvr_on = false; tab = TAB_HOME; refresh(false); } return; }
 
+    bool opt_page = (tab == TAB_SETTINGS && in_list && !in_ota && design_hooks_has_options(cur_name));
+
     switch (click) {
     case CLICK_SHORT_UP:
     case CLICK_SHORT_DOWN: {
         int d = (click == CLICK_SHORT_UP) ? -1 : 1;
+        if (in_opt) {                                   /* 选项态：移光标，不换页 */
+            design_hooks_opt_move(cur_name, &cur_inst, d);
+            return;
+        }
         if (tab == TAB_SETTINGS && in_list && !in_ota)
             set_idx = (set_idx + SET_NUM + d) % SET_NUM;
         else if (!in_ota) {
@@ -230,9 +247,13 @@ void design_nav_click(click_e click)
         break;
     }
     case CLICK_SHORT_SET:
-        if (tab == TAB_SETTINGS) {
-            if (!in_list)                in_list = true;
-            else if (set_idx == SET_OTA) in_ota = true;
+        if (in_opt) {                                   /* 应用光标项（OTA 里选 HMI 升级会打开进度页）*/
+            in_opt = false;
+            if (design_hooks_opt_apply(cur_name, &cur_inst))
+                in_ota = true;
+        } else if (tab == TAB_SETTINGS) {
+            if (!in_list)        in_list = true;
+            else if (opt_page) { in_opt = true; design_hooks_opt_enter(cur_name, &cur_inst); return; }
         } else if (tab == TAB_MUSIC) {
             vehicle_call_t c;
             if (vehicle_call_get(&c) && c.state == VEHICLE_CALL_INCOMING)
@@ -247,12 +268,17 @@ void design_nav_click(click_e click)
         break;
     case CLICK_SHORT_BACK:
     case CLICK_LONG_BACK:
+        if (in_opt) {                                   /* 放弃：高亮回到当前值 */
+            in_opt = false;
+            design_hooks_show(cur_name, &cur_inst);
+            return;
+        }
         if (in_ota)       in_ota = false;
         else if (in_list) in_list = false;
         else              tab = TAB_HOME;
         break;
     case CLICK_SHORT_HOME:
-        tab = TAB_HOME; in_list = in_ota = false;
+        tab = TAB_HOME; in_list = in_ota = in_opt = false;
         break;
     default:
         return;

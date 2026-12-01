@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """步骤 1：从 MasterGo 导出的 slices JSON 规划页面。
 
-  python3 plan.py <mastergo_slices_*.json> [out_dir=out]
+  python3 plan.py <mastergo_slices_*.json> [out_dir=out] [带 path 字段的 slices json]
 
 输出
   out/plan.json              每页按 z 序的条目：img（要导出的图形素材）/ rect（原生圆角矩形）/ text（文字）
@@ -31,14 +31,27 @@ NIGHT = {  # 黑夜稿：容器 id -> 页面名
 VEC = {'PEN', 'BOOLEAN_OPERATION', 'POLYGON', 'LINE', 'STAR'}
 
 
-def build_tree(children):
-    root, stack = [], []
+def parents_from_paths(children):
+    """用 path（名字用 " / " 连接）还原真正的父子关系。
+    注意：导出的 depth 是按 path.split(" / ") 算的，图层名本身含 " / "（Settings / Nav Item、
+    Motorcycle / Status Bar…）时 depth 会偏大，据此建树会把子图层挂到兄弟身上。path 本身没问题。"""
+    last, parent = {}, {}
     for k in children:
-        k = dict(k, kids=[])
-        while stack and stack[-1]['depth'] >= k['depth']:
-            stack.pop()
-        (stack[-1]['kids'] if stack else root).append(k)
-        stack.append(k)
+        name, path = k['name'], k['path']
+        suffix = ' / ' + name
+        ppath = path[:-len(suffix)] if path.endswith(suffix) else None
+        parent[k['id']] = last.get(ppath)
+        last[path] = k['id']
+    return parent
+
+
+def build_tree(children, parents):
+    nodes = {k['id']: dict(k, kids=[]) for k in children}
+    root = []
+    for k in children:
+        n = nodes[k['id']]
+        p = parents.get(k['id'])
+        (nodes[p]['kids'] if p in nodes else root).append(n)
     return root
 
 
@@ -79,7 +92,7 @@ def solid(f):
     return f.get('color'), int(round(255 * (f.get('alpha', 1) if 'alpha' in f else 1)))
 
 
-def plan_page(container):
+def plan_page(container, parents):
     items, eff_stack = [], []
     cx, cy = container['abs']['x'], container['abs']['y']
 
@@ -137,7 +150,7 @@ def plan_page(container):
         for k in n['kids']:
             walk(k, opa)
 
-    for r in build_tree(container['children']):
+    for r in build_tree(container['children'], parents):
         walk(r, 1.0)
     return items
 
@@ -145,14 +158,17 @@ def plan_page(container):
 def main():
     src = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else 'out'
+    paths_src = sys.argv[3] if len(sys.argv) > 3 else src   # 带 path 字段的导出（v4.0；v4.1 起为省体积不再存 path）
     os.makedirs(out, exist_ok=True)
     d = json.load(open(src))
+    pdoc = json.load(open(paths_src))
+    parents_by_container = {c['id']: parents_from_paths(c['children']) for c in pdoc['containers'] if c['children'] and 'path' in c['children'][0]}
     pages, assets = {}, {}
     for c in d['containers']:
         name = NIGHT.get(c['id'])
         if not name:
             continue
-        its = plan_page(c)
+        its = plan_page(c, parents_by_container[c['id']])
         pages[name] = dict(id=c['id'], w=c['abs']['w'], h=c['abs']['h'], origin=[c['abs']['x'], c['abs']['y']], items=its)
         for it in its:
             if it['kind'] == 'img':

@@ -28,7 +28,23 @@ NIGHT = {  # 黑夜稿：容器 id -> 页面名
     '84:5715': 'status',
     '39:14196': 'music', '43:0989': 'music_call', '43:2064': 'music_hangup',
 }
+EXPORT_INCLUDES_OWN_OPACITY = True
 VEC = {'PEN', 'BOOLEAN_OPERATION', 'POLYGON', 'LINE', 'STAR'}
+
+
+def page_name(cid, cname, pages_map):
+    """容器 id -> 页面名：外部 pages.json（{容器id: 名字}）优先，其次内置的这套 UI，最后自动命名 page_<id>"""
+    if pages_map is not None:
+        return pages_map.get(cid)
+    if USE_BUILTIN_PAGES:
+        return NIGHT.get(cid)
+    return 'page_' + re.sub(r'[^0-9A-Za-z]+', '_', cid)
+
+
+
+def parents_from_field(children):
+    """新导出（v5）每个图层直接带真实的 parent id；容器的直接子节点 parent = 容器 id（不在 nodes 里 -> 根）"""
+    return {k['id']: k.get('parent') for k in children}
 
 
 def parents_from_paths(children):
@@ -95,6 +111,14 @@ def signature(n):
     return hashlib.sha1(repr(parts).encode()).hexdigest()[:12]
 
 
+def text_style(n):
+    """文字的真实样式（MasterGo 的 textStyles）：第一段的字号 / 字体 / 字重等，取不到返回 None；字段名以导出数据为准，这里宽松地找"""
+    ts = (n.get('textRaw') or {}).get('textStyles') or n.get('textStyles')
+    if isinstance(ts, list) and ts and isinstance(ts[0], dict):
+        return ts[0]
+    return None
+
+
 def solid(f):
     return f.get('color'), int(round(255 * (f.get('alpha', 1) if 'alpha' in f else 1)))
 
@@ -136,7 +160,7 @@ def plan_page(container, parents):
             col = (st[0].get('color') or (st[0]['stops'][0]['color'] if st[0].get('stops') else '#ffffff')) if st else '#ffffff'
             items.append(dict(kind='arc', role=1 if n['name'] == '圆形 76' else 2, id=n['id'], name=n['name'],
                               cx=rr['x'] + rr['w'] / 2, cy=rr['y'] + rr['h'] / 2, d=b['w'], sw=n['strokeWeight'],
-                              color=col, opa=round(opa, 3)))
+                              color=col, opa=round(opa, 3), arcRaw=n.get('arcRaw')))
             return
         # 功率箭头条：组 593001 里是两组各 10 个箭头（灰色底 + 绿色，绿色那组被裁成 98 宽显示 6 个），逐个单独成图，按功率显示前 N 个绿色
         if n['name'] == '组 593001' and n['type'] == 'GROUP':
@@ -164,7 +188,7 @@ def plan_page(container, parents):
             items.append(dict(kind='text', id=n['id'], name=n['name'], text=n.get('text') or n['name'],
                               x=b['x'], y=b['y'], w=b['w'], h=b['h'],
                               color=(f[0].get('color') if f else '#ffffff') or '#ffffff',
-                              align=n.get('align', 'LEFT'), opa=round(opa * ta, 3)))
+                              align=n.get('align', 'LEFT'), opa=round(opa * ta, 3), style=text_style(n)))
             return
         if not has_text:
             full_bg = b['w'] >= 1000 and b['h'] >= 500 and n['type'] in ('RECTANGLE', 'FRAME', 'GROUP') \
@@ -173,11 +197,11 @@ def plan_page(container, parents):
                 return
             if any(is_complex(x) for x in sub):
                 r = n.get('render') or {'x': b['x'], 'y': b['y'], 'w': b['w'], 'h': b['h']}
-                items.append(dict(kind='img', sig=signature(n), id=n['id'], name=n['name'],
+                items.append(dict(kind='img', sig=n.get('rasterSig') or signature(n), id=n['id'], name=n['name'],
                                   x=b['x'], y=b['y'], w=b['w'], h=b['h'],
                                   rx=r['x'], ry=r['y'], rw=r['w'], rh=r['h'],
                                   # 导出的 PNG 已经带上节点自己的透明度，只再叠上祖先的（否则重复变淡）
-                                  opa=round(parent_opa, 3)))
+                                  opa=round(parent_opa if EXPORT_INCLUDES_OWN_OPACITY else opa, 3)))
                 if role: items[-1]['role'] = role
                 if n['name'] == '指针': items[-1]['role'] = 3      # 速度指针：按车速绕中心旋转
                 if clip and (r['x'] < clip[0] - 1 or r['y'] < clip[1] - 1 or r['x'] + r['w'] > clip[0] + clip[2] + 1 or r['y'] + r['h'] > clip[1] + clip[3] + 1):
@@ -216,17 +240,39 @@ def plan_page(container, parents):
     return items
 
 
+PAGES_MAP = None
+USE_BUILTIN_PAGES = False
+
+
 def main():
+    global PAGES_MAP, USE_BUILTIN_PAGES
+    if os.environ.get('PAGES_JSON'):
+        PAGES_MAP = json.load(open(os.environ['PAGES_JSON']))   # {容器id: 页面名}，下一套 UI 用
     src = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else 'out'
     paths_src = sys.argv[3] if len(sys.argv) > 3 else src   # 带 path 字段的导出（v4.0；v4.1 起为省体积不再存 path）
     os.makedirs(out, exist_ok=True)
     d = json.load(open(src))
     pdoc = json.load(open(paths_src))
-    parents_by_container = {c['id']: parents_from_paths(c['children']) for c in pdoc['containers'] if c['children'] and 'path' in c['children'][0]}
+    parents_by_container = {}
+    for c in pdoc['containers']:
+        if not c['children']:
+            continue
+        if 'parent' in c['children'][0]:
+            parents_by_container[c['id']] = parents_from_field(c['children'])
+        elif 'path' in c['children'][0]:
+            parents_by_container[c['id']] = parents_from_paths(c['children'])
+    for c in d['containers']:                       # 数据文件自己带 parent 时不需要第三个参数
+        if c['id'] not in parents_by_container and c['children'] and 'parent' in c['children'][0]:
+            parents_by_container[c['id']] = parents_from_field(c['children'])
+    USE_BUILTIN_PAGES = any(c['id'] in NIGHT for c in d['containers'])   # 认得这套 UI 的容器就只处理黑夜稿；不认得（下一套 UI）就全部自动命名
+    meta = d.get('meta', {})
+    own_opa = meta.get('exportIncludesOwnOpacity')      # True/False/None（None = 没探测出来，按这套 UI 实测的 True）
+    global EXPORT_INCLUDES_OWN_OPACITY
+    EXPORT_INCLUDES_OWN_OPACITY = True if own_opa is None else bool(own_opa)
     pages, assets = {}, {}
     for c in d['containers']:
-        name = NIGHT.get(c['id'])
+        name = page_name(c['id'], c['name'], PAGES_MAP)
         if not name:
             continue
         its = plan_page(c, parents_by_container[c['id']])

@@ -1,12 +1,30 @@
 # design_gen —— 把 MasterGo 设计稿变成 LVGL 页面
 
-流程（一次一页都不用手写坐标）：
+## 下一套 UI：只跑一个 MasterGo 脚本
 
-1. 在 MasterGo 里运行 `mastergo_js.js`（v4.2），得到 `mastergo_slices_*.json`（每个图层的位置 / 文字 / 填充 / 圆角 / 实例…）和 `mastergo_screens_*.json`（整屏参考图）。
-2. `python3 plan.py <slices.json> out` → `out/plan.json`（每页按 z 序的条目）和 `out/mastergo_export_assets.js`。
-3. 在 MasterGo 里运行 `out/mastergo_export_assets.js`，下载 `mastergo_assets_*_p*.json`（图形素材 PNG，约 145 个，按外形去重）。
-4. `python3 genfonts.py out/plan.json <ui_builder>` → 设计稿用的字库（Roboto + Noto SC 子集）。
-5. `python3 gen.py out/plan.json <ui_builder> --assets mastergo_assets_*_p*.json` → 各页 C 数据 + PNG 素材。
+**`mastergo/export_all.js`**（合并版）在 MasterGo 控制台运行一次，同一个时间戳下载几个文件：
+
+| 文件 | 内容 |
+|---|---|
+| `mastergo_layers_<页面>_<时间戳>.json` | 所有图层：**真实父 id**、层级、位置、文字（含 `textStyles` 和属性名清单）、填充 / 描边 / 圆角 / 阴影、**圆弧原始属性**（`arcRaw`）、组件名、切图框变体；每个要导成图的节点带 `rasterSig`。meta 里有 `exportIncludesOwnOpacity`（探测：导出的 PNG 是否已带节点自己的透明度）|
+| `mastergo_assets_<时间戳>_p<N>.json` | 图形素材 PNG（按外形签名去重；顶层素材的子节点也导，电量格 / 箭头串这类「一排小图」才能随数据变）|
+| `mastergo_screens_<页面>_<时间戳>.json` | 每个容器一张整屏参考图 |
+
+然后：
+
+1. `PAGES_JSON=pages.json python3 plan.py mastergo_layers_*.json out`（`pages.json` 可选：`{容器id: 页面名}`；没有就自动命名 `page_<id>`）
+2. `python3 genfonts.py out/plan.json <ui_builder>`
+3. `python3 gen.py out/plan.json <ui_builder> --assets mastergo_assets_*_p*.json`
+4. 页面里的数据绑定写在 `design_ui/design_hooks.c`（按设计稿节点 id / 占位文字找控件），导航写在 `design_nav.c`。
+
+旧的 `export_layers.js`（只导图层）、`export_assets.js` / `export_missing_assets.js`（按 plan 补导素材）仍然保留，用于只补素材的场景。
+
+（以下是这套 D211 UI 当时分步的流程，供参考。）
+
+1. `mastergo/export_layers.js` → `mastergo_slices_*.json`（图层数据）和 `mastergo_screens_*.json`（整屏参考图）。
+2. `python3 plan.py <slices.json> out [带 path 的旧导出]` → `out/plan.json` 和 `out/mastergo_export_assets.js`。
+3. 在 MasterGo 里运行 `out/mastergo_export_assets.js` 导出图形素材。
+4. `python3 genfonts.py out/plan.json <ui_builder>`，然后 `python3 gen.py out/plan.json <ui_builder> --assets ...`。
 
 分类：文字 → 原生标签；纯色矩形 / 椭圆 → 原生；含矢量 / 图片 / 渐变 / 阴影 / 实例的无文字子树 → 整节点导成 PNG。
 渲染范围为 0 的节点（设计稿里实际不显示）跳过。依赖：`pip install fonttools pillow`，`npm i lv_font_conv`。

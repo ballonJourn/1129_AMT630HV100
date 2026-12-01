@@ -17,9 +17,20 @@ def snap(v):
     return min(SNAP, key=lambda s: abs(s - v))
 
 
-def font_size(text, h):
+def real_size(style):
+    """导出数据里 textStyles 的字号（字段名宽松匹配：fontSize / size）；没有返回 None"""
+    if isinstance(style, dict):
+        for k in ('fontSize', 'font_size', 'size'):
+            v = style.get(k)
+            if isinstance(v, (int, float)) and v > 0:
+                return v
+    return None
+
+
+def font_size(text, h, style=None):
     cjk = any(ord(c) > 0x2e80 for c in text)
-    return snap(h / 1.46 if cjk else h / 1.17), cjk
+    rs = real_size(style)
+    return snap(rs if rs else (h / 1.46 if cjk else h / 1.17)), cjk
 
 
 def style_of(text, size, cjk):
@@ -55,7 +66,7 @@ def main():
         for it in pg['items']:
             if it['kind'] != 'text':
                 continue
-            size, cjk = font_size(it['text'], it['h'])
+            size, cjk = font_size(it['text'], it['h'], it.get('style'))
             need[(size, style_of(it['text'], size, cjk))] |= set(it['text'])
     # 代码里写死的中文（提示、状态文字…）也要有字形：扫 design_ui/*.c 里的字符串，补进所有带汉字的字号
     import glob, re

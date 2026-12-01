@@ -110,7 +110,7 @@ def main():
             else:
                 f['kind'] = 2
                 f['x'], f['y'], f['w'], f['h'] = [int(round(it[k])) for k in ('x', 'y', 'w', 'h')]
-                size, cjk = font_size(it['text'], it['h'])
+                size, cjk = font_size(it['text'], it['h'], it.get('style'))
                 f['size'] = size; f['bi'] = 1 if style_of(it['text'], size, cjk) == 'BI' else 0
                 f['color'] = hex_rgb(it['color']); f['text'] = c_str(it['text'])
                 f['align'] = {'CENTER': 1, 'RIGHT': 2}.get(it.get('align'), 0)

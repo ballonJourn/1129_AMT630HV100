@@ -16,7 +16,7 @@ CFLAGS="-O1 -g0 -w -fno-strict-aliasing $DEF $INC $(sdl2-config --cflags)"
 [ -n "$SIM_INC_ONLY" ] && return 0   # 被 tests/run_tests.sh source 时，只取 INC/UI/HW 等变量
 
 { find $LVR/lvgl/src -name '*.c'
-  for p in '*.c' 'custom/*.c' 'font/*.c' 'view/*.c' 'view/pop_tip_view/*.c' 'proxy/*.c' 'logic/*.c' 'design_ui/*.c' '1024x600/*.c'; do ls $UI/$p 2>/dev/null; done
+  for p in '*.c' 'custom/*.c' 'font/*.c' 'view/*.c' 'view/pop_tip_view/*.c' 'proxy/*.c' 'logic/*.c' 'design_ui/*.c' 'design_ui/fonts/*.c' 'design_ui/scenes/*.c' '1024x600/*.c'; do ls $UI/$p 2>/dev/null; done
   for f in mw/vehicle_param/vehicle_param.c mw/set_param/set_param.c mw/set_param/json_param_parse.c mw/mileage_param/mile_param.c third/json/cJSON.c third/json/json_utils.c mw/set_param/find_file_name.c mw/dashboard_state/dev_state.c; do ls $HW/$f; done
   ls "$SIM_DIR"/pc_*.c; } > srcs.txt
 echo "sources: $(wc -l < srcs.txt)"

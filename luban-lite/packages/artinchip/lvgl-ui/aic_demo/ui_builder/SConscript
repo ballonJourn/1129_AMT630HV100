@@ -25,6 +25,8 @@ src += Glob('view/pop_tip_view/*.c')
 src += Glob('proxy/*.c')
 src += Glob('logic/*.c')
 src += Glob('design_ui/*.c')
+src += Glob('design_ui/fonts/*.c')
+src += Glob('design_ui/scenes/*.c')
 src += Glob(UI_RES_DIR + '/*.c')
 
 list = os.listdir(cwd)

@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "design_nav.h"
+#include "design_scene.h"
 #include "aic_ui.h"
 #include "vehicle_data.h"
 #include "vehicle_bt.h"
@@ -39,10 +40,23 @@ static bool dvr_on;
 static bool started;
 
 static lv_obj_t *cur_obj;
+static sc_inst_t cur_inst;          /* 当前页是生成的场景时有效 */
 static char      cur_name[32];     /* "" = 车辆状态（真控件）；其余 = ref 图名 */
 static lv_timer_t *poll_timer;
 
 static const char *prefix = LVGL_IMAGE_PATH(design/ref/);
+
+/* 生成的场景要用到导出的素材（assets/image/design/a/）；素材没到位时（目录里没有 READY 标记）回退参考整屏图 */
+static bool design_scenes_ready(void)
+{
+    static int ready = -1;
+    if (ready < 0) {
+        lv_fs_file_t f;
+        ready = (lv_fs_open(&f, LVGL_DIR "image/design/a/READY", LV_FS_MODE_RD) == LV_FS_RES_OK);
+        if (ready) lv_fs_close(&f);
+    }
+    return ready;
+}
 
 static lv_obj_t *ref_create(const char *name)
 {
@@ -118,10 +132,19 @@ static void show(const char *name, bool force)
     lv_obj_t *old = cur_obj;
     bool old_live = (cur_name[0] == '\0') && old;
     snprintf(cur_name, sizeof cur_name, "%s", name);
-    cur_obj = name[0] ? ref_create(name) : design_page14_create();
+    sc_inst_t old_inst = cur_inst;
+    memset(&cur_inst, 0, sizeof cur_inst);
+    const sc_page_t *sc = (name[0] && design_scenes_ready()) ? design_scene_find(name) : NULL;
+    if (sc) {
+        cur_obj = design_page_new();
+        design_scene_build(sc, cur_obj, &cur_inst);
+    } else {
+        cur_obj = name[0] ? ref_create(name) : design_page14_create();
+    }
     lv_scr_load(cur_obj);
     if (old_live)       design_page14_destroy();     /* 先切屏再删旧页 */
     else if (old)       lv_obj_delete(old);
+    if (old_inst.objs)  design_scene_free(&old_inst);
     fprintf(stderr, "[design] page: %s\n", name[0] ? name : "status(live)");
 }
 

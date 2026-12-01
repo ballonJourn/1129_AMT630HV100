@@ -1,0 +1,155 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "design_scene.h"
+#include "aic_ui.h"
+#include "font_list.h"
+
+extern const lv_font_t c_thai_22;
+
+static bool has_thai(const char *s)
+{
+    for (; s && *s; s++)
+        if ((uint8_t)*s == 0xE0 && ((uint8_t)s[1] == 0xB8 || (uint8_t)s[1] == 0xB9))
+            return true;
+    return false;
+}
+
+const lv_font_t *design_font(int size, bool bi, const char *text)
+{
+    if (has_thai(text))
+        return &c_thai_22;
+    const lv_font_t *best = NULL;
+    int best_d = 1 << 30;
+    for (int i = 0; i < design_font_table_n; i++) {
+        const design_font_t *f = &design_font_table[i];
+        if ((f->bi != 0) != bi && !(bi == false && f->bi == 0))
+            continue;
+        int d = abs(f->size - size);
+        if (d < best_d) { best_d = d; best = f->font; }
+    }
+    if (!best) {    /* 没有这种样式：退回常规体 */
+        for (int i = 0; i < design_font_table_n; i++) {
+            int d = abs(design_font_table[i].size - size);
+            if (!design_font_table[i].bi && d < best_d) { best_d = d; best = design_font_table[i].font; }
+        }
+    }
+    return best;
+}
+
+/* 文字按设计稿的对齐方式放：左对齐固定 x，居中 / 右对齐按框宽算；竖直在框里居中 */
+static void place_text(lv_obj_t *l, const sc_item_t *it)
+{
+    lv_obj_update_layout(l);
+    int lw = lv_obj_get_width(l), lh = lv_obj_get_height(l);
+    int x = it->x;
+    if (it->align == SC_CENTER)      x = it->x + (it->w - lw) / 2;
+    else if (it->align == SC_RIGHT)  x = it->x + it->w - lw;
+    lv_obj_set_pos(l, x, it->y + (it->h - lh) / 2);
+}
+
+static void build_one(lv_obj_t *root, const sc_item_t *it, lv_obj_t **out)
+{
+    lv_obj_t *o = NULL;
+    switch (it->kind) {
+    case SC_IMG: {
+        char path[200];
+        snprintf(path, sizeof path, LVGL_DIR "image/%s", it->src);
+        o = lv_image_create(root);
+        lv_image_set_src(o, path);
+        lv_obj_set_pos(o, it->x, it->y);
+        if (it->opa != 255) lv_obj_set_style_image_opa(o, it->opa, 0);
+        break;
+    }
+    case SC_RECT:
+        o = lv_obj_create(root);
+        lv_obj_remove_style_all(o);
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(o, it->x, it->y);
+        lv_obj_set_size(o, it->w, it->h);
+        lv_obj_set_style_radius(o, it->ellipse ? LV_RADIUS_CIRCLE : it->radius, 0);
+        if (it->has_fill) {
+            lv_obj_set_style_bg_color(o, lv_color_hex(it->fill), 0);
+            lv_obj_set_style_bg_opa(o, (uint32_t)it->fill_a * it->opa / 255, 0);
+        }
+        if (it->has_stroke && it->sw) {
+            lv_obj_set_style_border_width(o, it->sw, 0);
+            lv_obj_set_style_border_color(o, lv_color_hex(it->stroke), 0);
+            lv_obj_set_style_border_opa(o, (uint32_t)it->stroke_a * it->opa / 255, 0);
+        }
+        break;
+    case SC_TEXT:
+        o = lv_label_create(root);
+        lv_label_set_text(o, it->text);
+        lv_obj_set_style_text_font(o, design_font(it->size, it->bi, it->text), 0);
+        lv_obj_set_style_text_color(o, lv_color_hex(it->color), 0);
+        if (it->opa != 255) lv_obj_set_style_text_opa(o, it->opa, 0);
+        place_text(o, it);
+        break;
+    }
+    *out = o;
+}
+
+void design_scene_build(const sc_page_t *p, lv_obj_t *root, sc_inst_t *inst)
+{
+    inst->page = p;
+    inst->root = root;
+    inst->objs = (lv_obj_t **)calloc((size_t)p->n, sizeof(lv_obj_t *));
+    for (int i = 0; i < p->n; i++)
+        build_one(root, &p->items[i], &inst->objs[i]);
+}
+
+void design_scene_free(sc_inst_t *inst)
+{
+    free(inst->objs);
+    inst->objs = NULL;
+    inst->page = NULL;
+    inst->root = NULL;
+}
+
+int design_scene_index(const sc_inst_t *inst, const char *id)
+{
+    if (!inst || !inst->page)
+        return -1;
+    for (int i = 0; i < inst->page->n; i++)
+        if (inst->page->items[i].id && !strcmp(inst->page->items[i].id, id))
+            return i;
+    return -1;
+}
+
+lv_obj_t *design_scene_obj(const sc_inst_t *inst, const char *id)
+{
+    int i = design_scene_index(inst, id);
+    return i < 0 ? NULL : inst->objs[i];
+}
+
+void design_scene_set_text(const sc_inst_t *inst, const char *id, const char *text)
+{
+    int i = design_scene_index(inst, id);
+    if (i < 0 || inst->page->items[i].kind != SC_TEXT)
+        return;
+    lv_obj_t *o = inst->objs[i];
+    lv_label_set_text(o, text);
+    lv_obj_set_style_text_font(o, design_font(inst->page->items[i].size, inst->page->items[i].bi, text), 0);
+    place_text(o, &inst->page->items[i]);
+}
+
+void design_scene_set_visible(const sc_inst_t *inst, const char *id, bool visible)
+{
+    lv_obj_t *o = design_scene_obj(inst, id);
+    if (!o) return;
+    if (visible) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else         lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+void design_scene_set_text_color(const sc_inst_t *inst, const char *id, uint32_t rgb)
+{
+    lv_obj_t *o = design_scene_obj(inst, id);
+    if (o) lv_obj_set_style_text_color(o, lv_color_hex(rgb), 0);
+}
+
+void design_scene_set_x(const sc_inst_t *inst, const char *id, int x)
+{
+    lv_obj_t *o = design_scene_obj(inst, id);
+    if (o) lv_obj_set_x(o, x);
+}

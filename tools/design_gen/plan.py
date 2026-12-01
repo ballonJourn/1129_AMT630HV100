@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""步骤 1：从 MasterGo 导出的 slices JSON 规划页面。
+
+  python3 plan.py <mastergo_slices_*.json> [out_dir=out]
+
+输出
+  out/plan.json              每页按 z 序的条目：img（要导出的图形素材）/ rect（原生圆角矩形）/ text（文字）
+  out/mastergo_export_assets.js   在 MasterGo 控制台运行，导出 plan 里所有素材的 PNG（只读）
+
+分类规则（每页自上而下遍历，隐藏的跳过）：
+  TEXT                       -> text（原生标签）
+  子树里没有文字：
+    整屏背景矩形              -> 跳过（用页面背景渐变）
+    含矢量 / 图片填充 / 渐变 / 阴影 / 实例  -> img（整节点导成 PNG）
+    其余（纯色矩形 / 椭圆）    -> rect
+  子树里有文字                -> 向下递归；自己是纯色 / 描边框就先画一个 rect
+素材按「子树签名」去重：外形完全相同的只导一次。
+"""
+import json, sys, os, hashlib, re
+
+NIGHT = {  # 黑夜稿：容器 id -> 页面名
+    '84:8135': 'home_comfort', '80:01999': 'home_eco', '80:01378': 'home_sport',
+    '80:02427': 'home_nolink', '80:02782': 'home_call',
+    '84:5376': 'link_wait', '84:5559': 'link_nav', '84:6005': 'reverse', '84:6173': 'dvr',
+    '88:5015': 'set_lang', '24:02189': 'set_volume', '35:5151': 'set_bt', '39:1883': 'set_display',
+    '39:2364': 'set_time', '43:5511': 'set_unit', '43:5891': 'set_bright', '43:7689': 'set_system',
+    '104:09998': 'set_ota', '104:12012': 'set_fault', '104:13176': 'ota_hmi',
+    '84:5715': 'status',
+    '39:14196': 'music', '43:0989': 'music_call', '43:2064': 'music_hangup',
+}
+VEC = {'PEN', 'BOOLEAN_OPERATION', 'POLYGON', 'LINE', 'STAR'}
+
+
+def build_tree(children):
+    root, stack = [], []
+    for k in children:
+        k = dict(k, kids=[])
+        while stack and stack[-1]['depth'] >= k['depth']:
+            stack.pop()
+        (stack[-1]['kids'] if stack else root).append(k)
+        stack.append(k)
+    return root
+
+
+def subtree(n):
+    yield n
+    for c in n['kids']:
+        yield from subtree(c)
+
+
+def fills(n, key='fills'):
+    return [f for f in (n.get(key) or []) if isinstance(f, dict) and f.get('visible', True) is not False]
+
+
+def is_gradient(n):
+    return any('GRADIENT' in f.get('type', '') for f in fills(n) + fills(n, 'strokes'))
+
+
+def is_complex(n):
+    return (n['type'] in VEC or n['type'] == 'INSTANCE' or bool(n.get('effects')) or is_gradient(n)
+            or any(f.get('type') == 'IMAGE' for f in fills(n)))
+
+
+def signature(n):
+    """子树外形签名：相对节点原点的 (类型, 位置, 尺寸, 填充, 描边, 圆角, 透明度)，忽略名字和 id"""
+    ox, oy = n['bbox']['x'], n['bbox']['y']
+    parts = []
+    for x in subtree(n):
+        if not x['visible']:
+            continue
+        b = x['bbox']
+        parts.append((x['type'], round(b['x'] - ox, 1), round(b['y'] - oy, 1), round(b['w'], 1), round(b['h'], 1),
+                      json.dumps(x.get('fills'), sort_keys=True), json.dumps(x.get('strokes'), sort_keys=True),
+                      x.get('radius'), x.get('opacity'), json.dumps(x.get('effects'), sort_keys=True)))
+    return hashlib.sha1(repr(parts).encode()).hexdigest()[:12]
+
+
+def solid(f):
+    return f.get('color'), int(round(255 * (f.get('alpha', 1) if 'alpha' in f else 1)))
+
+
+def plan_page(container):
+    items, eff_stack = [], []
+    cx, cy = container['abs']['x'], container['abs']['y']
+
+    def opa_of(n, parent_opa):
+        return parent_opa * (n.get('opacity', 1) if isinstance(n.get('opacity', 1), (int, float)) else 1)
+
+    def walk(n, parent_opa):
+        if not n['visible']:
+            return
+        opa = opa_of(n, parent_opa)
+        b = n['bbox']
+        r0 = n.get('render')
+        if r0 and r0['w'] <= 1.5 and r0['h'] <= 1.5 and (b['w'] > 3 or b['h'] > 3):
+            return   # 渲染范围几乎为 0：设计稿里实际不显示（被裁掉 / 透明）
+        sub = list(subtree(n))
+        has_text = any(x['type'] == 'TEXT' and x['visible'] for x in sub)
+
+        if n['type'] == 'TEXT':
+            f = fills(n)
+            ta = (f[0].get('alpha', 1) if f else 1)
+            items.append(dict(kind='text', id=n['id'], name=n['name'], text=n.get('text') or n['name'],
+                              x=b['x'], y=b['y'], w=b['w'], h=b['h'],
+                              color=(f[0].get('color') if f else '#ffffff') or '#ffffff',
+                              align=n.get('align', 'LEFT'), opa=round(opa * ta, 3)))
+            return
+        if not has_text:
+            full_bg = b['w'] >= 1000 and b['h'] >= 500 and n['type'] in ('RECTANGLE', 'FRAME', 'GROUP') \
+                and not any(f.get('type') == 'IMAGE' for x in sub for f in fills(x))
+            if full_bg or n['name'] == 'bg':
+                return
+            if any(is_complex(x) for x in sub):
+                r = n.get('render') or {'x': b['x'], 'y': b['y'], 'w': b['w'], 'h': b['h']}
+                items.append(dict(kind='img', sig=signature(n), id=n['id'], name=n['name'],
+                                  x=b['x'], y=b['y'], w=b['w'], h=b['h'],
+                                  rx=r['x'], ry=r['y'], rw=r['w'], rh=r['h'],
+                                  opa=round(opa, 3)))
+                return
+            f = fills(n); s = fills(n, 'strokes')
+            if f or s:
+                items.append(dict(kind='rect', id=n['id'], name=n['name'], shape=n['type'],
+                                  x=b['x'], y=b['y'], w=b['w'], h=b['h'], radius=n.get('radius', 0),
+                                  fill=(solid(f[0]) if f and f[0].get('type') == 'SOLID' else None),
+                                  stroke=(solid(s[0]) if s and s[0].get('type') == 'SOLID' else None),
+                                  sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
+            return
+        # 有文字：自己是纯色 / 描边的框就先画一个
+        if n['type'] in ('RECTANGLE', 'FRAME') and not is_complex(n):
+            f = fills(n); s = fills(n, 'strokes')
+            if (f and f[0].get('type') == 'SOLID') or s:
+                items.append(dict(kind='rect', id=n['id'], name=n['name'], shape=n['type'],
+                                  x=b['x'], y=b['y'], w=b['w'], h=b['h'], radius=n.get('radius', 0),
+                                  fill=(solid(f[0]) if f and f[0].get('type') == 'SOLID' else None),
+                                  stroke=(solid(s[0]) if s and s[0].get('type') == 'SOLID' else None),
+                                  sw=n.get('strokeWeight', 0), opa=round(opa, 3)))
+        for k in n['kids']:
+            walk(k, opa)
+
+    for r in build_tree(container['children']):
+        walk(r, 1.0)
+    return items
+
+
+def main():
+    src = sys.argv[1]
+    out = sys.argv[2] if len(sys.argv) > 2 else 'out'
+    os.makedirs(out, exist_ok=True)
+    d = json.load(open(src))
+    pages, assets = {}, {}
+    for c in d['containers']:
+        name = NIGHT.get(c['id'])
+        if not name:
+            continue
+        its = plan_page(c)
+        pages[name] = dict(id=c['id'], w=c['abs']['w'], h=c['abs']['h'], origin=[c['abs']['x'], c['abs']['y']], items=its)
+        for it in its:
+            if it['kind'] == 'img':
+                assets.setdefault(it['sig'], dict(id=it['id'], name=it['name'], w=it['w'], h=it['h'], uses=0))['uses'] += 1
+    json.dump(dict(pages=pages, assets=assets), open(f'{out}/plan.json', 'w'), ensure_ascii=False)
+    ids = {a['id']: sig for sig, a in assets.items()}
+    js = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'export_assets.js.tpl'), encoding='utf-8').read()
+    open(f'{out}/mastergo_export_assets.js', 'w', encoding='utf-8').write(js.replace('__IDS__', json.dumps(ids)))
+    n_items = sum(len(p['items']) for p in pages.values())
+    print(f'{len(pages)} 页, {n_items} 条, 素材 {len(assets)} 个 (像素 {sum(a["w"]*a["h"] for a in assets.values()):.0f})')
+
+
+if __name__ == '__main__':
+    main()

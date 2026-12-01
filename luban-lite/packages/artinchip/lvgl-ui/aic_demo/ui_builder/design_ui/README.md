@@ -2,7 +2,7 @@
 
 | 设计稿 | 文件 | 状态 |
 |---|---|---|
-| 1.4 车辆状态 | `design_page14.c` | 布局、数据、刷新已做；**摩托车图和 3 个图标素材待补**（见下） |
+| 1.4 车辆状态 | `design_page14.c` | 布局、数据、刷新、素材都已做（sim 里与设计稿对照基本一致） |
 
 ## 预览（PC 模拟器）
     cd tools/d211_pc_sim && bash build.sh && bash link.sh
@@ -10,9 +10,9 @@
     python3 raw2png.py /tmp/sim_shots/p14.raw p14.png
 网页模式里目前没有切换入口（只有脚本动作 `DESIGN14`）。
 
-## 待补素材（`1024x600/assets/image/design/`）
-`scooter_1_4.png`（535×357）、`icon_battery_v.png`、`icon_battery.png`、`icon_temp.png`（各 48×48）。
-在 MasterGo 里运行 `mastergo_export_nodes.js` 导出 JSON，转成 PNG 放进该目录；文件缺失时这几处是空白，页面其余部分正常。
+## 素材（`1024x600/assets/image/design/`）
+`scooter_1_4.png`（535×357）、`icon_battery_v.png`、`icon_battery.png`、`icon_temp.png`（各 48×48）由 `mastergo_export_nodes.js` 按图层 id 导出；
+`status_bar_dark.png`、`dock_dark.png`、`dock_taiya_p.png` 来自切图。
 
 ## 已知简化
 - 数字是正体（设计稿斜体，现有字库没有斜体）；数字字号受限于现有字库（41 / 36）。

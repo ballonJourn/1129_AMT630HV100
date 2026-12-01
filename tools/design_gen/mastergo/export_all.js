@@ -209,6 +209,8 @@
       return { png: toBase64(data), raw: data };
     } catch (e) {
       const msg = String(e && e.message || e);
+      if (/transparent or invisible/i.test(msg))            // 这个图层本身导不出东西（全透明 / 不可见）：节点的问题，不是导出故障
+        return { error: msg, empty: true };
       firstErr = firstErr || msg;
       if (++fails >= CFG.STOP_AFTER_FAILS) { exportOff = true; W('连续导出失败，停止导出图片。原因：' + msg); }
       return { error: msg };
@@ -217,19 +219,28 @@
 
   // 探测：导出的 PNG 是否已经带了节点自己的透明度。找一个叶子矩形（纯色、不透明度 0.05~0.95）导出，读中心像素的 alpha。
   async function probeOwnOpacity(allRecs) {
+    const notes = [];
     try {
-      const cand = allRecs.find(r => r.kidsRec.length === 0 && r.opacity !== undefined && r.opacity > 0.05 && r.opacity < 0.95
-        && r.bbox.w >= 4 && r.bbox.h >= 4 && isPaintArr(r.fills).length === 1 && r.fills[0].type === 'SOLID' && !r.fills[0].alpha && !isPaintArr(r.strokes).length && !(r.effects || []).length);
-      if (!cand) return { value: null, note: '没找到合适的探测节点' };
-      const res = await exportPng(cand.node, 1);
-      if (!res.png) return { value: null, note: '探测导出失败' };
-      const blob = new Blob([res.raw], { type: 'image/png' });
-      const bmp = await createImageBitmap(blob);
-      const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-      const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
-      const a = cx.getImageData(Math.floor(bmp.width / 2), Math.floor(bmp.height / 2), 1, 1).data[3] / 255;
-      return { value: Math.abs(a - cand.opacity) < 0.08 ? true : (a > 0.95 ? false : null), alpha: r2(a), nodeOpacity: cand.opacity, node: cand.id };
-    } catch (e) { return { value: null, note: String(e && e.message || e) }; }
+      const cands = allRecs.filter(r => r.visible && r.kidsRec.length === 0 && r.opacity !== undefined && r.opacity > 0.05 && r.opacity < 0.95
+        && r.bbox.w >= 4 && r.bbox.h >= 4 && isPaintArr(r.fills).length === 1 && r.fills[0].type === 'SOLID' && !r.fills[0].alpha
+        && !isPaintArr(r.strokes).length && !(r.effects || []).length).slice(0, 12);
+      if (!cands.length) return { value: null, note: '没找到合适的探测节点' };
+      for (const cand of cands) {
+        const res = await exportPng(cand.node, 1);
+        if (!res.png) { notes.push(cand.id + ': ' + res.error); continue; }
+        const bmp = await createImageBitmap(new Blob([res.raw], { type: 'image/png' }));
+        const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+        const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
+        // 取节点中心附近几个点里最不透明的一个（中心可能正好是镂空）
+        let a = 0;
+        for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]])
+          a = Math.max(a, cx.getImageData(Math.min(bmp.width - 1, Math.floor(bmp.width * fx)), Math.min(bmp.height - 1, Math.floor(bmp.height * fy)), 1, 1).data[3] / 255);
+        if (a < 0.02) { notes.push(cand.id + ': 导出的图是全透明'); continue; }            // 没有像素，不能据此判断
+        const value = Math.abs(a - cand.opacity) < 0.08 ? true : (a > 0.95 ? false : null);
+        return { value, alpha: r2(a), nodeOpacity: cand.opacity, node: cand.id, tried: notes.length + 1 };
+      }
+      return { value: null, note: '候选都没法判断', notes };
+    } catch (e) { return { value: null, note: String(e && e.message || e), notes }; }
   }
 
   function makeDownloader(stamp) {
@@ -403,6 +414,7 @@
 
     // 素材 PNG（分批下载）
     let part = 1, cur = [], curBytes = 0, ok = 0, bad = 0, n = 0;
+    const emptyAssets = [];                 // 导出时提示「透明或不可见」的素材签名（设计稿里实际不显示，下游跳过即可）
     const flush = async () => {
       if (!cur.length) return;
       const t = JSON.stringify({ part, assets: cur });
@@ -419,7 +431,8 @@
         cur.push({ sig, id: a.id, name: a.name, role: a.role, bw: b.width, bh: b.height, png: res.png });
         curBytes += res.png.length; ok++;
         if (curBytes >= CFG.BATCH_BYTES) await flush();
-      } else bad++;
+      } else if (res.empty) emptyAssets.push(sig);
+      else bad++;
       if (n % 25 === 0 || n === assets.size) L(`第5步：素材 ${n} / ${assets.size}`);
     }
     await flush();
@@ -437,7 +450,9 @@
       download(st, `mastergo_screens_${page.name}_${stamp}.json`);
       L(`已下载整屏图（约 ${(st.length / 1048576).toFixed(1)} MB）`);
     }
-    L(`完成：图层 ${allRecs.length}，素材成功 ${ok} / 失败 ${bad}，整屏图 ${screensOk} / ${containers.length}。`
+    // 空素材清单追加成单独一个小文件（图层数据已经下载过了，不再重写）
+    if (emptyAssets.length) download(JSON.stringify({ stamp, emptyAssets }), `mastergo_empty_assets_${stamp}.json`);
+    L(`完成：图层 ${allRecs.length}，素材成功 ${ok} / 空（透明或不可见，已记录）${emptyAssets.length} / 失败 ${bad}，整屏图 ${screensOk} / ${containers.length}。`
       + (bad ? ' 有素材没导出成功，原因：' + firstErr : ''));
     window.__mgDump = layersOut;
   } catch (e) {

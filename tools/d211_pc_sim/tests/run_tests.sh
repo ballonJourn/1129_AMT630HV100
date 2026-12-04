@@ -21,4 +21,5 @@ XD=""                      run placeholders "$T/test_placeholders.c" \
 XD=""                      run key_inject "$T/test_key_inject.c" "$HW/mw/key_module/key_inject.c"
 XD=""                      run design_lamp "$T/test_design_lamp.c"
 XD=""                      run design_clock "$T/test_design_clock.c" "$UI/proxy/vehicle_time.c"
+XD=""                      run design_mode "$T/test_design_mode.c"
 rm -rf "$OUT"; exit $rc

@@ -196,3 +196,16 @@ void design_scene_set_x(const sc_inst_t *inst, const char *id, int x)
     lv_obj_t *o = design_scene_obj(inst, id);
     if (o) lv_obj_set_x(o, x);
 }
+
+void design_scene_restyle_text(const sc_inst_t *inst, int idx, const sc_item_t *donor)
+{
+    lv_obj_t *o;
+    if (!inst || !inst->objs || !donor || donor->kind != SC_TEXT || idx < 0 || idx >= inst->page->n) return;
+    o = inst->objs[idx];
+    if (!o || inst->page->items[idx].kind != SC_TEXT) return;
+    lv_label_set_text(o, donor->text);
+    lv_obj_set_style_text_font(o, design_font(donor->size, donor->bi, donor->text), 0);
+    lv_obj_set_style_text_color(o, lv_color_hex(donor->color), 0);
+    lv_obj_set_style_text_opa(o, donor->opa, 0);
+    place_text(o, donor);
+}

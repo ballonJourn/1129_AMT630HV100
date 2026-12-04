@@ -260,6 +260,7 @@ static int run_step(const char *a)
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
     else if (!strncmp(a, "LAMP=", 5) && sim_lamp(a + 5) == 0) { }
     else if (!strncmp(a, "TIME=", 5)) sim_time(a + 5);
+    else if (!strncmp(a, "MODE=", 5)) vehicle_set_data(VEH_DRIVE_MODE, !strcmp(a + 5, "eco") ? 1 : !strcmp(a + 5, "sport") ? 2 : 0);
     else if (!strncmp(a, "TFMT=", 5)) vehicle_set_param_time_format(atoi(a + 5) == 24 ? 1 : 0);
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);

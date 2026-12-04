@@ -17,6 +17,7 @@
 #include "design_page.h"
 #include "design_lamp.h"
 #include "design_clock.h"
+#include "design_mode.h"
 
 #define CYAN   0x1afcfc
 #define WHITE  0xffffff
@@ -354,6 +355,47 @@ static void bind_telltales(const sc_inst_t *inst)
         show_obj(strip_obj[i], design_lamp_lit(check, lamp_value(strip_icons[i].lamp)));
 }
 
+
+/* ---------- 模式条 P / E / C / S / R ----------
+ * 设计稿里模式条是 5 个位置：被选中的字母放中间（字号 40、不透明），其余的靠两边。
+ * ECO / 舒适 / 运动 各有一页摆好了；"蓝牙未连接"和"来电"两个变体只有一种摆法（固定选中 C），
+ * 不管真实驾驶模式是什么，板子上没有蓝牙后端时主页永远是"蓝牙未连接"那页，模式条就永远显示 C。
+ * 这里把当前驾驶模式对应页的 5 个位置照搬过来（内容 / 字号 / 位置 / 透明度）。
+ * 5 个位置 = 页面里单字符 P/E/C/S/R、且 id 不带 "/" 的文字（带 "/" 的是顶栏驻车灯里的 P）。 */
+#define MODE_SLOTS 5
+static int mode_row_state = -1;
+
+static int mode_slots(const sc_page_t *p, int idx[MODE_SLOTS])
+{
+    int n = 0;
+    for (int i = 0; i < p->n; i++) {
+        const sc_item_t *it = &p->items[i];
+        if (it->kind != SC_TEXT || !it->text || !it->id || strchr(it->id, '/')) continue;
+        if (it->text[0] && !it->text[1] && strchr("PECSR", it->text[0])) {
+            if (n < MODE_SLOTS) idx[n] = i;
+            n++;
+        }
+    }
+    return n;
+}
+
+static void bind_mode_row(const sc_inst_t *inst)
+{
+    const char *name = inst->page->name;
+    if (!name || (strcmp(name, "home_nolink") && strcmp(name, "home_call")))
+        return;                                   /* ECO / 舒适 / 运动 页本身就是按模式摆好的 */
+
+    int mode = (int)vehicle_get_data_mode_index();
+    if (mode == mode_row_state) return;
+
+    const sc_page_t *donor = design_scene_find(design_mode_page(mode));
+    int di[MODE_SLOTS], pi[MODE_SLOTS];
+    if (!donor || mode_slots(donor, di) != MODE_SLOTS || mode_slots(inst->page, pi) != MODE_SLOTS) return;
+    for (int k = 0; k < MODE_SLOTS; k++)
+        design_scene_restyle_text(inst, pi[k], &donor->items[di[k]]);
+    mode_row_state = mode;
+}
+
 static void bind_common(const sc_inst_t *inst)
 {
     char t[40];
@@ -379,6 +421,7 @@ static void bind_common(const sc_inst_t *inst)
     bind_gauge(inst);
     bind_chevrons(inst);
     bind_telltales(inst);
+    bind_mode_row(inst);
 
     /* 主页 / 互联页圆盘里的当前歌曲："歌名-歌手"（设计稿占位 Starboy-The Weeknd） */
     {
@@ -846,6 +889,7 @@ static void bind_all(const char *page, sc_inst_t *inst)
 
 void design_hooks_show(const char *page, sc_inst_t *inst)
 {
+    mode_row_state = -1;
     strip_root = NULL;                       /* 页面刚重建：旧的切片控件已随页面销毁 */
     memset(strip_obj, 0, sizeof strip_obj);
     cells_state = -1;

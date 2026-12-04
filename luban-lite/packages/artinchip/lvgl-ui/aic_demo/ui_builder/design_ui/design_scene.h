@@ -68,6 +68,9 @@ lv_obj_t *design_scene_obj(const sc_inst_t *inst, const char *id);
 /** 改文字（按设计稿的对齐方式重新定位，居中 / 右对齐的文字改完仍居中 / 靠右） */
 void design_scene_set_text(const sc_inst_t *inst, const char *id, const char *text);
 void design_scene_set_visible(const sc_inst_t *inst, const char *id, bool visible);
+/* 把 donor 条目（文字）的内容 / 字体 / 颜色 / 透明度 / 位置整体套到 inst 里第 idx 个文字控件上（id 不变）。
+ * 用于"同一组控件、不同变体页摆法不同"的场景，例如模式条 P/E/C/S/R。 */
+void design_scene_restyle_text(const sc_inst_t *inst, int idx, const sc_item_t *donor);
 void design_scene_set_text_color(const sc_inst_t *inst, const char *id, uint32_t rgb);
 void design_scene_set_x(const sc_inst_t *inst, const char *id, int x);   /* 设计稿坐标系 */
 

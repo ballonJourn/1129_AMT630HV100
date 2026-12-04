@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "design_nav.h"
+#include "design_mode.h"
 #include "design_scene.h"
 #include "design_hooks.h"
 #include "aic_ui.h"
@@ -116,11 +117,7 @@ static const char *want_page(void)
     default:   /* 主页：来电 > 蓝牙未连接 > 驾驶模式 */
         if (call_incoming())            return "home_call";
         if (!vehicle_bt_is_connected()) return "home_nolink";
-        switch (vehicle_get_data_mode_index()) {
-        case MODE_ECO:   return "home_eco";
-        case MODE_SPORT: return "home_sport";
-        default:         return "home_comfort";
-        }
+        return design_mode_page(vehicle_get_data_mode_index());
     }
 }
 

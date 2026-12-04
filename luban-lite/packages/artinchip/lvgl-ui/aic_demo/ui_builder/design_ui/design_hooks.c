@@ -271,6 +271,7 @@ static const tt_item_t tt_items[] = {
 /* 有些图标在每个主页里的 id 都不一样（"80:xxxxx"），但素材是同一张（导出时按外形去重），所以按图片文件匹配 */
 static const struct { const char *src; int lamp; } tt_src_items[] = {
     { "design/a/961f8ba3db23.png", ICON_CC_STATUS },                  /* 巡航：只在 5 个主页里出现，id 各页不同（舒适页是 84:8292）*/
+    { "design/a/9cdd9d4745ef.png", ICON_CC_STATUS },                  /* 巡航（白天稿：素材文件名不同，5 个主页里各一个）*/
 };
 
 /* 右上角状态条在设计稿里是一张整图（384x48，7 个图标 + 透明间隔），无法单独控制显隐。

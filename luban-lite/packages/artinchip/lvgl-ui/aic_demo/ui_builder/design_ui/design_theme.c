@@ -10,7 +10,7 @@ static const design_palette_t pal_night = {
 /* 白天稿：背景是 #e2ecfa -> #d6e4f6（70%）-> #bdd4ec 的竖向渐变（LVGL 只有两端色，顶色保持到 100 再渐变，
  * 中间各点和设计稿整屏图相差 ≤ 6 个色阶）；文字 #102f4d，选中 / 强调 #0485a3 */
 static const design_palette_t pal_day = {
-    .accent = 0x0485a3, .normal = 0x102f4d, .toggle_off = 0x9db2c6, .panel_dim = 0xb4cde3,
+    .accent = 0x0485a3, .normal = 0x102f4d, .toggle_off = 0x9db2c6, .panel_dim = 0x32c7e8,   /* 未选中行的边框：panel_focus 以 43% 不透明度画它，叠在白天底色上约等于设计稿的 #98def3 */
     .bg_top = 0xe2ecfa, .bg_bottom = 0xbcd3eb, .bg_main_stop = 100,
 };
 

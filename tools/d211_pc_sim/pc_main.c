@@ -19,6 +19,8 @@
 #include "ui_init.h"
 #include "key_common.h"
 #include "vehicle_param.h"
+#include "vehicle_time.h"
+#include "vehicle_argument.h"
 #include "vehicle_status.h"
 #include "vehicle_bt.h"
 #include "window_manager.h"
@@ -234,6 +236,14 @@ static int sim_lamp(const char *spec)
     }
     return -1;
 }
+/* 脚本动作 TIME=HH:MM | off | real：固定 / 无效 / 恢复读系统时间；TFMT=12|24：时间制式 */
+static void sim_time(const char *spec)
+{
+    int h, m;
+    if (!strcmp(spec, "off"))       vehicle_time_test_set(-2, 0);
+    else if (!strcmp(spec, "real")) vehicle_time_test_set(-1, 0);
+    else if (sscanf(spec, "%d:%d", &h, &m) == 2) vehicle_time_test_set(h, m);
+}
 static int run_step(const char *a)
 {
     if (!strcmp(a, "UP"))    send_key(UP_KEY_SHORT_PR);
@@ -249,6 +259,8 @@ static int run_step(const char *a)
     else if (!strncmp(a, "FAULT_BMS2=", 11)) vehicle_set_data(VEH_BAT_DTC_P2, atoi(a + 11));
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
     else if (!strncmp(a, "LAMP=", 5) && sim_lamp(a + 5) == 0) { }
+    else if (!strncmp(a, "TIME=", 5)) sim_time(a + 5);
+    else if (!strncmp(a, "TFMT=", 5)) vehicle_set_param_time_format(atoi(a + 5) == 24 ? 1 : 0);
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);
         const char *dir = getenv("SIM_SHOT_DIR") ? getenv("SIM_SHOT_DIR") : "/tmp";

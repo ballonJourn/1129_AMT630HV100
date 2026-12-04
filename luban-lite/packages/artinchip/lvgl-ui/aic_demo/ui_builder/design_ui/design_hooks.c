@@ -16,6 +16,7 @@
 #include "aic_ui.h"
 #include "design_page.h"
 #include "design_lamp.h"
+#include "design_clock.h"
 
 #define CYAN   0x1afcfc
 #define WHITE  0xffffff
@@ -389,11 +390,9 @@ static void bind_common(const sc_inst_t *inst)
         put_text(inst, "Starboy-The Weeknd", 0, t);
     }
 
-    /* 状态栏时钟：逻辑层还没有时间来源（home_refresh_clock_* 恒为 0）时不显示示例时间 */
-    if (design_live.clock_hour || design_live.clock_min)
-        snprintf(t, sizeof t, "%02d:%02d", design_live.clock_hour, design_live.clock_min);
-    else
-        snprintf(t, sizeof t, "--:--");
+    /* 状态栏时钟：RTC 没设过时间时显示 "--:--"；12 / 24 小时制取自"时间设置" */
+    design_clock_text(t, sizeof t, design_live.clock_valid, design_live.clock_hour, design_live.clock_min,
+                      vehicle_get_param_time_format() != 0);
     put_text(inst, "15:25", 0, t);
 }
 

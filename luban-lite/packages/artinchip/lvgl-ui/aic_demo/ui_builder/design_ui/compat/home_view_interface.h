@@ -20,6 +20,7 @@ typedef struct {
     unit_e   unit;
     int      clock_hour, clock_min;
     bool     clock_colon;
+    bool     clock_valid;          /* RTC 时间有效（没设过时间时为 false，显示 "--:--"）*/
     int32_t  signal[ICON_SIGNAL_NUM_MAX];
     bool     signal_visible;
     bool     stopped;
@@ -47,6 +48,7 @@ void home_refresh_signal_visible(bool visible);
 void home_refresh_clock_min(int m);
 void home_refresh_clock_hour(int h);
 void home_refresh_clock_colon(bool visible);
+void home_refresh_clock_valid(bool valid);
 void home_page_update_current_language(void);
 
 /* 速度 / 功率平滑累加器（原样搬自 speed_view.c） */

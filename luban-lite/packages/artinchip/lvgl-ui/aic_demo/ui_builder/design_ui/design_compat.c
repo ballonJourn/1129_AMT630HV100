@@ -31,6 +31,7 @@ void home_refresh_signal_visible(bool v)        { design_live.signal_visible = v
 void home_refresh_clock_min(int m)              { design_live.clock_min = m; }
 void home_refresh_clock_hour(int h)             { design_live.clock_hour = h; }
 void home_refresh_clock_colon(bool v)           { design_live.clock_colon = v; }
+void home_refresh_clock_valid(bool v)           { design_live.clock_valid = v; }
 
 /* 换语言：设计稿页面下次创建时按新语言取字体；已显示的页面这里重建一次 */
 void home_page_update_current_language(void)    { design_nav_relayout(); }

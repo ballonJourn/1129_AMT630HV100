@@ -7,6 +7,7 @@
 #include "aic_ui.h"
 #include "home_view_interface.h"
 #include "vehicle_data.h"
+#include "vehicle_time.h"
 #include "vehicle_argument.h"
 #include "vehicle_mile.h"
 #include "mileage_calc.h"
@@ -202,28 +203,25 @@ void timer_refresh_500_ms(lv_timer_t *info)
      * 必须在 WINDOW_MAIN 门控之前刷新，否则进设置后电压定格 */
     home_refresh_battery_voltage(vehicle_get_battery_voltage());
 
+    static int  clock_min   = -1 ;
+    static int  clock_hour  = -1 ;
+    static bool clock_valid = false ;
+    static bool clock_colon = true ;
+
+    /* 状态栏时钟：设置弹窗（WINDOW_MENU）下也要走，所以放在 WINDOW_MAIN 门控之前 */
+    {
+        int hour = 0, min = 0 ;
+        bool valid = vehicle_get_time(&hour, &min) ;
+        if (valid != clock_valid) {
+            clock_valid = valid ;
+            home_refresh_clock_valid(valid) ;
+        }
+        if (valid && clock_min != min)  { clock_min  = min ;  home_refresh_clock_min(min) ; }
+        if (valid && clock_hour != hour) { clock_hour = hour ; home_refresh_clock_hour(hour) ; }
+    }
+
     if(WINDOW_MAIN != window_manager_get())
         return ;
-
-    static int  clock_min   = 0 ;
-    static int  clock_hour   = 0 ;
-    static bool clock_colon = true ;
-    // static uint8_t display_value  = 0xFF ;
-    // static bool update_state = false ;
-
-    int min = 0;//vehicle_get_time_min();
-    if (clock_min != min)
-    {
-        clock_min = min;
-        home_refresh_clock_min(min) ;
-    }
-    
-    int hour = 0 ;//vehicle_get_time_min();
-    if (clock_hour != hour)
-    {
-        clock_hour = hour ;
-        home_refresh_clock_hour(hour) ;
-    }
 
     clock_colon = !clock_colon ;
     home_refresh_clock_colon(clock_colon) ;

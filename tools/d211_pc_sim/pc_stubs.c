@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <time.h>
 #include "vehicle_param.h"
+#include "vehicle_clock.h"
 #include "vehicle_mile.h"
 
 uint32_t crc32(uint32_t crc, const uint8_t *buf, size_t len)
@@ -92,4 +93,25 @@ void sim_demo_data_init(void)
     vehicle_set_data(VEH_SPEED_AVG_A, 360);
     vehicle_set_data(VEH_FUEL_CONSUMPTION_A, 42);
     vehicle_set_mile_tripA(32800.0);                 /* 本次里程 32.8 km */
+}
+
+/* 模拟器的时钟来源：默认用主机时间；CLOCK=none 模拟 RTC 没设过，CLOCK=YYYY-MM-DDTHH:MM 固定一个时间（也用来测 12H / 跨零点） */
+#include <stdlib.h>
+static int g_clk_mode;      /* 0 主机时间(默认来源)  1 无效  2 固定 */
+static vehicle_clock_tm_t g_clk_fixed;
+static bool sim_clock_backend(vehicle_clock_tm_t *o)
+{
+    if (g_clk_mode == 1) { *o = (vehicle_clock_tm_t){ 2020, 5, 20, 0, 0, 0 }; return true; }   /* 驱动起始点，必须被判无效 */
+    *o = g_clk_fixed;
+    return true;
+}
+void sim_clock_set(const char *spec)
+{
+    int y, mo, d, h, mi;
+    if (!strcmp(spec, "none")) { g_clk_mode = 1; vehicle_clock_register_backend(sim_clock_backend); return; }
+    if (!strcmp(spec, "host")) { g_clk_mode = 0; vehicle_clock_register_backend(NULL); return; }
+    if (sscanf(spec, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) == 5) {
+        g_clk_fixed = (vehicle_clock_tm_t){ y, mo, d, h, mi, 0 };
+        g_clk_mode = 2; vehicle_clock_register_backend(sim_clock_backend);
+    }
 }

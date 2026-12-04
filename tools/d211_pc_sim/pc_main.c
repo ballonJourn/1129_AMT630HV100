@@ -24,7 +24,9 @@
 #include "window_manager.h"
 #include "design_page.h"
 
+#include "vehicle_argument.h"
 extern void sim_demo_data_init(void);
+extern void sim_clock_set(const char *spec);
 extern void sim_bt_demo_init(void);
 extern void sim_settings_demo_init(void);
 extern int  sim_bt_demo_action(const char *a);
@@ -227,6 +229,10 @@ static int run_step(const char *a)
     else if (!strncmp(a, "FAULT_BMS1=", 11)) vehicle_set_data(VEH_BAT_DTC_P1, atoi(a + 11));
     else if (!strncmp(a, "FAULT_BMS2=", 11)) vehicle_set_data(VEH_BAT_DTC_P2, atoi(a + 11));
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
+    else if (!strncmp(a, "GEAR=", 5))  vehicle_set_data(VEH_GEAR_POSITION, atoi(a + 5));     /* 0 P / 1 N / 2 D / 3 R；99 = 无效 */
+    else if (!strncmp(a, "MODE=", 5))  vehicle_set_data(VEH_DRIVE_MODE, atoi(a + 5));        /* 0 normal / 1 eco / 2 sport；99 = 越界 */
+    else if (!strncmp(a, "TIMEFMT=", 8)) vehicle_set_param_time_format(atoi(a + 8) == 12 ? 0 : 1);   /* 12 / 24 */
+    else if (!strncmp(a, "CLOCK=", 6)) sim_clock_set(a + 6);                                  /* "2026-12-04T15:25" 固定时间；"none" = RTC 没设过 */
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);
         const char *dir = getenv("SIM_SHOT_DIR") ? getenv("SIM_SHOT_DIR") : "/tmp";

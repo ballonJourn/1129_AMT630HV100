@@ -9,6 +9,8 @@
 #include "vehicle_carlink.h"
 #include "vehicle_ota.h"
 #include "vehicle_volume.h"
+#include "vehicle_clock.h"
+#include "vehicle_modebar.h"
 #include "aic_lang.h"
 #include "language.h"
 #include "logic.h"
@@ -223,6 +225,33 @@ static void bind_chevrons(const sc_inst_t *inst)
     }
 }
 
+/* 12H 制的 AM/PM：设计稿状态栏里时间右边紧挨着指示灯，放不下（"12:05 AM" 会压到灯上），
+ * 所以做成一个小标签放在时间正下方，24H 或时间无效时隐藏。设计稿里没有这个元素，★位置和字号是我定的，请设计师确认。 */
+static lv_obj_t *ampm_obj;
+
+static void bind_meridiem(const sc_inst_t *inst, const char *text)
+{
+    int i = find_text(inst, "15:25", 0);
+    if (i < 0 || !inst->objs[i])
+        return;
+    if (!text) {
+        if (ampm_obj) lv_obj_add_flag(ampm_obj, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    if (!ampm_obj) {
+        ampm_obj = lv_label_create(inst->root);
+        const sc_item_t *it = &inst->page->items[i];
+        lv_obj_set_style_text_font(ampm_obj, design_font(18, it->bi, "AMPM"), 0);
+        lv_obj_set_style_text_color(ampm_obj, lv_color_hex(it->color), 0);
+    }
+    lv_label_set_text(ampm_obj, text);
+    lv_obj_remove_flag(ampm_obj, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_update_layout(ampm_obj);
+    lv_obj_t *tm = inst->objs[i];
+    lv_obj_set_pos(ampm_obj, lv_obj_get_x(tm) + (lv_obj_get_width(tm) - lv_obj_get_width(ampm_obj)) / 2,
+                   lv_obj_get_y(tm) + lv_obj_get_height(tm) - 2);
+}
+
 /* ---------- 各页都有的：车速 / 小计 / 总里程 / 电量 / 时间 ---------- */
 static void bind_common(const sc_inst_t *inst)
 {
@@ -259,12 +288,84 @@ static void bind_common(const sc_inst_t *inst)
         put_text(inst, "Starboy-The Weeknd", 0, t);
     }
 
-    /* 状态栏时钟：逻辑层还没有时间来源（home_refresh_clock_* 恒为 0）时不显示示例时间 */
-    if (design_live.clock_hour || design_live.clock_min)
-        snprintf(t, sizeof t, "%02d:%02d", design_live.clock_hour, design_live.clock_min);
-    else
-        snprintf(t, sizeof t, "--:--");
-    put_text(inst, "15:25", 0, t);
+    /* 状态栏时钟：直接读 vehicle_clock（RTC）。时间无效（RTC 没设过 / 取不到）显示 "--:--"，
+     * 不显示设计稿里的示例时间。time_format 参数：1 = 24H，0 = 12H（见 get_time()）。 */
+    {
+        vehicle_clock_tm_t tm;
+        bool ok = vehicle_clock_get(&tm);
+        bool h12 = vehicle_get_param_time_format() == 0;
+        vehicle_clock_format(t, sizeof t, ok ? &tm : NULL, h12);
+        put_text(inst, "15:25", 0, t);
+        bind_meridiem(inst, (ok && h12) ? vehicle_clock_meridiem(&tm) : NULL);
+    }
+}
+
+/* ---------- 主页 P E C S R 模式条 ----------
+ * 设计稿是一个"转盘"：当前字母永远在中间槽放大（40 号，y=63），其余字母按 P E C S R 的循环顺序排在
+ * 左右各两个槽（24 号、半透明，槽位的 y 沿着弧线）。这里把"哪个字母在哪个槽"改成按实际状态算：
+ *   第 i 个槽的字母 = 循环序里 (当前字母 + i - 2) 号。
+ * 之前的问题：设计稿每个主页变体里固定一个字母居中，"蓝牙未连接"和"来电"变体永远是 C。
+ * 状态未知（vehicle_modebar_active 返回 NONE）时五个字母全部小号，按 P E C S R 顺序，不猜。
+ *
+ * 设计稿里 ECO 变体的顺序是 C S [E] R P，而 comfort（P E [C] S R）和 sport（E C [S] R P）都符合循环序，
+ * 只有 ECO 这一份不符合，看起来是设计稿的笔误；这里按循环序（ECO 时是 R P [E] C S）。★请设计师确认。 */
+#define MODEBAR_X_MIN      380   /* 左边 x=348 的红色 P 是驻车指示灯，不是模式条 */
+#define MODEBAR_X_MAX      700
+#define MODEBAR_Y_MIN      55
+#define MODEBAR_Y_MAX      100
+#define MODEBAR_SLOTS      5
+#define MODEBAR_CENTER     2
+
+/* 槽位几何，取自设计稿 home_comfort：小字母框 h=28，大字母框 h=47；槽中心 x；小字母框顶 y。
+ * 中间槽的小字母位置（状态未知时用）设设计稿里没有，按弧线估的 y=72，★估值。 */
+static const int slot_cx[MODEBAR_SLOTS]      = { 399, 449, 512, 575, 626 };
+static const int slot_small_y[MODEBAR_SLOTS] = { 93, 80, 72, 78, 87 };
+#define MODEBAR_SMALL_H    28
+#define MODEBAR_BIG_Y      63
+#define MODEBAR_BIG_H      47
+
+static void bind_modebar(const char *page, const sc_inst_t *inst)
+{
+    static const char *const letters[MODEBAR_COUNT] = { "P", "E", "C", "S", "R" };
+    int idx[MODEBAR_SLOTS], n = 0;
+    int big = -1, small = -1;
+
+    if (strncmp(page, "home_", 5))
+        return;
+    for (int i = 0; i < inst->page->n && n < MODEBAR_SLOTS + 1; i++) {
+        const sc_item_t *it = &inst->page->items[i];
+        if (it->kind != SC_TEXT || !it->text || it->text[1] || !strchr("PECSR", it->text[0]))
+            continue;
+        if (it->x < MODEBAR_X_MIN || it->x > MODEBAR_X_MAX || it->y < MODEBAR_Y_MIN || it->y > MODEBAR_Y_MAX)
+            continue;
+        if (n < MODEBAR_SLOTS) idx[n] = i;
+        n++;
+    }
+    if (n != MODEBAR_SLOTS)
+        return;                          /* 这一页没有完整的模式条（倒车页等），不动 */
+    for (int k = 0; k < MODEBAR_SLOTS; k++) {
+        const sc_item_t *it = &inst->page->items[idx[k]];
+        if (big < 0 || it->size > inst->page->items[idx[big]].size) big = k;
+        if (small < 0 || it->size < inst->page->items[idx[small]].size) small = k;
+    }
+    const sc_item_t *bt = &inst->page->items[idx[big]], *st = &inst->page->items[idx[small]];
+    if (bt->size == st->size)
+        return;                          /* 没有大小之分，说明不是预期的结构 */
+
+    int act = vehicle_modebar_active(vehicle_get_data_gear(), vehicle_get_data_mode_index());
+    for (int k = 0; k < MODEBAR_SLOTS; k++) {
+        bool is_big = (act != MODEBAR_NONE && k == MODEBAR_CENTER);
+        int letter = (act == MODEBAR_NONE) ? k : (act + k - MODEBAR_CENTER + MODEBAR_COUNT) % MODEBAR_COUNT;
+        const sc_item_t *tp = is_big ? bt : st;
+        lv_obj_t *o = inst->objs[idx[k]];
+        lv_label_set_text(o, letters[letter]);
+        lv_obj_set_style_text_font(o, design_font(tp->size, tp->bi, letters[letter]), 0);
+        lv_obj_set_style_text_opa(o, tp->opa, 0);
+        lv_obj_update_layout(o);
+        int y = is_big ? MODEBAR_BIG_Y + (MODEBAR_BIG_H - lv_obj_get_height(o)) / 2
+                       : slot_small_y[k] + (MODEBAR_SMALL_H - lv_obj_get_height(o)) / 2;
+        lv_obj_set_pos(o, slot_cx[k] - lv_obj_get_width(o) / 2, y);
+    }
 }
 
 /* ---------- 1.4 车辆状态 ---------- */
@@ -704,6 +805,7 @@ int design_hooks_opt_apply(const char *page, sc_inst_t *inst)
 static void bind_all(const char *page, sc_inst_t *inst)
 {
     bind_common(inst);
+    bind_modebar(page, inst);
     if (!strcmp(page, "status"))                 bind_status(inst);
     else if (!strncmp(page, "music", 5))         bind_music(inst);
     else if (!strcmp(page, "home_call"))         bind_home_call(inst);
@@ -720,6 +822,7 @@ void design_hooks_show(const char *page, sc_inst_t *inst)
     cells_state = -1;
     chev_state = -1;
     qr_obj = NULL;
+    ampm_obj = NULL;
     qr_last[0] = '\0';
     vol_row = -1;
     bt_row = -1;

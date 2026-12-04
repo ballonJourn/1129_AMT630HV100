@@ -7,6 +7,7 @@
 #include "language.h"
 #include "aic_lang.h"
 #include "design_page.h"
+#include "design_theme.h"
 
 design_live_t design_live;
 
@@ -36,8 +37,13 @@ void home_refresh_clock_valid(bool v)           { design_live.clock_valid = v; }
 /* 换语言：设计稿页面下次创建时按新语言取字体；已显示的页面这里重建一次 */
 void home_page_update_current_language(void)    { design_nav_relayout(); }
 
-/* 主题：设计稿目前只有黑夜稿，先只记下来 */
-void global_refresh_display(display_option_e option) { (void)option; }
+/* 主题：option 只是触发，实际模式（自动时看光感）以中间层 vehicle_get_cur_display_mode() 为准；变了就重建当前页 */
+void global_refresh_display(display_option_e option)
+{
+    (void)option;
+    if (design_theme_poll())
+        design_nav_theme_changed();
+}
 
 /* ---- 语言选项 -> 系统语言（设计稿语言页：中文 / English / ไทย，其余回落英文） ---- */
 lang_type_t language_option_to_lang_type(language_option_e o)

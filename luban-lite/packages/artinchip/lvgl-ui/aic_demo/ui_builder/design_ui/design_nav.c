@@ -19,6 +19,7 @@
 #include "design_nav.h"
 #include "design_mode.h"
 #include "design_scene.h"
+#include "design_theme.h"
 #include "design_hooks.h"
 #include "aic_ui.h"
 #include "vehicle_data.h"
@@ -192,7 +193,10 @@ void design_toast(const char *text)
 static void poll_cb(lv_timer_t *t)
 {
     (void)t;
-    refresh(false);
+    if (design_theme_poll())            /* 串口 hmi_theme / 设置页 / 光感都落到中间层，这里统一接 */
+        design_nav_theme_changed();
+    else
+        refresh(false);
     if (cur_inst.objs)
         design_hooks_tick(cur_name, &cur_inst);
 }
@@ -208,6 +212,16 @@ void design_nav_start(void)
 void design_nav_relayout(void)
 {
     refresh(true);
+}
+
+void design_nav_theme_changed(void)
+{
+    if (!started)
+        return;
+    if (debug_hold)
+        show(cur_name, true);       /* sim 的 PAGE= 调试页：换主题后仍停在这一页 */
+    else
+        refresh(true);
 }
 
 /* 调试 / sim：不管当前状态，直接显示某一页（页名 = scenes 里的名字）；下一次 refresh 会按真实状态换回去，

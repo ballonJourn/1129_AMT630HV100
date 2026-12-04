@@ -29,6 +29,16 @@
 分类：文字 → 原生标签；纯色矩形 / 椭圆 → 原生；含矢量 / 图片 / 渐变 / 阴影 / 实例的无文字子树 → 整节点导成 PNG。
 渲染范围为 0 的节点（设计稿里实际不显示）跳过。依赖：`pip install fonttools pillow`，`npm i lv_font_conv`。
 
+## 白天主题（和黑夜同一套页面，节点 id 对齐）
+设计稿里白天、黑夜是各自独立复制的图层，节点 id 不同。流程：
+1. `PAGES_JSON=pages_day.json python3 plan.py <slices.json> out_day`（`pages_day.json` = `{白天容器 id: 页名}`，页名同黑夜）；黑夜同样出一份 `out_night`（只用来配对）。
+2. `python3 theme_map.py <slices.json> pages_night.json pages_day.json idmap.json out_night/plan.json out_day/plan.json`：按图层路径配对，路径对不上的再按「同类型 + 同名 / 同内容 + 位置接近」兜底。
+3. 白天素材：`mastergo_assets_*` 里按签名拿，缺的用 `missing.py out_day/plan.json <已有的素材 json>` 出补导脚本，在 MasterGo 里跑。
+4. 把黑夜 + 白天 plan 合并（白天页名加 `day_` 前缀）喂 `genfonts.py`，字库会补上白天多出来的字形。
+5. `python3 gen.py out_day/plan.json <ui_builder> --theme day --idmap idmap.json --font-plan merged_plan.json --assets ...`：写 `scenes/scene_day_<页名>.c`，节点 id 换成黑夜稿里对应的 id，
+   素材文件按像素内容和已有的去重，`scenes.c` 按目录里现有的页面重写（两个主题都登记）。`--registry-only` 只重写 `scenes.c`。
+`--standin-missing screens.json` 可以先用整屏图裁切顶替没导到的素材，仅用来预览，别提交。
+
 ## 特殊处理
 - 带描边的椭圆多半是圆弧：设计稿的「圆形 76 / 80」（速度弧底轨 / 进度）画成原生圆弧，其余带描边椭圆导成图。
 - 组 / 框里只有简单形状（投影、内阴影不算复杂）就逐个画成原生控件，滑条、开关、进度条因此能随数据变。

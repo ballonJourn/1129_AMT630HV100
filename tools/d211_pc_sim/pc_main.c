@@ -245,6 +245,20 @@ static void sim_time(const char *spec)
     else if (!strcmp(spec, "real")) vehicle_time_test_set(-1, 0);
     else if (sscanf(spec, "%d:%d", &h, &m) == 2) vehicle_time_test_set(h, m);
 }
+/* 脚本动作 THEME=day|night|auto：设用户的主题选项（同串口 hmi_theme）；LIGHT=day|night：模拟光感算出的实际模式（自动主题时才生效） */
+extern void global_refresh_display(int option);
+static void sim_theme(const char *spec)
+{
+    if (!strcmp(spec, "day"))        vehicle_set_param_display(VEHICLE_DISPLAY_MODE_DAY);
+    else if (!strcmp(spec, "night")) vehicle_set_param_display(VEHICLE_DISPLAY_MODE_NIGHT);
+    else if (!strcmp(spec, "auto"))  vehicle_set_param_display(VEHICLE_DISPLAY_MODE_AUTO);
+    global_refresh_display(0);
+}
+static void sim_light(const char *spec)
+{
+    vehicle_set_data(VEH_CUR_DISPALY_MODE, !strcmp(spec, "day") ? 0 : 1);
+    global_refresh_display(0);
+}
 static int run_step(const char *a)
 {
     if (!strcmp(a, "UP"))    send_key(UP_KEY_SHORT_PR);
@@ -254,6 +268,8 @@ static int run_step(const char *a)
     else if (!strcmp(a, "BACK"))  send_key(BACK_KEY_SHORT_PR);
     else if (!strcmp(a, "BACKL")) send_key(BACK_KEY_LONG_PR);
     else if (!strcmp(a, "HOME"))  send_key(HOME_KEY_SHORT_PR);
+    else if (!strncmp(a, "THEME=", 6)) sim_theme(a + 6);
+    else if (!strncmp(a, "LIGHT=", 6)) sim_light(a + 6);
     else if (!strncmp(a, "PAGE=", 5)) design_nav_debug_show(a + 5);   /* 直接显示某页，仅调试 */
     else if (!strncmp(a, "FAULT_MCU=", 10))  vehicle_set_data(VEH_MCU_DTC, atoi(a + 10));      /* 故障信息页演示 */
     else if (!strncmp(a, "FAULT_BMS1=", 11)) vehicle_set_data(VEH_BAT_DTC_P1, atoi(a + 11));
@@ -294,6 +310,7 @@ int main(void)
 
     if (web_port && sim_web_start(web_port) != 0) { fprintf(stderr, "[sim] web viewer failed to start (port busy?)\n"); return 1; }
     fprintf(stderr, "[sim] usr_param_init=%d\n", usr_param_init());
+    vehicle_set_param_display(VEHICLE_DISPLAY_MODE_NIGHT);   /* 出厂默认是白天（set_param.c），sim 默认黑夜，和以前的截图一致；THEME= 切 */
     fprintf(stderr, "[sim] mile_param_init=%d\n", mile_param_init());
     sim_demo_data_init();
     sim_bt_demo_init();

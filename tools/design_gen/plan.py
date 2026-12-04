@@ -44,7 +44,7 @@ def page_name(cid, cname, pages_map):
 
 def parents_from_field(children):
     """新导出（v5）每个图层直接带真实的 parent id；容器的直接子节点 parent = 容器 id（不在 nodes 里 -> 根）"""
-    return {k['id']: k.get('parent') for k in children}
+    return {k['id']: (k['parent'] if 'parent' in k else k.get('parentId')) for k in children}
 
 
 def parents_from_paths(children):
@@ -128,9 +128,17 @@ def norm_style(ts):
                 italic='italic' in str(fn.get('style', '')).lower(), line_h=st.get('lineHeightByPx'))
 
 
+def font_style(f):
+    """v4.6 导出把样式放在 font 里：{size, family, style, weight, lineHeightPx}（style 如 'Medium Italic'）"""
+    if not isinstance(f, dict) or not isinstance(f.get('size'), (int, float)):
+        return None
+    return dict(size=f['size'], family=f.get('family'), style=f.get('style'), weight=f.get('weight'),
+                italic='italic' in str(f.get('style', '')).lower(), line_h=f.get('lineHeightPx'))
+
+
 def text_style(n):
     ts = (n.get('textRaw') or {}).get('textStyles') or n.get('textStyles')
-    return norm_style(ts) or STYLES.get(n['id'])
+    return norm_style(ts) or font_style(n.get('font')) or STYLES.get(n['id'])
 
 
 def solid(f):
@@ -236,6 +244,11 @@ def plan_page(container, parents):
         if not full_page and n['type'] in ('RECTANGLE', 'FRAME', 'INSTANCE', 'GROUP') and not any(f.get('type') == 'IMAGE' for f in fills(n)):
             f = fills(n)
             fill = solid(f[0]) if f and f[0].get('type') == 'SOLID' else None
+            # 组件实例自己的填充是主组件留下的占位（白天稿导航项是 #020202），真正的底在盖住它的同大小子框里：这时不画实例的填充
+            if fill and any(k['visible'] and k['type'] in ('FRAME', 'RECTANGLE', 'GROUP', 'INSTANCE') and fills(k)
+                            and abs(k['bbox']['w'] - b['w']) <= 1 and abs(k['bbox']['h'] - b['h']) <= 1
+                            and abs(k['bbox']['x'] - b['x']) <= 1 and abs(k['bbox']['y'] - b['y']) <= 1 for k in n['kids']):
+                fill = None
             stroke = own_stroke(n)
             # 导航项：设计稿里有的页面把「选中状态」实例的文字改成了灰色（实际没选中，也没有选中框），
             # 组件的描边数据却还是选中样式。只有文字是高亮青色时才画渐变描边。
@@ -284,12 +297,12 @@ def main():
     for c in pdoc['containers']:
         if not c['children']:
             continue
-        if 'parent' in c['children'][0]:
+        if 'parent' in c['children'][0] or 'parentId' in c['children'][0]:
             parents_by_container[c['id']] = parents_from_field(c['children'])
         elif 'path' in c['children'][0]:
             parents_by_container[c['id']] = parents_from_paths(c['children'])
     for c in d['containers']:                       # 数据文件自己带 parent 时不需要第三个参数
-        if c['id'] not in parents_by_container and c['children'] and 'parent' in c['children'][0]:
+        if c['id'] not in parents_by_container and c['children'] and ('parent' in c['children'][0] or 'parentId' in c['children'][0]):
             parents_by_container[c['id']] = parents_from_field(c['children'])
     USE_BUILTIN_PAGES = any(c['id'] in NIGHT for c in d['containers'])   # 认得这套 UI 的容器就只处理黑夜稿；不认得（下一套 UI）就全部自动命名
     meta = d.get('meta', {})

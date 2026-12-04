@@ -107,8 +107,9 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
 | 巡航 | 84:8292（只在舒适页；其余 4 个主页 id 不同，按素材文件 `961f8ba3db23.png` 匹配） | `ICON_CC_STATUS` |
 
 右上角状态条在设计稿里是一张 384x48 的整图，运行时被切成 7 个小容器（`strip_icons[]`，列范围按透明间隔），各自显隐：
-手机互联（`vehicle_carlink_is_connected`）、蓝牙（`vehicle_bt_is_connected`）、WiFi（`VEH_LIGHT_WIFI`）、充电（充电器状态 == 2）、右转向（`ICON_RIGHT`）；
-**红点和白色圆形图标的含义待确认**，目前只在灯检时亮。
+手机互联（`vehicle_carlink_is_connected`）、蓝牙（`vehicle_bt_is_connected`）、WiFi（`VEH_LIGHT_WIFI`）、GPS（`ICON_TC` → `VEH_LIGHT_GPS`）、充电（充电器状态 == 2）、右转向（`ICON_RIGHT`）；
+**红点的含义待确认**，目前只在灯检时亮。
+注：蓝色那个图标看起来更像"蓝牙头盔"（MasterGo 导出里有"蓝牙头盔"设置页和头盔 1/2 图标），现在绑的是手机互联，待确认；代码里没有头盔相关的数据信号。
 
 ## 状态栏时钟
 - 时间来源 `proxy/vehicle_time.c`：系统时间（RTC，按本地时间存）；年份 < 2020 视为没设过时间，显示 `--:--`。00:00 是有效时间，所以有单独的 `design_live.clock_valid`，不能再用"时分都为 0"判断。

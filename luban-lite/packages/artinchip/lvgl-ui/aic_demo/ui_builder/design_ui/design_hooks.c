@@ -278,7 +278,7 @@ static const struct { int x0, x1, lamp; } strip_icons[] = {
     {  62,  98, TT_CARLINK  },     /* 手机互联 */
     { 126, 142, TT_BT       },     /* 蓝牙 */
     { 172, 211, TT_WIFI     },     /* WiFi */
-    { 232, 266, TT_NONE     },     /* 白色圆形图标：含义待确认，只在灯检时亮 */
+    { 232, 266, ICON_TC     },     /* GPS（设计稿导出里 top_gps_n 的形状：实心块 + 两道弧）；数据 VEH_LIGHT_GPS */
     { 282, 326, TT_CHARGING },     /* 充电 */
     { 338, 382, ICON_RIGHT  },     /* 右转向 */
 };

@@ -46,7 +46,7 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 动作：`UP DOWN SET SETL BACK BACKL HOME SPEED=<n> LAMP=<灯>=<值> SHOT=<名字> EXIT`，前面的数字是启动后的毫秒数。
 自检约 2.5 秒后才接受按键。
 指示灯：`TIME=<HH:MM|off|real>` 固定 / 无效 / 恢复读系统时间，`TFMT=<12|24>` 切 12/24 小时制，`MODE=<normal|eco|sport>` 切驾驶模式；
-`LAMP=<left|right|high|low|loc|abs|brake|ready|wifi|cc|charge>=<值>` 设置灯的数据源，例如
+`LAMP=<left|right|high|low|loc|abs|brake|ready|wifi|gps|cc|charge>=<值>` 设置灯的数据源，例如
 `bash script.sh "9000:LAMP=left=1,9500:SHOT=lamp,10000:EXIT"`；自检期间（约前 3 秒）灯会全亮一下，之后只亮有数据的灯。
 
 ## 界面

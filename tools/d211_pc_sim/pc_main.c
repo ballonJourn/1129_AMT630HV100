@@ -224,6 +224,7 @@ static int sim_lamp(const char *spec)
         { "loc",  VEH_LIGHT_LOCATION },      { "abs",   VEH_LIGHT_ABS },
         { "brake", VEH_LIGHT_BRAKE },        { "ready", VEH_LIGHT_READY },
         { "wifi", VEH_LIGHT_WIFI },          { "cc",    VEH_CRUISE_MAIN_SWITCH },
+        { "gps",  VEH_LIGHT_GPS },
         { "charge", VEH_CHARGER_STATUS },
     };
     const char *eq = strchr(spec, '=');

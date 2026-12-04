@@ -89,3 +89,23 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
 4. 字库：拉丁用 Roboto（Light / Regular / Medium / Bold + 斜体），汉字用 Noto Sans CJK SC（设计稿的「Source Han Sans CN」）对应字重的子集，均为可商用开源字体；
    字号、字重、斜体取自设计稿 `textStyles`（`STYLES_JSON=<mastergo_layers_*.json> python3 plan.py …`）。新增中文文案后要重新运行 `tools/design_gen/genfonts.py`（它会扫本目录代码里写死的中文）。
 5. 构建：`SConscript` 已加入 `design_ui/`、`design_ui/fonts/`、`design_ui/scenes/` 和 `design_ui/compat/` 头文件路径，没有在板子工具链上编译过。
+
+## 顶栏指示灯
+设计稿把所有指示灯都画成"亮"的状态，页面里是一直绘制的静态图，所以必须按数据决定显隐（`design_hooks.c` 的 `bind_telltales()`，每 200ms）：
+- 自检期间（`design_live.signal_visible`）全部点亮一下（灯检），之后按数据亮灭；**无数据 / 无效值一律不亮**。判断在 `design_lamp.h`：用 `> 0`，不能用 `!= 0`，因为 `VEH_INVALID_VALUE` 是 `INT32_MIN`。
+- 数据来源：逻辑层 `signal_view_update()` 周期写入 `design_live.signal[]`（映射表 `proxy/vehicle_data.c` 的 `signalMaps`）。READY 不在这张表里，直接读 `VEH_LIGHT_READY`。
+
+| 灯 | 设计稿节点 | 数据 |
+|---|---|---|
+| 左转向 | 35:4365 | `ICON_LEFT` |
+| READY | 35:4360 | `VEH_LIGHT_READY` |
+| 位置灯 | 104:14367 | `VEH_LIGHT_LOCATION` |
+| 近光 | 104:12759 | `ICON_NEAR_BEAM` |
+| 远光 | 35:4387 / 35:4394 | `ICON_HIGH_BEAM`（远光里的 "A" 35:4395 没有数据来源，只在灯检时亮）|
+| ABS | 104:12303 / 12298 / 12302 / 12297 | `ICON_ABS` |
+| 驻车 P | 104:12552 / 12554 / 12553 / 12551 | `ICON_BRAKE` |
+| 巡航 | 84:8292（只在舒适页；其余 4 个主页 id 不同，按素材文件 `961f8ba3db23.png` 匹配） | `ICON_CC_STATUS` |
+
+右上角状态条在设计稿里是一张 384x48 的整图，运行时被切成 7 个小容器（`strip_icons[]`，列范围按透明间隔），各自显隐：
+手机互联（`vehicle_carlink_is_connected`）、蓝牙（`vehicle_bt_is_connected`）、WiFi（`VEH_LIGHT_WIFI`）、充电（充电器状态 == 2）、右转向（`ICON_RIGHT`）；
+**红点和白色圆形图标的含义待确认**，目前只在灯检时亮。

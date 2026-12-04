@@ -213,6 +213,27 @@ static void parse_script(const char *s)
     }
     free(dup);
 }
+/* 脚本动作 LAMP=<名字>=<值>：设置指示灯的数据源，验证灯的显隐（例：LAMP=left=1） */
+static int sim_lamp(const char *spec)
+{
+    static const struct { const char *name; veh_data_e id; } t[] = {
+        { "left", VEH_INDICATOR_TURN_LEFT }, { "right", VEH_INDICATOR_TURN_RIGHT },
+        { "high", VEH_LIGHT_HIGH_BEAM },     { "low",   VEH_LIGHT_LOW_BEAM },
+        { "loc",  VEH_LIGHT_LOCATION },      { "abs",   VEH_LIGHT_ABS },
+        { "brake", VEH_LIGHT_BRAKE },        { "ready", VEH_LIGHT_READY },
+        { "wifi", VEH_LIGHT_WIFI },          { "cc",    VEH_CRUISE_MAIN_SWITCH },
+        { "charge", VEH_CHARGER_STATUS },
+    };
+    const char *eq = strchr(spec, '=');
+    if (!eq) return -1;
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
+        if ((size_t)(eq - spec) == strlen(t[i].name) && !strncmp(spec, t[i].name, eq - spec)) {
+            vehicle_set_data(t[i].id, atoi(eq + 1));
+            return 0;
+        }
+    }
+    return -1;
+}
 static int run_step(const char *a)
 {
     if (!strcmp(a, "UP"))    send_key(UP_KEY_SHORT_PR);
@@ -227,6 +248,7 @@ static int run_step(const char *a)
     else if (!strncmp(a, "FAULT_BMS1=", 11)) vehicle_set_data(VEH_BAT_DTC_P1, atoi(a + 11));
     else if (!strncmp(a, "FAULT_BMS2=", 11)) vehicle_set_data(VEH_BAT_DTC_P2, atoi(a + 11));
     else if (!strncmp(a, "SPEED=", 6)) vehicle_set_data(VEH_SPEED_CURRENT, atoi(a + 6));
+    else if (!strncmp(a, "LAMP=", 5) && sim_lamp(a + 5) == 0) { }
     else if (!strncmp(a, "SHOT=", 5)) {
         log_state(a + 5);
         const char *dir = getenv("SIM_SHOT_DIR") ? getenv("SIM_SHOT_DIR") : "/tmp";

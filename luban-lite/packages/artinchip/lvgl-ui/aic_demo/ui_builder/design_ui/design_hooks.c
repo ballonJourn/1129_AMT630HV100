@@ -8,12 +8,14 @@
 #include "vehicle_bt.h"
 #include "vehicle_carlink.h"
 #include "vehicle_ota.h"
+#include "vehicle_param.h"
 #include "vehicle_volume.h"
 #include "aic_lang.h"
 #include "language.h"
 #include "logic.h"
 #include "aic_ui.h"
 #include "design_page.h"
+#include "design_lamp.h"
 
 #define CYAN   0x1afcfc
 #define WHITE  0xffffff
@@ -224,6 +226,133 @@ static void bind_chevrons(const sc_inst_t *inst)
 }
 
 /* ---------- 各页都有的：车速 / 小计 / 总里程 / 电量 / 时间 ---------- */
+
+/* ---------- 顶栏指示灯 ----------
+ * 设计稿把所有灯都画成"亮"的状态，页面里它们是一直绘制的静态图。这里按数据决定显隐：
+ *   - 自检期间（design_live.signal_visible，由 selfcheck 置位）全部点亮一下（灯检），自检结束后按数据亮灭；
+ *   - 数据由逻辑层 signal_view_update() 周期写入 design_live.signal[]；
+ *   - 无数据 / 无效值一律不亮：VEH_INVALID_VALUE 是 INT32_MIN（不为 0），所以判断用 "> 0"，不用 "!= 0"。
+ * 页面里 id 带父节点前缀（每页不同），按 id 末尾匹配。 */
+enum { TT_NONE = -1, TT_READY = 100, TT_LOCATION, TT_WIFI, TT_BT, TT_CARLINK, TT_CHARGING };   /* 非 signal_e 的灯 */
+
+/* 灯的当前数据值（> 0 = 亮）。READY 不在 signalMaps 里（vehicle_get_data_signal_lamp(ICON_READY) 恒为无效值），直接读数据总线 */
+static int32_t lamp_value(int lamp)
+{
+    switch (lamp) {
+    case TT_NONE:     return 0;                                        /* 没有数据来源：只在灯检时亮 */
+    case TT_READY:    return vehicle_get_data(VEH_LIGHT_READY);
+    case TT_LOCATION: return vehicle_get_data(VEH_LIGHT_LOCATION);
+    case TT_WIFI:     return vehicle_get_data(VEH_LIGHT_WIFI);
+    case TT_BT:       return vehicle_bt_is_connected() ? 1 : 0;
+    case TT_CARLINK:  return vehicle_carlink_is_connected() ? 1 : 0;
+    case TT_CHARGING: return design_live.signal[ICON_CHARGE] == 2;     /* 充电器状态 2 = 充电中（0 禁止 / 1 准备） */
+    default:          return (lamp >= 0 && lamp < ICON_SIGNAL_NUM_MAX) ? design_live.signal[lamp] : 0;
+    }
+}
+
+typedef struct { const char *id; int lamp; } tt_item_t;
+static const tt_item_t tt_items[] = {
+    { "35:4365",   ICON_LEFT      },                                  /* 左转向 */
+    { "35:4360",   TT_READY       },                                  /* READY 文字 */
+    { "104:14367", TT_LOCATION    },                                  /* 位置灯 */
+    { "104:12759", ICON_NEAR_BEAM },                                  /* 近光 */
+    { "35:4387",   ICON_HIGH_BEAM }, { "35:4394", ICON_HIGH_BEAM },   /* 远光（蓝） */
+    { "35:4395",   TT_NONE        },                                  /* 远光里的 "A"（自动远光）：没有数据来源 */
+    { "104:12303", ICON_ABS       }, { "104:12298", ICON_ABS },       /* ABS：圆环 + 文字 + 两段弧 */
+    { "104:12302", ICON_ABS       }, { "104:12297", ICON_ABS },
+    { "104:12552", ICON_BRAKE     }, { "104:12554", ICON_BRAKE },     /* 驻车 P：圆环 + 文字 + 两段弧 */
+    { "104:12553", ICON_BRAKE     }, { "104:12551", ICON_BRAKE },
+};
+
+/* 有些图标在每个主页里的 id 都不一样（"80:xxxxx"），但素材是同一张（导出时按外形去重），所以按图片文件匹配 */
+static const struct { const char *src; int lamp; } tt_src_items[] = {
+    { "design/a/961f8ba3db23.png", ICON_CC_STATUS },                  /* 巡航：只在 5 个主页里出现，id 各页不同（舒适页是 84:8292）*/
+};
+
+/* 右上角状态条在设计稿里是一张整图（384x48，7 个图标 + 透明间隔），无法单独控制显隐。
+ * 运行时把它切成 7 个小容器（容器裁掉多余部分），各自按数据显隐。x0/x1 是图标在整图里的列范围。 */
+static const struct { int x0, x1, lamp; } strip_icons[] = {
+    {   8,  39, TT_NONE     },     /* 红点：含义待确认，只在灯检时亮 */
+    {  62,  98, TT_CARLINK  },     /* 手机互联 */
+    { 126, 142, TT_BT       },     /* 蓝牙 */
+    { 172, 211, TT_WIFI     },     /* WiFi */
+    { 232, 266, TT_NONE     },     /* 白色圆形图标：含义待确认，只在灯检时亮 */
+    { 282, 326, TT_CHARGING },     /* 充电 */
+    { 338, 382, ICON_RIGHT  },     /* 右转向 */
+};
+#define STRIP_N ((int)(sizeof strip_icons / sizeof strip_icons[0]))
+static lv_obj_t *strip_obj[STRIP_N];
+static const lv_obj_t *strip_root;
+
+/* 按 id 末尾找条目：id == tail，或以 "/<tail>" 结尾 */
+static int find_id_tail(const sc_inst_t *inst, const char *tail)
+{
+    size_t tl = strlen(tail);
+    for (int i = 0; i < inst->page->n; i++) {
+        const char *id = inst->page->items[i].id;
+        size_t n = id ? strlen(id) : 0;
+        if (n < tl || strcmp(id + n - tl, tail)) continue;
+        if (n == tl || id[n - tl - 1] == '/') return i;
+    }
+    return -1;
+}
+
+static void show_obj(lv_obj_t *o, bool on)
+{
+    if (!o) return;
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void strip_build(const sc_inst_t *inst, int idx)
+{
+    lv_obj_t *whole = inst->objs[idx];
+    const sc_item_t *it = &inst->page->items[idx];
+    const void *src = lv_image_get_src(whole);
+    lv_obj_t *parent = lv_obj_get_parent(whole);
+    int z = (int)lv_obj_get_index(whole);
+
+    lv_obj_add_flag(whole, LV_OBJ_FLAG_HIDDEN);
+    for (int k = 0; k < STRIP_N; k++) {
+        lv_obj_t *c = lv_obj_create(parent);
+        lv_obj_remove_style_all(c);
+        lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(c, it->x + strip_icons[k].x0, it->y);
+        lv_obj_set_size(c, strip_icons[k].x1 - strip_icons[k].x0 + 1, it->h);
+        lv_obj_t *im = lv_image_create(c);
+        lv_image_set_src(im, src);
+        lv_obj_set_pos(im, -strip_icons[k].x0, 0);
+        lv_obj_move_to_index(c, z + 1 + k);       /* 紧跟在整图后面，保持原来的叠放顺序 */
+        strip_obj[k] = c;
+    }
+    strip_root = inst->root;
+}
+
+static void bind_telltales(const sc_inst_t *inst)
+{
+    bool check = design_live.signal_visible;      /* 自检：全部点亮一下 */
+    int i, idx;
+
+    for (i = 0; i < (int)(sizeof tt_items / sizeof tt_items[0]); i++) {
+        idx = find_id_tail(inst, tt_items[i].id);
+        if (idx >= 0) show_obj(inst->objs[idx], design_lamp_lit(check, lamp_value(tt_items[i].lamp)));
+    }
+
+    for (i = 0; i < inst->page->n; i++) {
+        const sc_item_t *it = &inst->page->items[i];
+        if (it->kind != SC_IMG || !it->src) continue;
+        for (int k = 0; k < (int)(sizeof tt_src_items / sizeof tt_src_items[0]); k++)
+            if (!strcmp(it->src, tt_src_items[k].src))
+                show_obj(inst->objs[i], design_lamp_lit(check, lamp_value(tt_src_items[k].lamp)));
+    }
+
+    idx = find_id_tail(inst, "35:4408");
+    if (idx < 0) return;
+    if (strip_root != inst->root) strip_build(inst, idx);
+    for (i = 0; i < STRIP_N; i++)
+        show_obj(strip_obj[i], design_lamp_lit(check, lamp_value(strip_icons[i].lamp)));
+}
+
 static void bind_common(const sc_inst_t *inst)
 {
     char t[40];
@@ -248,6 +377,7 @@ static void bind_common(const sc_inst_t *inst)
 
     bind_gauge(inst);
     bind_chevrons(inst);
+    bind_telltales(inst);
 
     /* 主页 / 互联页圆盘里的当前歌曲："歌名-歌手"（设计稿占位 Starboy-The Weeknd） */
     {
@@ -717,6 +847,8 @@ static void bind_all(const char *page, sc_inst_t *inst)
 
 void design_hooks_show(const char *page, sc_inst_t *inst)
 {
+    strip_root = NULL;                       /* 页面刚重建：旧的切片控件已随页面销毁 */
+    memset(strip_obj, 0, sizeof strip_obj);
     cells_state = -1;
     chev_state = -1;
     qr_obj = NULL;

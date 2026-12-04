@@ -19,4 +19,5 @@ XD=""                      run placeholders "$T/test_placeholders.c" \
     "$UI/proxy/vehicle_volume.c" "$UI/proxy/vehicle_ota.c" "$UI/proxy/vehicle_dvr.c" \
     "$UI/proxy/vehicle_reverse.c" "$UI/proxy/vehicle_carlink.c" "$UI/proxy/vehicle_adas.c"
 XD=""                      run key_inject "$T/test_key_inject.c" "$HW/mw/key_module/key_inject.c"
+XD=""                      run design_lamp "$T/test_design_lamp.c"
 rm -rf "$OUT"; exit $rc

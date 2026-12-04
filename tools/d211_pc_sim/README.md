@@ -43,8 +43,10 @@ VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现�
 ## 无界面按键脚本 + 逐页截图
     bash script.sh "15000:SPEED=0,16000:SET,17500:SHOT=menu,18500:EXIT"
     python3 raw2png.py /tmp/sim_shots/menu.raw menu.png
-动作：`UP DOWN SET SETL BACK BACKL HOME SPEED=<n> SHOT=<名字> EXIT`，前面的数字是启动后的毫秒数。
+动作：`UP DOWN SET SETL BACK BACKL HOME SPEED=<n> LAMP=<灯>=<值> SHOT=<名字> EXIT`，前面的数字是启动后的毫秒数。
 自检约 2.5 秒后才接受按键。
+指示灯：`LAMP=<left|right|high|low|loc|abs|brake|ready|wifi|cc|charge>=<值>` 设置灯的数据源，例如
+`bash script.sh "9000:LAMP=left=1,9500:SHOT=lamp,10000:EXIT"`；自检期间（约前 3 秒）灯会全亮一下，之后只亮有数据的灯。
 
 ## 界面
 界面是 MasterGo 设计稿（`design_ui/`，旧界面已删除），启动流程和板子一致：自检约 3 秒后进主页。

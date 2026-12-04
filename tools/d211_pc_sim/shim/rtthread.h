@@ -19,6 +19,8 @@ typedef uint8_t rt_uint8_t; typedef uint16_t rt_uint16_t; typedef long rt_err_t;
 struct rt_thread { pthread_t th; void (*entry)(void*); void *param; int started; };
 typedef struct rt_thread *rt_thread_t;
 #define rt_kprintf printf
+/* msh 命令导出：sim 里不注册，只让文件能编过（hmi_theme 等）*/
+#define MSH_CMD_EXPORT_ALIAS(fn, name, desc)
 static inline rt_tick_t rt_tick_get(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (rt_tick_t)(t.tv_sec*1000u + t.tv_nsec/1000000u); }
 static inline rt_tick_t rt_tick_get_millisecond(void){ return rt_tick_get(); }
 static inline rt_tick_t rt_tick_from_millisecond(int32_t ms){ return (rt_tick_t)ms; }

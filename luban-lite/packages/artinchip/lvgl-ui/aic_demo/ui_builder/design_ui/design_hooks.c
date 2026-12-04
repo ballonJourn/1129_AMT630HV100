@@ -18,9 +18,11 @@
 #include "design_lamp.h"
 #include "design_clock.h"
 #include "design_mode.h"
+#include "design_theme.h"
 
-#define CYAN   0x1afcfc
-#define WHITE  0xffffff
+/* 选中 / 普通文字色随主题：黑夜 青 / 白，白天 #0485a3 / #102f4d */
+#define CYAN   (design_palette()->accent)
+#define WHITE  (design_palette()->normal)
 
 /* ---------- 按占位文字找控件 ---------- */
 static int find_text(const sc_inst_t *inst, const char *text, int nth)
@@ -118,7 +120,7 @@ static void set_toggle(const sc_inst_t *inst, bool on)
     if (pi < 0 || ki < 0)
         return;
     const sc_item_t *pill = &inst->page->items[pi], *knob = &inst->page->items[ki];
-    lv_obj_set_style_bg_color(inst->objs[pi], lv_color_hex(on ? 0x1afcfc : 0x56666c), 0);
+    lv_obj_set_style_bg_color(inst->objs[pi], lv_color_hex(on ? design_palette()->accent : design_palette()->toggle_off), 0);
     lv_obj_set_x(inst->objs[ki], on ? knob->x : pill->x + 4);     /* 设计稿是开：旋钮在右 */
 }
 
@@ -614,7 +616,7 @@ static void panel_focus(const sc_inst_t *inst, int row)
         lv_obj_t *o = design_scene_obj(inst, id);
         if (!o) continue;
         lv_obj_set_style_border_width(o, k == row ? 2 : 1, 0);
-        lv_obj_set_style_border_color(o, lv_color_hex(k == row ? CYAN : 0x0f7781), 0);
+        lv_obj_set_style_border_color(o, lv_color_hex(k == row ? CYAN : design_palette()->panel_dim), 0);
         lv_obj_set_style_border_opa(o, k == row ? LV_OPA_COVER : 110, 0);
     }
 }

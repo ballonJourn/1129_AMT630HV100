@@ -22,4 +22,6 @@ XD=""                      run key_inject "$T/test_key_inject.c" "$HW/mw/key_mod
 XD=""                      run design_lamp "$T/test_design_lamp.c"
 XD=""                      run design_clock "$T/test_design_clock.c" "$UI/proxy/vehicle_time.c"
 XD=""                      run design_mode "$T/test_design_mode.c"
+XD=""                      run design_theme "$T/test_design_theme.c" "$UI/design_ui/design_theme.c"
+python3 -I "$T/test_theme_map.py" || rc=1
 rm -rf "$OUT"; exit $rc

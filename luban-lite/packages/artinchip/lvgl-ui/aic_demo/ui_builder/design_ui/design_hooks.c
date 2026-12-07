@@ -443,6 +443,21 @@ static void bind_common(const sc_inst_t *inst)
 }
 
 /* ---------- 1.4 车辆状态 ---------- */
+/* 轮胎：标签节点 + 数值节点 + 数据槽位，三项配成一行，同时写标签文字和数值。
+ * 为什么标签也要写：白天稿里左右后轮标签的位置和黑夜稿对调了(白天右上角写的是"左后轮")，
+ * 而数值节点沿用黑夜稿的 id(右上角 = 右后轮的数据)，只绑数值会出现"标签写左后轮、数据却是右后轮"。
+ * 以数值位置为准，标签文字由这张表决定。换设计稿后节点 id 变了，改这张表；
+ * tests/test_status_labels.py 会检查每个标签都紧贴着它的数值节点。 */
+static const struct {
+    const char *label_night, *label_day, *value;
+    int tire;
+    const char *name;
+} k_tire_rows[] = {
+    { "84:5909", "84:5909", "84:5913", VEHICLE_STATUS_TIRE_FRONT,      "前轮"   },
+    { "84:5922", "24:6012", "84:5926", VEHICLE_STATUS_TIRE_REAR_RIGHT, "右后轮" },
+    { "84:5935", "24:6025", "84:5939", VEHICLE_STATUS_TIRE_REAR_LEFT,  "左后轮" },
+};
+
 static void bind_status(const sc_inst_t *inst)
 {
     vehicle_status_t st;
@@ -451,9 +466,12 @@ static void bind_status(const sc_inst_t *inst)
     fmt_x10(t, sizeof t, st.battery_voltage_x10);   put_id(inst, "84:5859", t);
     fmt_int(t, sizeof t, st.battery_soc);           put_id(inst, "84:5878", t);
     fmt_int(t, sizeof t, st.battery_temp);          put_id(inst, "84:5902", t);
-    fmt_int(t, sizeof t, st.tire_pressure[VEHICLE_STATUS_TIRE_FRONT]);       put_id(inst, "84:5913", t);
-    fmt_int(t, sizeof t, st.tire_pressure[VEHICLE_STATUS_TIRE_REAR_RIGHT]);  put_id(inst, "84:5926", t);
-    fmt_int(t, sizeof t, st.tire_pressure[VEHICLE_STATUS_TIRE_REAR_LEFT]);   put_id(inst, "84:5939", t);
+    for (size_t i = 0; i < sizeof k_tire_rows / sizeof k_tire_rows[0]; i++) {
+        fmt_int(t, sizeof t, st.tire_pressure[k_tire_rows[i].tire]);
+        put_id(inst, k_tire_rows[i].value, t);
+        put_id(inst, k_tire_rows[i].label_night, k_tire_rows[i].name);   /* 当前主题没有的 id 会被忽略 */
+        put_id(inst, k_tire_rows[i].label_day,   k_tire_rows[i].name);
+    }
     fmt_x10(t, sizeof t, st.trip_distance_x10);     put_id(inst, "84:5810", t);
     fmt_x10_int(t, sizeof t, st.avg_speed_x10);     put_id(inst, "84:5823", t);
     fmt_x10(t, sizeof t, st.avg_consumption_x10);   put_id(inst, "84:5836", t);

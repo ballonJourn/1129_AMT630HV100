@@ -116,7 +116,9 @@ void global_refresh_unit(uint8_t unit)
 {
     // 速度：单位文本 + 数字位图（数字按新单位重绘，不依赖车速变化）
     home_refresh_speed_unit(unit);
-    home_refresh_speed(speed_view_current());
+    /* 自检扫表期间速度由 selfcheck 驱动，开机参数恢复（200ms 定时器）不要用 0 把它冲掉 */
+    if (checkself_get_state() == CHECK_STATE_FINISHED)
+        home_refresh_speed(speed_view_current());
 
     global_refresh_mileage();
     home_refresh_mileage_unit(unit) ;

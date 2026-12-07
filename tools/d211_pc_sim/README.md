@@ -11,7 +11,16 @@ SDL 窗口会开在**远端机器的桌面**上，你本地看不到。改用网
 
 VS Code 会在『端口 / PORTS』面板里自动转发该端口；没有出现就手动添加 8765。
 网页里有按键按钮和车速滑块，键盘也可以用（↑ ↓ Enter Backspace H）。按住 SET/BACK ≥0.6 秒 = 长按。
-只监听 127.0.0.1，不对外开放。每秒约 10 帧，画面不变时不传输；`SIM_WEB_FPS=5 bash run_web.sh` 可降帧率。
+只监听 127.0.0.1，不对外开放。
+
+**网页里点屏幕（触摸屏虚拟按键）**：网页模式没有 SDL 窗口，鼠标点击到不了 LVGL，所以浏览器把画布上的点击坐标转发给模拟器当触摸屏用，
+可以直接用鼠标点画面右边缘的虚拟按键（`custom.h` 的宏 `TOUCH_SCREEN`，见下面「屏幕虚拟按键」）。由宏 `SIM_WEB_POINTER` 控制，默认编进来：
+- 关掉：`WEB_POINTER=0 FORCE=1 bash build.sh && bash link.sh`（切换宏之后要 `FORCE=1` 全量重编，build.sh 不跟踪这个宏）。
+- 原理：浏览器 `pointerdown / pointermove / pointerup` → 请求 `/ptr?x=<0..1023>&y=<0..599>&d=<1 按下 | 0 松开>`（请求在浏览器里排队按序发，免得松开先到）
+  → `pc_web.c` 放进事件队列（`speed` 字段借来放坐标 `(y<<16)|x`）→ `pc_main.c` 的 `web_events()` 更新注入式指针（`g_ptr_*`）→ 一个 LVGL 指针输入设备读它。
+  脚本里的 `TAP` / `HOLD` 用的是同一个注入式指针。
+- 不用浏览器也能验证：`curl "http://127.0.0.1:8765/ptr?x=988&y=242&d=1"`，再 `d=0`，就是按下松开 DOWN 键（`bash tests/test_vkeys.sh` 里有这个用例）。
+- 这条路径只给 VS Code Remote 的网页模式用；板子上走的是真触摸屏，和这里无关。每秒约 10 帧，画面不变时不传输；`SIM_WEB_FPS=5 bash run_web.sh` 可降帧率。
 
 ## 依赖（Ubuntu）
     sudo apt install build-essential libsdl2-dev libfreetype-dev python3-pil

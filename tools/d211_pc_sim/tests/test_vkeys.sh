@@ -35,6 +35,24 @@ check "短按 SET" "link_wait music music_call call:ANSWER music_hangup" \
 echo "[vkeys] 音乐页没有来电：短按 SET = 播放/暂停，只触发一次"
 check "播放暂停" "link_wait music music:PLAYPAUSE" \
   "$(pages e "4500:TAP=$X:$DOWN,5300:TAP=$X:$DOWN,6100:TAP=$X:$SET,7300:EXIT")"
+echo "[vkeys] 网页点击转发：HTTP /ptr 按下松开 DOWN 键 => 切到互联页（编译时 WEB_POINTER=0 或没有 curl 则跳过）"
+if grep -aq '/ptr?' ./sim 2>/dev/null && command -v curl >/dev/null; then
+  PORT=18765; D=$(mktemp -d); rm -f /temp/*.json
+  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SIM_WEB=$PORT ./sim > "$D/web.log" 2>&1 &
+  SP=$!; sleep 5
+  curl -s "http://127.0.0.1:$PORT/ptr?x=$X&y=$DOWN&d=1" >/dev/null; sleep 0.3
+  curl -s "http://127.0.0.1:$PORT/ptr?x=$X&y=$DOWN&d=0" >/dev/null; sleep 1.5
+  kill $SP 2>/dev/null; wait $SP 2>/dev/null
+  check "网页点击" "link_wait" "$(python3 - "$D/web.log" <<'PY'
+import sys,re
+t=open(sys.argv[1],'rb').read().decode('utf-8','replace')
+print(" ".join(re.findall(r"\[design\] page: (\w+)",t)[2:]))
+PY
+)"
+  rm -rf "$D"
+else
+  echo "  skip 网页点击（sim 没编 SIM_WEB_POINTER 或没有 curl）"
+fi
 echo "[vkeys] 收起后点原位置没反应，展开后恢复"
 check "收起/展开" "link_wait" \
   "$(pages d "4500:TAP=$X:$TOG,5300:TAP=$X:$DOWN,6100:TAP=$X:$TOG,6900:TAP=$X:$DOWN,7700:EXIT")"

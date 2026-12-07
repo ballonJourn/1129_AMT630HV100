@@ -13,6 +13,12 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
+/* 网页点击转发：浏览器里点画面 -> 坐标发给模拟器 -> 当触摸屏用（点屏幕虚拟按键，custom.c 的 TOUCH_SCREEN）。
+ * 默认编进来；不要的话编译时关掉：WEB_POINTER=0 bash build.sh。用法见 README「网页模式」。 */
+#ifndef SIM_WEB_POINTER
+#define SIM_WEB_POINTER 1
+#endif
+
 #define FB_W 1024
 #define FB_H 600
 #define FB_BYTES (FB_W * FB_H * 2)
@@ -52,6 +58,9 @@ static const char INDEX_HTML[] =
 "</div>\n"
 "<div id=\"st\">连接中…</div>\n"
 "<div id=\"help\">键盘：↑=UP　↓=MODE(下)　Enter/空格=SET　Backspace/Esc=BACK　H=HOME　按住 SET/BACK 超过 0.6 秒 = 长按。<br>\n"
+#if SIM_WEB_POINTER
+"画面右边缘有屏幕虚拟按键（UP / DOWN / SET / BACK / HOME），直接用鼠标点画面；最上面的键盘钮收起 / 展开，按住 SET / BACK 约半秒 = 长按。<br>\n"
+#endif
 "「跳到页面」直接显示设计稿的任意一页（按任意键恢复按键导航）。设置页要车速为 0 才能停留（沿用的业务规则），请先把车速滑到 0；开机自检约 3 秒。</div></div>\n"
 "<script>\n"
 "const W=1024,H=600,cv=document.getElementById('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(W,H),st=document.getElementById('st');\n"
@@ -85,6 +94,17 @@ static const char INDEX_HTML[] =
 "  b.addEventListener('mousedown',dn); b.addEventListener('mouseup',up); b.addEventListener('mouseleave',up);\n"
 "  b.addEventListener('touchstart',dn,{passive:false}); b.addEventListener('touchend',up,{passive:false});\n"
 "});\n"
+#if SIM_WEB_POINTER
+"/* 点屏幕：画布上的鼠标 / 触摸坐标换成 1024x600 发给模拟器。请求排队按序发，免得松开比按下先到 */\n"
+"let pq=Promise.resolve(),pmove=0;\n"
+"function ptr(e,d){const r=cv.getBoundingClientRect();const x=Math.round((e.clientX-r.left)*W/r.width),y=Math.round((e.clientY-r.top)*H/r.height);\n"
+"  pq=pq.then(()=>fetch('/ptr?x='+x+'&y='+y+'&d='+d,{cache:'no-store'})).catch(()=>{});}\n"
+"cv.style.touchAction='none'; cv.style.cursor='pointer';\n"
+"cv.addEventListener('pointerdown',e=>{e.preventDefault(); cv.setPointerCapture(e.pointerId); ptr(e,1);});\n"
+"cv.addEventListener('pointermove',e=>{if(e.buttons&&performance.now()-pmove>50){pmove=performance.now(); ptr(e,1);}});\n"
+"cv.addEventListener('pointerup',e=>{e.preventDefault(); ptr(e,0);});\n"
+"cv.addEventListener('pointercancel',e=>{ptr(e,0);});\n"
+#endif
 "document.getElementById('pg').addEventListener('change',e=>{if(e.target.value)fetch('/demo?a=PAGE='+e.target.value,{cache:'no-store'}).catch(()=>{});});\n"
 "document.querySelectorAll('button[data-d]').forEach(b=>b.addEventListener('click',()=>fetch('/demo?a='+b.dataset.d,{cache:'no-store'}).catch(()=>{})));\n"
 "const sp=document.getElementById('sp'),spv=document.getElementById('spv');\n"
@@ -168,6 +188,19 @@ static void *client(void *arg)
         char c[16] = "", e[8] = "";
         if (qget(path, "c", c, sizeof c) && qget(path, "ev", e, sizeof e)) push_ev(c, !strcmp(e, "down"), 0);
         reply(fd, "200 OK", "text/plain", "ok", 2, NULL);
+#if SIM_WEB_POINTER
+    } else if (!strncmp(path, "/ptr", 4)) {              /* /ptr?x=<0..1023>&y=<0..599>&d=<1 按下 | 0 松开> */
+        char xs[12] = "", ys[12] = "", ds[4] = "";
+        if (qget(path, "x", xs, sizeof xs) && qget(path, "y", ys, sizeof ys) && qget(path, "d", ds, sizeof ds)) {
+            int x = atoi(xs), y = atoi(ys);
+            if (x < 0) x = 0;
+            if (x > 4095) x = 4095;
+            if (y < 0) y = 0;
+            if (y > 4095) y = 4095;
+            push_ev("PTR", atoi(ds) != 0, (y << 16) | x);   /* 队列里的 speed 字段借来放坐标：(y << 16) | x */
+        }
+        reply(fd, "200 OK", "text/plain", "ok", 2, NULL);
+#endif
     } else if (!strncmp(path, "/demo", 5)) {
         char a[24] = "";
         if (qget(path, "a", a, sizeof a)) { char nm[32]; snprintf(nm, sizeof nm, "D:%s", a); push_ev(nm, 0, 0); }

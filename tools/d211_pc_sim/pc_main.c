@@ -26,6 +26,11 @@
 #include "window_manager.h"
 #include "design_page.h"
 
+/* 网页点击转发（和 pc_web.c 同一个宏，默认开；WEB_POINTER=0 bash build.sh 关）。用法见 README「网页模式」 */
+#ifndef SIM_WEB_POINTER
+#define SIM_WEB_POINTER 1
+#endif
+
 extern void sim_demo_data_init(void);
 extern void sim_bt_demo_init(void);
 extern void sim_settings_demo_init(void);
@@ -183,8 +188,9 @@ static void web_capture(void)
     lv_draw_buf_destroy(snap);
 }
 
-/* ---- 脚本注入的指针（TAP / HOLD）：和 SDL 鼠标并存，都是 LVGL 的指针输入设备 ----
- * 无界面脚本里没有鼠标，用它点屏幕上的虚拟按键（custom.c 的 TOUCH_SCREEN）。 */
+/* ---- 注入式指针：和 SDL 鼠标并存，都是 LVGL 的指针输入设备 ----
+ * 来源两个：无界面脚本的 TAP / HOLD；网页模式里浏览器发来的点击（SIM_WEB_POINTER）。
+ * 都是为了点屏幕上的虚拟按键（custom.c 的 TOUCH_SCREEN）。 */
 static int      g_ptr_x, g_ptr_y, g_ptr_down;
 static uint32_t g_ptr_up_at;                       /* 到这个时刻自动松开 */
 
@@ -207,9 +213,15 @@ static void web_events(void)
     static uint32_t down_ms[8]; static const char *names[] = { "UP", "MODE", "SET", "BACK", "HOME" };
     static const uint8_t se[] = { UP_KEY_SHORT_PR, MODE_KEY_SHORT_PR, SET_KEY_SHORT_PR, BACK_KEY_SHORT_PR, HOME_KEY_SHORT_PR };
     static const uint8_t le[] = { UP_KEY_LONG_PR,  MODE_KEY_LONG_PR,  SET_KEY_LONG_PR,  BACK_KEY_LONG_PR,  HOME_KEY_SHORT_PR };
-    char name[8]; int down, speed;
+    char name[32]; int down, speed;      /* sim_web_pop 最多写 32 字节（原来是 8，"D:PAGE=xxx" 会写穿栈） */
     while (sim_web_pop(name, &down, &speed)) {
         if (!strcmp(name, "SPEED")) { vehicle_set_data(VEH_SPEED_CURRENT, speed); continue; }
+#if SIM_WEB_POINTER
+        if (!strcmp(name, "PTR")) {                    /* 网页点击：speed = (y << 16) | x，down = 按下 / 松开 */
+            g_ptr_x = speed & 0xFFFF; g_ptr_y = (speed >> 16) & 0xFFFF; g_ptr_down = down; g_ptr_up_at = 0;
+            continue;
+        }
+#endif
         if (!strncmp(name, "D:PAGE=", 7)) { design_nav_debug_show(name + 7); continue; }   /* 网页「跳到页面」 */
         if (!strncmp(name, "D:", 2)) { sim_bt_demo_action(name + 2); continue; }
         for (int i = 0; i < 5; i++) {

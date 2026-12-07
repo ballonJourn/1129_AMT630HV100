@@ -61,7 +61,7 @@ void aic_clr_reboot_reason(void)  { }
  * 这里提供强符号：四个轮位都给演示值，方便界面开发。产品构建不会用到本文件。
  * 轮位: 0=左前 1=右前 2=左后 3=右后。想模拟 "两轮 / 三轮 / 四轮"，改 g_tpms_enabled 即可。 */
 static const int g_tpms_enabled[4]  = { 1, 0, 1, 1 };       /* 前轮 / 右前 / 左后 / 右后：设计稿 1.4 是前轮+右后+左后 三轮 */
-static const int g_tpms_pressure[4] = { 240, 240, 240, 240 };
+static int g_tpms_pressure[4]       = { 240, 240, 240, 240 };   /* 环境变量 SIM_TPMS=前,右前,左后,右后 可改(验证左右轮别配反) */
 static const int g_tpms_temp[4]     = { 28, 27, 35, 34 };
 bool    vehicle_tpms_ext_supported(uint8_t slot)  { return slot < 4 && g_tpms_enabled[slot]; }
 int32_t vehicle_tpms_ext_pressure(uint8_t slot)   { return slot < 4 ? g_tpms_pressure[slot] : -1; }
@@ -71,6 +71,8 @@ uint8_t vehicle_tpms_ext_pair_state(uint8_t slot) { (void)slot; return 2; /* VEH
 /* demo values so the dashboard shows something */
 void sim_demo_data_init(void)
 {
+    if (getenv("SIM_TPMS"))
+        sscanf(getenv("SIM_TPMS"), "%d,%d,%d,%d", &g_tpms_pressure[0], &g_tpms_pressure[1], &g_tpms_pressure[2], &g_tpms_pressure[3]);
     vehicle_set_data(VEH_SPEED_CURRENT, 0);       /* 默认 0：设置页沿用的规则（行驶中不能停留）才进得去；网页滑块 / SPEED=<n> 调 */
     vehicle_set_data(VEH_TRAM_REMAIN_BATTARY, 60);
     vehicle_set_data(VEH_VOLTAGE_BATTERY, 736);

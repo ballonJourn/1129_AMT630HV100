@@ -57,6 +57,11 @@ sim 默认黑夜（板子出厂默认是 set_param.c 里的白天）。例：`ba
 `luban-lite/packages/artinchip/lvgl-ui/aic_demo/ui_builder/design_ui/README.md`。
 sim 默认车速是 0（设置页沿用的规则：行驶中不能停在设置页）；要看行驶效果用网页滑块或脚本 `SPEED=<n>`。网页里有「跳到页面」下拉框直接看设计稿任意一页。
 
+## 胎压演示值
+默认三个轮位都是 240 kPa，左右轮对不对看不出来。用环境变量改成不同的值：
+`SIM_TPMS=前,右前,左后,右后`，例如 `SIM_TPMS=240,0,230,250 bash script.sh "4000:PAGE=status,5000:SHOT=s,5500:EXIT"`
+（设计稿 1.4 只有前轮 / 右后轮 / 左后轮三个，右前填什么都不显示）。
+
 ## 单元测试
     bash tests/run_tests.sh      # proxy/vehicle_tpms（产品路径）和 proxy/vehicle_status（设计稿 1.4 接口）
 

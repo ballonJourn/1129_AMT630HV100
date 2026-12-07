@@ -24,4 +24,5 @@ XD=""                      run design_clock "$T/test_design_clock.c" "$UI/proxy/
 XD=""                      run design_mode "$T/test_design_mode.c"
 XD=""                      run design_theme "$T/test_design_theme.c" "$UI/design_ui/design_theme.c"
 python3 -I "$T/test_theme_map.py" || rc=1
+python3 -I "$T/test_status_labels.py" || rc=1
 rm -rf "$OUT"; exit $rc

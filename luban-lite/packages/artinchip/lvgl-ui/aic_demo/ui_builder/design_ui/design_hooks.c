@@ -679,6 +679,9 @@ static void bt_apply(const sc_inst_t *inst)
 /* ---------- 故障信息页：BMS1/2/3、MCU 的当前故障码，一次显示两条（设计稿的 2×2 表），编辑态里 UP/DOWN 滚动 ---------- */
 static int fault_off;
 static lv_obj_t *fault_lab[4];
+/* 字体样式取设计稿里汉字用的那一档(8 = 汉字 + 拉丁，见 design_fonts.c)。不能写 0：字库表里 22 号只有一个纯拉丁字库(design_font_22_0)，
+ * 「无故障」「故障码」会缺字显示成方框，串口还会每 200ms 刷一次 glyph dsc. not found。 */
+#define FAULT_FONT_STYLE  8
 
 static void fault_label(const sc_inst_t *inst, int i, const char *text, bool left)
 {
@@ -689,7 +692,7 @@ static void fault_label(const sc_inst_t *inst, int i, const char *text, bool lef
     }
     lv_obj_t *l = fault_lab[i];
     lv_label_set_text(l, text);
-    lv_obj_set_style_text_font(l, design_font(22, false, text), 0);
+    lv_obj_set_style_text_font(l, design_font(22, FAULT_FONT_STYLE, text), 0);
     lv_obj_update_layout(l);
     int lw = lv_obj_get_width(l), lh = lv_obj_get_height(l), y0 = 185 + 69 * (i / 2);
     lv_obj_set_pos(l, left ? col_x + (col_w - lw) / 2 : col_x + 16, y0 + (69 - lh) / 2);

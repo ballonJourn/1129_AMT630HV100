@@ -107,6 +107,11 @@ int main(void)
     CHECK(audio_tone_play(&r) == -1);
     CHECK(!audio_tone_playing());
     audio_tone_init(&PLAT);
+    audio_log_set_level(0);                       /* 单测不打日志(出错的 mw_loge 照常) */
+    CHECK(audio_log_get_level() == 0);
+    audio_log_set_level(9);  CHECK(audio_log_get_level() == 2);                    /* 钳位 */
+    audio_log_set_level(-3); CHECK(audio_log_get_level() == 0);
+    audio_log_set_level(0);
 
     /* ---- 参数非法 ---- */
     CHECK(audio_tone_play(NULL) == -1);

@@ -4,6 +4,7 @@
  *   hmi_tone              列出所有 ID
  *   hmi_vol               查看音量
  *   hmi_vol <0..10>       设置音量(和音量设置页同一个音量,0 = 静音)
+ *   hmi_audio_log [0|1|2] 串口日志级别:1 = 音量变化 + 报警音(默认),2 = 全部(含按键音、声卡开关)
  * 没声音时先看这里的输出,再看串口里有没有 "tone: cannot open" / "audio: device sound0 not found"。 */
 #include <rtthread.h>
 #include <rtdevice.h>
@@ -53,5 +54,14 @@ static void hmi_vol_cmd(int argc, char **argv)
                audio_volume_level_to_pct(audio_volume_get()), audio_manage_ready() ? "" : "  [audio not ready]");
 }
 MSH_CMD_EXPORT_ALIAS(hmi_vol_cmd, hmi_vol, show / set volume: hmi_vol [0..10]);
+
+static void hmi_audio_log_cmd(int argc, char **argv)
+{
+    if (argc >= 2)
+        audio_log_set_level(atoi(argv[1]));
+    rt_kprintf("hmi_audio_log: level %d (0 = off, 1 = volume + alarm tones, 2 = everything incl. key chime / pcm)\n",
+               audio_log_get_level());
+}
+MSH_CMD_EXPORT_ALIAS(hmi_audio_log_cmd, hmi_audio_log, audio serial log level: hmi_audio_log [0|1|2]);
 
 #endif /* MW_AUDIO_ENABLE */

@@ -36,6 +36,15 @@ extern "C" {
 
 #define AUDIO_TONE_IDLE_MS      10u  /* audio_tone_step() 空闲时建议的睡眠时间 */
 
+/* 串口日志级别(printf,和 [design] page 那类日志同一个串口):
+ *   0 = 不打(出错的 mw_loge 照常)
+ *   1 = 默认:音量变化、报警类提示音的开始(不含按键音)
+ *   2 = 全部:再加按键音、声卡打开 / 关闭和写了多少字节
+ * 板上用 `hmi_audio_log [0|1|2]` 随时改。 */
+#define AUDIO_LOG_DEFAULT       1
+void audio_log_set_level(int level);   /* 钳位到 0~2 */
+int  audio_log_get_level(void);
+
 typedef struct {
     const char *path;        /* WAV 文件路径(内部会拷贝一份,不要求静态) */
     uint8_t     loops;       /* 0 = 循环直到 stop / max_ms;N = 播 N 遍 */

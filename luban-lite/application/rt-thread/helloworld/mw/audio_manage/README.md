@@ -34,7 +34,13 @@ hmi_tone 10         按键音
 hmi_tone 8          600Hz 3 遍
 hmi_tone 3          长鸣(连续)      hmi_tone stop  停止
 hmi_vol 5           音量 5 档       hmi_vol  查看
+hmi_audio_log 2     串口日志级别(0 关 / 1 默认 / 2 全部)
 ```
+串口日志(printf,和 `[design] page:` 同一个串口):
+- 级别 1(默认):`audio: volume 9/10 (hardware 71%)`(音量变化)、`audio: tone 600hz_500ms_on_500ms_off.wav loops=3 max_ms=0`(报警类提示音开始)。
+- 级别 2:再加按键音 `tone car_button_chime.wav`、`pcm open 44100 Hz 1 ch`、`tone end (7056 bytes)`、按键音被报警音挡掉 `dropped`。
+  按键音每按一次一组,所以默认不打;排查「有没有走到声卡」时开 2。
+- 成功的操作原来在板上是静默的(`mw_log` 默认只打错误),所以没有日志不代表没响,但也没法确认;现在有了。
 没声音时先看串口:`audio: ready (sound0 ...)` 在开机时应该出现;`tone: cannot open ...` = wav 没装进 rodata;
 `audio: device sound0 not found` = 音频驱动没起来。
 

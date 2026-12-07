@@ -47,6 +47,16 @@ check "UP UP DOWN = 9 档(71%) 10 档(100%) 9 档(71%)" "71 100 71" "$(seq_of vo
 K=$(seq_of vol keys | wc -w); C=$(seq_of vol closes | tr ' ' '\n' | grep -c '^7056$')
 check "每次按键响一声(按键 $K 次,按键音 $C 次)" "$K" "$C"
 
+echo "[audio] 串口日志:默认级别只有音量变化和报警音;级别 2 才有按键音和声卡细节"
+LOGF() { grep -a "^audio:" "/tmp/au_test_$1/sim.log"; }
+check "音量变化有日志(UP UP DOWN)" "9 10 9" "$(LOGF vol | sed -n 's/^audio: volume \([0-9]*\)\/10.*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
+check "报警音开始有日志" "1" "$(LOGF tones | grep -c 'tone 600hz_500ms_on_500ms_off.wav loops=3')"
+check "默认级别没有按键音 / 声卡细节" "0" "$(LOGF vol | grep -c 'pcm open\|tone end\|car_button_chime')"
+run loglvl "4000:AUDIOLOG=2,4300:TONE=10,5000:EXIT"
+check "级别 2:有按键音、声卡打开、结束字节数" "1 1 1" "$(LOGF loglvl | grep -c 'tone car_button_chime.wav') $(LOGF loglvl | grep -c 'pcm open 44100 Hz 1 ch') $(LOGF loglvl | grep -c 'tone end (7056 bytes)')"
+run loglvl0 "4000:AUDIOLOG=0,4300:VOL=4,4600:TONE=8,5200:TONESTOP,5800:EXIT"
+check "级别 0:什么都不打" "0" "$(LOGF loglvl0 | wc -l)"
+
 echo "[audio] 越界的音量档位被拒绝,不下发"
 run range "4000:VOL=3,4300:VOL=11,4600:VOL=-1,4900:VOL=0,5200:EXIT"
 check "只下发了 3 档(9%)和 0 档(0%)" "9 0" "$(seq_of range sets)"

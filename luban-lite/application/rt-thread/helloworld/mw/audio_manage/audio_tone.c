@@ -3,6 +3,7 @@
 #include "audio_tone.h"
 #include "audio_volume.h"
 #include "mw_log.h"
+#include "audio_log.h"
 
 #define TONE_CHUNK      4096        /* 每次读 / 写一块,和 qiji-hmi 一样,stop 最迟约一块的时间生效 */
 #define TONE_PATH_MAX   128
@@ -108,6 +109,16 @@ typedef struct {
 static audio_platform_t P;
 static bool             s_inited;
 
+int g_audio_log_level = AUDIO_LOG_DEFAULT;
+void audio_log_set_level(int level) { g_audio_log_level = level < 0 ? 0 : (level > 2 ? 2 : level); }
+int  audio_log_get_level(void)      { return g_audio_log_level; }
+
+static const char *base_name(const char *path)
+{
+    const char *s = strrchr(path, '/');
+    return s ? s + 1 : path;
+}
+
 static req_t            s_pending;
 static volatile bool    s_has_pending;
 static volatile bool    s_abort;            /* play()/stop() 置位,step() 里终止当前播放 */
@@ -118,7 +129,7 @@ static FILE            *s_fp;
 static audio_wav_t      s_wav;
 static uint32_t         s_left;
 static uint8_t          s_loops, s_done;
-static uint32_t         s_max_ms, s_t0;
+static uint32_t         s_max_ms, s_t0, s_bytes;
 static bool             s_pcm_open;
 static uint32_t         s_pcm_rate;
 static uint16_t         s_pcm_ch;
@@ -139,6 +150,7 @@ const audio_platform_t *audio_tone_platform(void) { return s_inited ? &P : NULL;
 
 static void finish(void)
 {
+    if (s_playing) AUDIO_LOG(2, "tone end (%u bytes)", (unsigned)s_bytes);
     if (s_fp) { fclose(s_fp); s_fp = NULL; }
     if (s_pcm_open) { P.pcm_close(); s_pcm_open = false; }
     s_playing = false;
@@ -161,10 +173,11 @@ static void start(const req_t *r)
             return;
         }
         s_pcm_open = true; s_pcm_rate = s_wav.samplerate; s_pcm_ch = s_wav.channels;
+        AUDIO_LOG(2, "pcm open %u Hz %u ch", (unsigned)s_pcm_rate, (unsigned)s_pcm_ch);
         audio_volume_apply();                 /* 声卡每次打开后音量要重新下发 */
     }
     s_fp = f;
-    s_left = s_wav.data_size;
+    s_left = s_wav.data_size; s_bytes = 0;
     s_loops = r->loops; s_done = 0; s_max_ms = r->max_ms; s_cur_pre = r->preemptible;
     s_t0 = P.now_ms();                        /* 计时从功放稳定、真正开始播放算起 */
     s_playing = true;
@@ -177,6 +190,7 @@ int audio_tone_play(const audio_tone_req_t *r)
     lock();
     if (r->preemptible && s_playing && !s_cur_pre) {      /* 报警蜂鸣中不叠加按键音 */
         unlock();
+        AUDIO_LOG(2, "tone %s dropped (alarm tone playing)", base_name(r->path));
         return 0;
     }
     strcpy(s_pending.path, r->path);
@@ -184,6 +198,7 @@ int audio_tone_play(const audio_tone_req_t *r)
     s_has_pending = true;
     s_abort = true;                                       /* 覆盖式:当前播放让位 */
     unlock();
+    AUDIO_LOG(r->preemptible ? 2 : 1, "tone %s loops=%u max_ms=%u", base_name(r->path), (unsigned)r->loops, (unsigned)r->max_ms);
     return 0;
 }
 
@@ -242,6 +257,6 @@ uint32_t audio_tone_step(void)
         return 0;
     }
     wait = P.pcm_write(s_buf, n);
-    s_left -= (uint32_t)n;
+    s_left -= (uint32_t)n; s_bytes += (uint32_t)n;
     return wait;
 }

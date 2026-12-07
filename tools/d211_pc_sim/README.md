@@ -75,3 +75,8 @@ D211 板上目前没有蓝牙后端（中间层还没解析通话/音乐指示�
 - 图片用 LVGL 软件解码 PNG/JPG（板上是 AIC 硬件解码），颜色深度 16 位，与板子一致。
 - 非内置语言的字体靠 TTF + FreeType 加载，快照里没有 TTF，这类语言在模拟器里没有字体。
 - BAT 电压、胎压等依赖板上硬件的数据，默认显示占位或演示值。
+
+## 运行厂商 meter_demo（对照用）
+    ln -sfn $PWD/../../luban-lite/packages/artinchip/lvgl-ui/aic_demo/meter_demo/assets /rodata/lvgl_data
+    SIM_METER=1 ./sim            # 或 SDL_VIDEODRIVER=dummy SIM_METER=1 SIM_SCRIPT="3000:SHOT=a,3700:EXIT" ./sim
+看完用 `bash setup.sh` 把 /rodata/lvgl_data 链回我们自己的素材。背景是 JPG，模拟器没有硬件解码，会显示白底。

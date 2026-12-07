@@ -238,6 +238,7 @@ static int run_step(const char *a)
     return 0;
 }
 
+extern void meter_demo_ui_init(void);
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0); setvbuf(stderr, NULL, _IONBF, 0);
@@ -263,7 +264,7 @@ int main(void)
     sim_bt_demo_init();
     sim_settings_demo_init();
     fprintf(stderr, "[sim] ui_init begin\n");
-    ui_init();
+    if (getenv("SIM_METER")) meter_demo_ui_init(); else ui_init();
     fprintf(stderr, "[sim] ui_init done\n");
     fprintf(stderr, "[sim] keys: Up=UP  Down=MODE(down)  Enter/Space=SET  Backspace/Esc=BACK  H=HOME  (hold >=600ms = long press)\n");
 

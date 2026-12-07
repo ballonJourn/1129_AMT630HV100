@@ -7,15 +7,12 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+/* 必须先包含 dev_config.h:MW_AUDIO_ENABLE 在那里按 RT_USING_AUDIO 定义。
+ * 之前这里先把它默认成 0,谁先包含本头文件谁就看到 0(audio_manage.c 编成空文件,板上链接报 undefined reference)。 */
+#include "dev_config.h"
 #include "audio_tone.h"
 #include "audio_volume.h"
 
-#ifndef MW_AUDIO_ENABLE
-#define MW_AUDIO_ENABLE 0
-#endif
-#ifndef MW_AUDIO_KEYTONE_ENABLE
-#define MW_AUDIO_KEYTONE_ENABLE 0
-#endif
 
 #ifdef __cplusplus
 extern "C" {

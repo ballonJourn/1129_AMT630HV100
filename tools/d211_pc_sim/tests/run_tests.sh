@@ -29,4 +29,5 @@ python3 -I "$T/test_status_labels.py" || rc=1
 bash "$T/test_vkeys.sh" || rc=1      # 屏幕虚拟按键：用 ./sim 无界面点屏幕（没有 sim 会先编译；5 个用例约 40 秒）
 bash "$T/test_glyphs.sh" || rc=1     # 全页缺字检查（24 页 × 白天/黑夜，约 45 秒）
 bash "$T/test_audio_sim.sh" || rc=1       # 声音:提示音 / 音量页 / 按键音(假声卡,约 20 秒)
+bash "$T/test_audio_cfg.sh" || rc=1       # 声音开关一致性(板子配置下各文件不能编成空)
 rm -rf "$OUT"; exit $rc

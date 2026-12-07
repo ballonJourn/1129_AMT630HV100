@@ -44,7 +44,7 @@ static int be_music_cmd(vehicle_music_cmd_e c)
 {
     if (!g.connected) return -1;
     switch (c) {
-    case VEHICLE_MUSIC_CMD_PLAYPAUSE: g.playing = !g.playing; break;
+    case VEHICLE_MUSIC_CMD_PLAYPAUSE: g.playing = !g.playing; fprintf(stderr, "[sim] music cmd PLAYPAUSE -> playing=%d\n", g.playing); break;
     case VEHICLE_MUSIC_CMD_PLAY: g.playing = 1; break;
     case VEHICLE_MUSIC_CMD_PAUSE: g.playing = 0; break;
     case VEHICLE_MUSIC_CMD_NEXT: g.track = (g.track + 1) % NTRACK; break;
@@ -64,6 +64,7 @@ static bool be_call(vehicle_call_t *o)
 }
 static int be_call_cmd(vehicle_call_cmd_e c)
 {
+    fprintf(stderr, "[sim] call cmd %s (state=%d)\n", c == VEHICLE_CALL_CMD_ANSWER ? "ANSWER" : c == VEHICLE_CALL_CMD_HANGUP ? "HANGUP" : "OTHER", (int)g.call);
     if (c == VEHICLE_CALL_CMD_ANSWER && g.call == VEHICLE_CALL_INCOMING) { g.call = VEHICLE_CALL_ACTIVE; g.call_start = time(NULL); return 0; }
     if (c == VEHICLE_CALL_CMD_HANGUP && g.call != VEHICLE_CALL_IDLE) { g.last_duration = call_secs(); g.call = VEHICLE_CALL_IDLE; return 0; }
     return -1;

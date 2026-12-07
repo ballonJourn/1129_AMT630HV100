@@ -93,3 +93,9 @@ void sim_demo_data_init(void)
     vehicle_set_data(VEH_FUEL_CONSUMPTION_A, 42);
     vehicle_set_mile_tripA(32800.0);                 /* 本次里程 32.8 km */
 }
+
+/* 屏幕虚拟按键（custom.c 的 TOUCH_SCREEN）：模拟器里默认显示，SIM_NO_VKEYS=1 关掉（script.sh / shot.sh 默认关，截图不带按键）。 */
+int virtual_button_enabled(void)
+{
+    return getenv("SIM_NO_VKEYS") == NULL;
+}

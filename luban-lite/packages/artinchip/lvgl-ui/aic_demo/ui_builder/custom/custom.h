@@ -15,9 +15,12 @@ extern "C" {
 #include "aic_ui.h"
 #include "ui_util.h"
 
-/* 旧工程给触摸屏用的四个屏幕边缘虚拟按键（画在 lv_layer_top 上）。设计稿里没有这些按键，已关闭；
- * 需要触摸演示时把下面这行打开。 */
-// #define TOUCH_SCREEN
+/* 触摸屏虚拟按键（UP / DOWN / SET / BACK / HOME，画在 lv_layer_top 右边缘，最上面的键盘钮可收起 / 展开）。
+ * 设计稿里没有这些按键，是给触摸屏上板调试用的：按键走实体按键同一条路径（button_manager_set_click）。
+ * 出货版本不要这些按键时，注释掉下面这行即可（整段代码随宏一起编译掉）。 */
+#ifndef TOUCH_SCREEN
+#define TOUCH_SCREEN
+#endif
 
 void custom_init();
 

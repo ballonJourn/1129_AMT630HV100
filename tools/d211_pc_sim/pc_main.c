@@ -183,6 +183,25 @@ static void web_capture(void)
     lv_draw_buf_destroy(snap);
 }
 
+/* ---- 脚本注入的指针（TAP / HOLD）：和 SDL 鼠标并存，都是 LVGL 的指针输入设备 ----
+ * 无界面脚本里没有鼠标，用它点屏幕上的虚拟按键（custom.c 的 TOUCH_SCREEN）。 */
+static int      g_ptr_x, g_ptr_y, g_ptr_down;
+static uint32_t g_ptr_up_at;                       /* 到这个时刻自动松开 */
+
+static void inject_ptr_read(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    (void)indev;
+    data->point.x = g_ptr_x;
+    data->point.y = g_ptr_y;
+    data->state   = g_ptr_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static void ptr_press(int x, int y, int hold_ms)
+{
+    g_ptr_x = x; g_ptr_y = y; g_ptr_down = 1;
+    g_ptr_up_at = hold_ms > 0 ? SDL_GetTicks() + (uint32_t)hold_ms : 0;
+}
+
 static void web_events(void)
 {
     static uint32_t down_ms[8]; static const char *names[] = { "UP", "MODE", "SET", "BACK", "HOME" };
@@ -271,6 +290,8 @@ static int run_step(const char *a)
     else if (!strncmp(a, "THEME=", 6)) sim_theme(a + 6);
     else if (!strncmp(a, "LIGHT=", 6)) sim_light(a + 6);
     else if (!strncmp(a, "PAGE=", 5)) design_nav_debug_show(a + 5);   /* 直接显示某页，仅调试 */
+    else if (!strncmp(a, "TAP=", 4))  { int x, y; if (sscanf(a + 4, "%d:%d", &x, &y) == 2) ptr_press(x, y, 150); }          /* 点屏幕一下 */
+    else if (!strncmp(a, "HOLD=", 5)) { int x, y, ms; if (sscanf(a + 5, "%d:%d:%d", &x, &y, &ms) == 3) ptr_press(x, y, ms); } /* 按住屏幕 ms 毫秒（长按） */
     else if (!strncmp(a, "FAULT_MCU=", 10))  vehicle_set_data(VEH_MCU_DTC, atoi(a + 10));      /* 故障信息页演示 */
     else if (!strncmp(a, "FAULT_BMS1=", 11)) vehicle_set_data(VEH_BAT_DTC_P1, atoi(a + 11));
     else if (!strncmp(a, "FAULT_BMS2=", 11)) vehicle_set_data(VEH_BAT_DTC_P2, atoi(a + 11));
@@ -306,6 +327,7 @@ int main(void)
     lv_display_t *disp = lv_sdl_window_create(1024, 600);
     lv_sdl_window_set_title(disp, "D211 UI (LVGL 9.1 PC sim)  keys: Up/Down/Enter/Backspace/H");
     lv_sdl_mouse_create();
+    { lv_indev_t *ip = lv_indev_create(); lv_indev_set_type(ip, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(ip, inject_ptr_read); }
     SDL_AddEventWatch(kbd_watch, NULL);
 
     if (web_port && sim_web_start(web_port) != 0) { fprintf(stderr, "[sim] web viewer failed to start (port busy?)\n"); return 1; }
@@ -329,6 +351,7 @@ int main(void)
             web_events();
             if (sim_web_wants_frame() && now - last_cap >= (uint32_t)(1000 / web_fps)) { last_cap = now; web_capture(); }
         }
+        if (g_ptr_down && g_ptr_up_at && SDL_GetTicks() >= g_ptr_up_at) { g_ptr_down = 0; g_ptr_up_at = 0; }
         for (int i = 0; i < g_nsteps; i++)
             if (!g_steps[i].done && now >= g_steps[i].at) { g_steps[i].done = 1; if (run_step(g_steps[i].act)) quit = 1; }
         SDL_Event ev; (void)ev;

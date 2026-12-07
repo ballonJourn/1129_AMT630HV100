@@ -57,6 +57,16 @@ sim 默认黑夜（板子出厂默认是 set_param.c 里的白天）。例：`ba
 `luban-lite/packages/artinchip/lvgl-ui/aic_demo/ui_builder/design_ui/README.md`。
 sim 默认车速是 0（设置页沿用的规则：行驶中不能停在设置页）；要看行驶效果用网页滑块或脚本 `SPEED=<n>`。网页里有「跳到页面」下拉框直接看设计稿任意一页。
 
+## 屏幕虚拟按键（触摸屏）
+`custom/custom.h` 里的宏 `TOUCH_SCREEN`（现在默认打开）控制：画在 `lv_layer_top` 右边缘的 UP / DOWN / SET / BACK / HOME 五个键，
+最上面的键盘钮可以把整排收起 / 展开。按键走和实体按键同一条路径（`button_manager_set_click` → `design_nav_click`）；
+按住 SET / BACK 约半秒是长按（SET 长按 = 挂断）。出货版本不要这些键，把 `custom.h` 里的 `#define TOUCH_SCREEN` 注释掉，整段代码随宏一起编译掉。
+板子上要有触摸输入（`CONFIG_AIC_USING_TOUCH=y`，`lv_port_indev_init()` 注册触摸板指针设备）；没有触摸屏的板子点不了，用串口 `hmi_key`。
+
+模拟器里：有 SDL 窗口时鼠标点就行；`SIM_NO_VKEYS=1` 不画这些键（`script.sh` / `shot.sh` 默认不画，截图不带按键；要测它们用 `SIM_VKEYS=1 bash script.sh ...`）。
+无界面脚本里用 `TAP=<x>:<y>` 点一下、`HOLD=<x>:<y>:<毫秒>` 按住（坐标分隔符是冒号，因为逗号是动作分隔符）：
+按键中心 x=988，UP y=184，DOWN 242，SET 300，BACK 358，HOME 416，收起钮 134（1024x600，位置由 `custom.c` 的 `VK_*` 常量算出）。
+
 ## 单元测试
     bash tests/run_tests.sh      # proxy/vehicle_tpms（产品路径）和 proxy/vehicle_status（设计稿 1.4 接口）
 

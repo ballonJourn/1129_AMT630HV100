@@ -22,7 +22,7 @@
 | 1.6 行车记录仪 | 预览 | `vehicle_data.h`：`vehicle_dvr_preview_start/stop`、`vehicle_get_dvr_playing` | 已有 |
 | 1.6 行车记录仪 | 拍照、录制、加锁、录音、前后切换、回放、循环时间 | `vehicle_dvr.h`（接入时参考 `mw/dvr/mw_dvr.h`） | 占位 |
 | 2.1 语言 | 中文 / English / 泰语 | `vehicle_get/set_param_language` | 已有；**泰语没有参数取值**（参数注释只定义 0 英文、1 中文），`aic_lang.h` 有泰文文案，取值对应关系待定 |
-| 2.2 音量 | 导航 / 电话 / 媒体三路音量 | `vehicle_volume.h` | 已接 `mw/audio_manage`（`vehicle_volume_audio.c`），三路共用一个音量；待确认：音量曲线标定、是否持久化、蓝牙音频通路后三路怎么分 |
+| 2.2 音量 | 导航 / 电话 / 媒体三路音量 | `vehicle_volume.h` | 已接 `mw/audio_manage`（`vehicle_volume_audio.c`），三路各自独立，调某一路响示例音；待确认：音量曲线标定、是否持久化；声源（蓝牙通话 / 音乐、亿联导航）接进来后，发声时带上自己的 `AUDIO_SRC_*` 即可 |
 | 2.3 蓝牙 | 开关 | `vehicle_get/set_param_bluetooth` | 已有 |
 | 2.3 蓝牙 | 已配对设备列表、已连接 / 未连接、连接 / 断开 | `vehicle_bt.h` | 等后端 |
 | 2.4 显示 | 日间 / 夜间 / 自动 | `vehicle_get/set_param_display`、`vehicle_get_cur_display_mode` | 已有 |

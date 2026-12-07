@@ -26,15 +26,20 @@ int  audio_manage_attach(const audio_platform_t *p);
 bool audio_manage_ready(void);
 
 void audio_manage_key_chime(void);          /* 按键音(占位,不打断报警音) */
-int  audio_manage_tone(uint16_t id);        /* AUDIO_TONE_* */
+int  audio_manage_tone(uint16_t id);        /* AUDIO_TONE_*,本地提示音(音量跟 AUDIO_TONE_FOLLOWS_CH) */
+int  audio_manage_tone_src(uint16_t id, uint8_t src);   /* 指定发声来源 AUDIO_SRC_*:用那一路的音量 */
 int  audio_manage_tone_stop(void);
+/** 调某一路音量后的示例音:用那一路自己的音量响一声,听得出各路各自的大小 */
+int  audio_manage_volume_preview(audio_ch_e ch);
 #else
 static inline int  audio_manage_init(void) { return 0; }
 static inline int  audio_manage_attach(const audio_platform_t *p) { (void)p; return 0; }
 static inline bool audio_manage_ready(void) { return false; }
 static inline void audio_manage_key_chime(void) { }
 static inline int  audio_manage_tone(uint16_t id) { (void)id; return -1; }
+static inline int  audio_manage_tone_src(uint16_t id, uint8_t src) { (void)id; (void)src; return -1; }
 static inline int  audio_manage_tone_stop(void) { return -1; }
+static inline int  audio_manage_volume_preview(audio_ch_e ch) { (void)ch; return -1; }
 #endif
 
 #ifdef __cplusplus

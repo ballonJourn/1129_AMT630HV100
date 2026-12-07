@@ -84,11 +84,12 @@ sim 默认车速是 0（设置页沿用的规则：行驶中不能停在设置�
 ## 声音(假声卡)
 `mw/audio_manage`(提示音播放器 + 音量,移植自 qiji-hmi)在模拟器里接的是 `pc_audio.c` 的假声卡:不出声,但按真机的节奏「消费」PCM,
 日志里有 `[sim] audio pcm open rate=.. ch=..`、`pcm close bytes=N`、`volume pct=N`,所以循环次数、时长上限、stop、音量下发都和板上一致。
-- 脚本动作:`TONE=<1..10>` 播提示音(10 = 按键音,8 = 600Hz 3 遍,3 = 长鸣),`TONESTOP`,`VOL=<0..10>` 直接设音量档位。
+- 脚本动作:`TONE=<1..10>[:<来源>]` 播提示音(10 = 按键音,8 = 600Hz 3 遍,3 = 长鸣;来源 0 默认 / 1 导航 / 2 电话 / 3 媒体,决定用哪一路的音量),`TONESTOP`,
+  `VOL=<0..10>` 三路一起设,`VOL=<路>:<档位>` 只设一路(0 导航 / 1 电话 / 2 媒体),`AUDIOLOG=<0..2>` 日志级别。
 - 每次按键(实体按键或屏幕虚拟按键)都会响一声按键音(`MW_AUDIO_KEYTONE_ENABLE`),音量页 UP / DOWN 调的就是硬件音量。
 - `SIM_AUDIO_DUMP=/tmp/x.raw` 把送进声卡的 PCM 存下来,可以 `aplay -f S16_LE -r 44100 -c 1 /tmp/x.raw` 听一下。
 - 测试:`bash tests/test_audio_sim.sh`(按键 / 音量页 / 提示音,约 20 秒),核心逻辑的单测是 `tests/test_audio_tone.c`。
-- 板子上没有这些脚本动作,用串口命令 `hmi_tone <1..10|stop>` 和 `hmi_vol [0..10]`。
+- 板子上没有这些脚本动作,用串口命令 `hmi_tone <1..10|stop> [nav|phone|media]`、`hmi_vol [nav|phone|media] [0..10]`、`hmi_audio_log [0|1|2]`。
 
 ## 单元测试
     bash tests/run_tests.sh      # proxy/vehicle_tpms（产品路径）和 proxy/vehicle_status（设计稿 1.4 接口）

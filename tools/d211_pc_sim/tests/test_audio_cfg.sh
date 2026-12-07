@@ -34,6 +34,25 @@ has "$A" audio_manage_key_chime && bad "关闭时 audio_manage.c 仍导出符号
 printf "#include \"audio_manage.h\"\n#if MW_AUDIO_ENABLE\n#error on\n#endif\nint main(void){ audio_manage_key_chime(); return audio_manage_init(); }\n" > $D/c2.c
 gcc -c -w -I$D/off $INC $D/c2.c -o $D/c2.o 2>/dev/null && ok "关闭时调用方用内联空实现,能编过、不依赖 audio_manage.o" || bad "关闭时调用方编不过"
 nm $D/c2.o 2>/dev/null | grep -q " U audio_manage_" && bad "关闭时调用方仍引用 audio_manage_* 外部符号" || ok "关闭时没有未定义引用"
+
+echo "[audio_cfg] 板子那一段(KERNEL_RTTHREAD):用 SDK 真实的 RT-Thread 头文件单独编(模拟器不编这一段)"
+RT=$HW/../../../kernel/rt-thread; CFG=$(pwd)/tests/rtcfg
+BINC="-I$CFG -I$RT/include -I$RT/components/drivers/include -I$RT/components/drivers/audio -I$RT/components/finsh -I$HW/common -I$HW/common/config -I$HW/common/log -I$HW/mw/audio_manage"
+if [ -d "$RT/include" ]; then
+  # 实现和调用都在:不能有隐式声明(调了已经删掉的接口,板上会先警告、再链接失败),也不能有告警
+  gcc -c -DKERNEL_RTTHREAD -Wall -Wextra -Wno-unused-parameter -Werror $BINC $HW/mw/audio_manage/audio_manage.c -o $D/b.o 2> $D/b.err \
+    && ok "audio_manage.c 的板子分支零告警(含隐式声明)" || { bad "audio_manage.c 板子分支编不过:"; head -3 $D/b.err | sed "s/^/       /"; }
+  B=$(nm $D/b.o 2>/dev/null | grep -E " [Tt] " | awk "{print \$3}" | tr "\n" " ")
+  has "$B" audio_manage_init && has "$B" rtt_pcm_open && has "$B" audio_manage_key_chime && ok "导出 audio_manage_init / key_chime,有 sound0 的 rtt_pcm_open" || bad "板子分支符号不全: [$B]"
+  gcc -c -DKERNEL_RTTHREAD -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Werror -include $CFG/neutral_msh.h $BINC $HW/mw/audio_manage/audio_manage_msh.c -o $D/m.o 2> $D/m.err \
+    && ok "audio_manage_msh.c 零告警" || { bad "audio_manage_msh.c 编不过:"; head -3 $D/m.err | sed "s/^/       /"; }
+  for f in audio_tone.c audio_volume.c; do
+    gcc -c -DKERNEL_RTTHREAD -Wall -Wextra -Wno-unused-parameter -Werror $BINC $HW/mw/audio_manage/$f -o $D/x.o 2> $D/x.err && ok "$f 零告警" || { bad "$f 编不过:"; head -3 $D/x.err | sed "s/^/       /"; }
+  done
+else
+  echo "  skip 板子分支(找不到 $RT/include)"
+fi
+
 rm -rf $D
 exit $fail'
 rc=$?

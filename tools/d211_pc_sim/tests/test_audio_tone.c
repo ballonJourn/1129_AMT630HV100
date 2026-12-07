@@ -136,7 +136,7 @@ int main(void)
     CHECK(g_bytes == 8000 && g_rate == 22050 && g_ch == 2);
 
     /* ---- 声卡每次打开后要下发音量 ---- */
-    reset(); audio_volume_set(5); g_vol_calls = 0;
+    reset(); audio_volume_set_ch(AUDIO_CH_MEDIA, 5); g_vol_calls = 0;       /* 本地提示音默认跟「媒体」那一路 */
     r = req(a, 1, 0, 0); audio_tone_play(&r); run_until_idle(10, 100);
     CHECK(g_vol_calls == 1 && g_vol_last == audio_volume_level_to_pct(5));
 
@@ -217,11 +217,78 @@ int main(void)
     for (int l = 1; l <= AUDIO_VOL_MAX; l++) CHECK(audio_volume_level_to_pct(l) > audio_volume_level_to_pct(l - 1));   /* 严格递增 */
     CHECK(audio_volume_level_to_pct(-5) == 0 && audio_volume_level_to_pct(99) == 100);                                    /* 钳位 */
     CHECK(audio_volume_level_to_pct(AUDIO_VOL_DEFAULT) == 50);
+    /* ---- 三路各自独立 ---- */
+    audio_volume_set_all(AUDIO_VOL_DEFAULT);
+    CHECK(audio_volume_get_ch(AUDIO_CH_NAV) == 8 && audio_volume_get_ch(AUDIO_CH_PHONE) == 8 && audio_volume_get_ch(AUDIO_CH_MEDIA) == 8);
+    CHECK(audio_volume_set_ch(AUDIO_CH_NAV, 3) == 0);
+    CHECK(audio_volume_get_ch(AUDIO_CH_NAV) == 3 && audio_volume_get_ch(AUDIO_CH_PHONE) == 8 && audio_volume_get_ch(AUDIO_CH_MEDIA) == 8);   /* 只动了导航 */
+    CHECK(audio_volume_set_ch(AUDIO_CH_PHONE, 0) == 0 && audio_volume_get_ch(AUDIO_CH_PHONE) == 0 && audio_volume_get_ch(AUDIO_CH_NAV) == 3);
+    CHECK(audio_volume_set_ch((audio_ch_e)AUDIO_CH_NUM, 5) == -1 && audio_volume_set_ch((audio_ch_e)-1, 5) == -1);                            /* 通路越界 */
+    CHECK(audio_volume_set_ch(AUDIO_CH_MEDIA, -1) == -1 && audio_volume_set_ch(AUDIO_CH_MEDIA, AUDIO_VOL_MAX + 1) == -1);                  /* 档位越界 */
+    CHECK(audio_volume_get_ch(AUDIO_CH_MEDIA) == 8);                                                                                         /* 越界不改 */
+    CHECK(audio_volume_get_ch((audio_ch_e)AUDIO_CH_NUM) == -1);
+    CHECK(audio_volume_set_all(AUDIO_VOL_MAX + 1) == -1 && audio_volume_set_all(6) == 0);
+    CHECK(audio_volume_get_ch(AUDIO_CH_NAV) == 6 && audio_volume_get_ch(AUDIO_CH_PHONE) == 6 && audio_volume_get_ch(AUDIO_CH_MEDIA) == 6);
+
+    /* ---- 发声来源 -> 用哪一路的音量 ---- */
+    CHECK(audio_volume_src_to_ch(AUDIO_SRC_DEFAULT) == AUDIO_TONE_FOLLOWS_CH && AUDIO_TONE_FOLLOWS_CH == AUDIO_CH_MEDIA);
+    CHECK(audio_volume_src_to_ch(AUDIO_SRC_NAV) == AUDIO_CH_NAV && audio_volume_src_to_ch(AUDIO_SRC_PHONE) == AUDIO_CH_PHONE &&
+          audio_volume_src_to_ch(AUDIO_SRC_MEDIA) == AUDIO_CH_MEDIA && audio_volume_src_to_ch(99) == AUDIO_TONE_FOLLOWS_CH);
+    audio_volume_set_ch(AUDIO_CH_NAV, 2); audio_volume_set_ch(AUDIO_CH_PHONE, 5); audio_volume_set_ch(AUDIO_CH_MEDIA, 9);
+    {
+        const uint8_t src[4] = { AUDIO_SRC_DEFAULT, AUDIO_SRC_NAV, AUDIO_SRC_PHONE, AUDIO_SRC_MEDIA };
+        const int     lvl[4] = { 9, 2, 5, 9 };                                  /* 默认跟媒体 */
+        for (int i = 0; i < 4; i++) {
+            reset();
+            audio_tone_req_t q = req(a, 1, 0, 0); q.src = src[i];
+            audio_tone_play(&q); run_until_idle(10, 100);
+            CHECK(g_vol_calls == 1 && g_vol_last == audio_volume_level_to_pct(lvl[i]));
+        }
+    }
+
+    /* ---- 播放中调「正在发声的那一路」立刻生效;调别的路不下发 ---- */
+    reset(); g_write_wait = 0;
+    { audio_tone_req_t q = req(a, 0, 0, 0); q.src = AUDIO_SRC_NAV; audio_tone_play(&q); }
+    for (int i = 0; i < 3; i++) audio_tone_step();
+    CHECK(g_vol_calls == 1 && g_vol_last == audio_volume_level_to_pct(2));
+    audio_volume_set_ch(AUDIO_CH_PHONE, 7);                                       /* 别的路:不动硬件 */
+    CHECK(g_vol_calls == 1);
+    audio_volume_set_ch(AUDIO_CH_NAV, 4);                                         /* 就是这一路:立刻生效 */
+    CHECK(g_vol_calls == 2 && g_vol_last == audio_volume_level_to_pct(4));
+    audio_tone_stop(); audio_tone_step();
+    audio_volume_set_ch(AUDIO_CH_NAV, 1);                                         /* 没在播:回到默认来源(媒体),调导航不动硬件 */
+    CHECK(g_vol_calls == 2);
+    audio_volume_set_ch(AUDIO_CH_MEDIA, 9);
+
+    /* ---- 被覆盖时声卡保持打开(同格式),换来源就换音量 ---- */
+    reset(); g_write_wait = 0;
+    { audio_tone_req_t q = req(a, 0, 0, 0); q.src = AUDIO_SRC_NAV; audio_tone_play(&q); }
+    for (int i = 0; i < 3; i++) audio_tone_step();
+    { audio_tone_req_t q = req(a, 1, 0, 0); q.src = AUDIO_SRC_MEDIA; audio_tone_play(&q); }
+    run_until_idle(10, 100);
+    CHECK(g_opens == 1 && g_closes == 1);                                         /* 同格式覆盖:没有关了再开 */
+    CHECK(g_vol_calls == 2 && g_vol_last == audio_volume_level_to_pct(9));        /* 新来源的音量 */
     reset();
-    CHECK(audio_volume_set(7) == 0 && audio_volume_get() == 7 && g_vol_calls == 1 && g_vol_last == 35);
-    CHECK(audio_volume_set(-1) == -1 && audio_volume_set(AUDIO_VOL_MAX + 1) == -1);
-    CHECK(audio_volume_get() == 7 && g_vol_calls == 1);                             /* 越界不改、不下发 */
-    CHECK(audio_volume_set(0) == 0 && g_vol_last == 0);                             /* 0 = 静音 */
+    { audio_tone_req_t q = req(a, 0, 0, 0); audio_tone_play(&q); }
+    for (int i = 0; i < 3; i++) audio_tone_step();
+    { audio_tone_req_t q = req(st, 1, 0, 0); audio_tone_play(&q); }               /* 格式不同:必须重开 */
+    run_until_idle(10, 100);
+    CHECK(g_opens == 2 && g_closes == 2);
+    /* 覆盖时新文件打不开:声卡不能一直开着 */
+    reset();
+    { audio_tone_req_t q = req(a, 0, 0, 0); audio_tone_play(&q); }
+    for (int i = 0; i < 3; i++) audio_tone_step();
+    { audio_tone_req_t q = req("/nonexistent/y.wav", 1, 0, 0); audio_tone_play(&q); }
+    audio_tone_step();
+    CHECK(!audio_tone_playing() && g_opens == 1 && g_closes == 1);
+
+    /* ---- 档位 <-> 百分比 ---- */
+    CHECK(audio_volume_level_to_pct(0) == 0 && audio_volume_level_to_pct(AUDIO_VOL_MAX) == 100);
+    for (int l = 1; l <= AUDIO_VOL_MAX; l++) CHECK(audio_volume_level_to_pct(l) > audio_volume_level_to_pct(l - 1));   /* 严格递增 */
+    CHECK(audio_volume_level_to_pct(-5) == 0 && audio_volume_level_to_pct(99) == 100);                                    /* 钳位 */
+    CHECK(audio_volume_level_to_pct(AUDIO_VOL_DEFAULT) == 50);
+    CHECK(!strcmp(audio_volume_ch_name(AUDIO_CH_NAV), "nav") && !strcmp(audio_volume_ch_name(AUDIO_CH_PHONE), "phone") &&
+          !strcmp(audio_volume_ch_name(AUDIO_CH_MEDIA), "media") && !strcmp(audio_volume_ch_name((audio_ch_e)9), "?"));
 
     { char cmd[160]; snprintf(cmd, sizeof cmd, "rm -rf %s", g_dir); if (system(cmd)) {} }
     if (fails) { printf("%d FAILED (audio_tone)\n", fails); return 1; }

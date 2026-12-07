@@ -305,10 +305,10 @@ static int run_step(const char *a)
     else if (!strncmp(a, "THEME=", 6)) sim_theme(a + 6);
     else if (!strncmp(a, "LIGHT=", 6)) sim_light(a + 6);
     else if (!strncmp(a, "PAGE=", 5)) design_nav_debug_show(a + 5);   /* 直接显示某页，仅调试 */
-    else if (!strncmp(a, "TONE=", 5))  audio_manage_tone((uint16_t)atoi(a + 5));       /* 播提示音 AUDIO_TONE_* */
+    else if (!strncmp(a, "TONE=", 5))  { int id = 0, src = 0; if (sscanf(a + 5, "%d:%d", &id, &src) >= 1) audio_manage_tone_src((uint16_t)id, (uint8_t)src); }   /* TONE=<id>[:<来源 0默认 1导航 2电话 3媒体>] */
     else if (!strcmp(a, "TONESTOP"))   audio_manage_tone_stop();
     else if (!strncmp(a, "AUDIOLOG=", 9)) audio_log_set_level(atoi(a + 9));            /* 声音串口日志级别 0~2 */
-    else if (!strncmp(a, "VOL=", 4))   audio_volume_set(atoi(a + 4));                  /* 直接设音量档位 0~10 */
+    else if (!strncmp(a, "VOL=", 4))   { int ch, lv; if (sscanf(a + 4, "%d:%d", &ch, &lv) == 2) audio_volume_set_ch((audio_ch_e)ch, lv); else audio_volume_set_all(atoi(a + 4)); }   /* VOL=<0~10> 三路一起;VOL=<路 0导航 1电话 2媒体>:<档位> */
     else if (!strncmp(a, "TAP=", 4))  { int x, y; if (sscanf(a + 4, "%d:%d", &x, &y) == 2) ptr_press(x, y, 150); }          /* 点屏幕一下 */
     else if (!strncmp(a, "HOLD=", 5)) { int x, y, ms; if (sscanf(a + 5, "%d:%d:%d", &x, &y, &ms) == 3) ptr_press(x, y, ms); } /* 按住屏幕 ms 毫秒（长按） */
     else if (!strncmp(a, "FAULT_MCU=", 10))  vehicle_set_data(VEH_MCU_DTC, atoi(a + 10));      /* 故障信息页演示 */

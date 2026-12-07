@@ -50,6 +50,7 @@ typedef struct {
     uint8_t     loops;       /* 0 = 循环直到 stop / max_ms;N = 播 N 遍 */
     uint32_t    max_ms;      /* 单次请求播放时长上限,0 = 不限 */
     uint8_t     preemptible; /* 1 = 占位提示音(按键音),不能打断不可抢占的提示音 */
+    uint8_t     src;         /* 发声来源 AUDIO_SRC_*(audio_volume.h):决定用哪一路的音量;0 = 本地提示音 */
 } audio_tone_req_t;
 
 /* 声卡 / 时钟 / 锁,由平台提供。pcm_write 返回「调用者下次写之前该等多少毫秒」:
@@ -82,6 +83,7 @@ const audio_platform_t *audio_tone_platform(void);
 int  audio_tone_play(const audio_tone_req_t *req);
 /** 按 ID 播放,loops / max_ms / preemptible 取 qiji-hmi 报警规则里的默认值 */
 int  audio_tone_play_id(uint16_t id);
+int  audio_tone_play_id_src(uint16_t id, uint8_t src);   /* 指定发声来源(用那一路的音量) */
 int  audio_tone_stop(void);
 bool audio_tone_playing(void);          /* 正在播放或排队中 */
 const char *audio_tone_path(uint16_t id);   /* ID -> WAV 路径,没有该资源返回 NULL */

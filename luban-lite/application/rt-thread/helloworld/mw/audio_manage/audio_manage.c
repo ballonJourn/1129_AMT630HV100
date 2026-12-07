@@ -23,7 +23,14 @@ void audio_manage_key_chime(void)
 }
 
 int audio_manage_tone(uint16_t id)    { return s_ready ? audio_tone_play_id(id) : -1; }
+int audio_manage_tone_src(uint16_t id, uint8_t src) { return s_ready ? audio_tone_play_id_src(id, src) : -1; }
 int audio_manage_tone_stop(void)      { return s_ready ? audio_tone_stop() : -1; }
+
+int audio_manage_volume_preview(audio_ch_e ch)
+{
+    if (!s_ready || ch < 0 || ch >= AUDIO_CH_NUM) return -1;
+    return audio_tone_play_id_src(AUDIO_TONE_BTN_CHIME, (uint8_t)(AUDIO_SRC_NAV + ch));
+}
 
 /* ---------------- D211 板子:RT-Thread sound0(片上 DSPK + 功放使能脚) ---------------- */
 #if defined(KERNEL_RTTHREAD) && defined(RT_USING_AUDIO)
@@ -128,7 +135,8 @@ int audio_manage_init(void)
     tid = rt_thread_create("audio", audio_thread, RT_NULL, 4096, 22, 10);
     if (!tid) { mw_loge("audio: create thread failed"); return -1; }
     rt_thread_startup(tid);
-    rt_kprintf("audio: ready (sound0, volume level %d/%d)\n", audio_volume_get(), AUDIO_VOL_MAX);
+    rt_kprintf("audio: ready (sound0, volume nav %d phone %d media %d of %d)\n", audio_volume_get_ch(AUDIO_CH_NAV),
+               audio_volume_get_ch(AUDIO_CH_PHONE), audio_volume_get_ch(AUDIO_CH_MEDIA), AUDIO_VOL_MAX);
     return 0;
 }
 

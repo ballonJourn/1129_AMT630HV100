@@ -104,6 +104,7 @@ typedef struct {
     uint8_t  loops;
     uint32_t max_ms;
     uint8_t  preemptible;
+    uint8_t  src;
 } req_t;
 
 static audio_platform_t P;
@@ -148,20 +149,33 @@ void audio_tone_init(const audio_platform_t *p)
 
 const audio_platform_t *audio_tone_platform(void) { return s_inited ? &P : NULL; }
 
-static void finish(void)
+static void drop_pcm(void)
+{
+    if (s_pcm_open) { P.pcm_close(); s_pcm_open = false; }
+}
+
+/* 只结束这一个提示音(关文件),声卡保持打开 —— 被新请求覆盖时用,新请求格式相同就直接接着用,
+ * 不用关了再开一遍功放(板上每次开功放要等 200ms)。 */
+static void finish_keep_pcm(void)
 {
     if (s_playing) AUDIO_LOG(2, "tone end (%u bytes)", (unsigned)s_bytes);
     if (s_fp) { fclose(s_fp); s_fp = NULL; }
-    if (s_pcm_open) { P.pcm_close(); s_pcm_open = false; }
+    audio_volume_deactivate();
     s_playing = false;
+}
+
+static void finish(void)
+{
+    finish_keep_pcm();
+    drop_pcm();
 }
 
 static void start(const req_t *r)
 {
     FILE *f = fopen(r->path, "rb");
-    if (!f) { mw_loge("tone: cannot open %s", r->path); return; }
-    if (audio_wav_parse(f, &s_wav) != 0) { mw_loge("tone: bad wav %s", r->path); fclose(f); return; }
-    if (fseek(f, s_wav.data_offset, SEEK_SET) != 0) { fclose(f); return; }
+    if (!f) { mw_loge("tone: cannot open %s", r->path); drop_pcm(); return; }
+    if (audio_wav_parse(f, &s_wav) != 0) { mw_loge("tone: bad wav %s", r->path); fclose(f); drop_pcm(); return; }
+    if (fseek(f, s_wav.data_offset, SEEK_SET) != 0) { fclose(f); drop_pcm(); return; }
 
     if (s_pcm_open && (s_pcm_rate != s_wav.samplerate || s_pcm_ch != s_wav.channels)) {
         P.pcm_close(); s_pcm_open = false;
@@ -174,8 +188,8 @@ static void start(const req_t *r)
         }
         s_pcm_open = true; s_pcm_rate = s_wav.samplerate; s_pcm_ch = s_wav.channels;
         AUDIO_LOG(2, "pcm open %u Hz %u ch", (unsigned)s_pcm_rate, (unsigned)s_pcm_ch);
-        audio_volume_apply();                 /* 声卡每次打开后音量要重新下发 */
     }
+    audio_volume_activate(r->src);            /* 记下发声来源,把这一路的音量下发给声卡(声卡每次打开 / 换来源都要重新下发) */
     s_fp = f;
     s_left = s_wav.data_size; s_bytes = 0;
     s_loops = r->loops; s_done = 0; s_max_ms = r->max_ms; s_cur_pre = r->preemptible;
@@ -194,11 +208,12 @@ int audio_tone_play(const audio_tone_req_t *r)
         return 0;
     }
     strcpy(s_pending.path, r->path);
-    s_pending.loops = r->loops; s_pending.max_ms = r->max_ms; s_pending.preemptible = r->preemptible;
+    s_pending.loops = r->loops; s_pending.max_ms = r->max_ms; s_pending.preemptible = r->preemptible; s_pending.src = r->src;
     s_has_pending = true;
     s_abort = true;                                       /* 覆盖式:当前播放让位 */
     unlock();
-    AUDIO_LOG(r->preemptible ? 2 : 1, "tone %s loops=%u max_ms=%u", base_name(r->path), (unsigned)r->loops, (unsigned)r->max_ms);
+    AUDIO_LOG(r->preemptible ? 2 : 1, "tone %s loops=%u max_ms=%u volume=%s", base_name(r->path), (unsigned)r->loops, (unsigned)r->max_ms,
+              audio_volume_ch_name(audio_volume_src_to_ch(r->src)));
     return 0;
 }
 
@@ -207,7 +222,16 @@ int audio_tone_play_id(uint16_t id)
     const tone_info_t *t = tone_find(id);
     audio_tone_req_t r;
     if (!t) return -1;
-    r.path = audio_tone_path(id); r.loops = t->loops; r.max_ms = t->max_ms; r.preemptible = t->preemptible;
+    r.path = audio_tone_path(id); r.loops = t->loops; r.max_ms = t->max_ms; r.preemptible = t->preemptible; r.src = AUDIO_SRC_DEFAULT;
+    return audio_tone_play(&r);
+}
+
+int audio_tone_play_id_src(uint16_t id, uint8_t src)
+{
+    const tone_info_t *t = tone_find(id);
+    audio_tone_req_t r;
+    if (!t) return -1;
+    r.path = audio_tone_path(id); r.loops = t->loops; r.max_ms = t->max_ms; r.preemptible = t->preemptible; r.src = src;
     return audio_tone_play(&r);
 }
 
@@ -238,7 +262,7 @@ uint32_t audio_tone_step(void)
     if (hp) { r = s_pending; s_has_pending = false; }
     unlock();
 
-    if (s_playing && ab) finish();
+    if (s_playing && ab) { if (hp) finish_keep_pcm(); else finish(); }   /* 被新请求覆盖:声卡留着给它用 */
     if (hp) start(&r);
     if (!s_playing) return AUDIO_TONE_IDLE_MS;
 

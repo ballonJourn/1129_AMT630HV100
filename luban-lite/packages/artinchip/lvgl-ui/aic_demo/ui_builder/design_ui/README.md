@@ -37,7 +37,9 @@ sim 默认车速改成了 0，要看行驶效果用网页滑块或 `SPEED=<n>`�
 | OTA | 选 HMI 升级 → SET：`vehicle_ota_start()` 成功就进升级页（进度条 + 百分比，完成显示「升级完成」）；没有升级包的目标提示「没有可用的升级包」 |
 
 音量、OTA 和蓝牙一样是 proxy 层的接口 + 后端注册（`vehicle_volume_register_backend()` / `vehicle_ota_register_backend()`），
-中间层接上音频通路 / 各 ECU 升级协议后注册即可，界面不用改；未注册时音量显示 `--`。sim 里 `pc_settings_demo.c` 注册了演示后端（音量存内存，HMI 升级 8 秒走完）。
+界面不用改；未注册时音量显示 `--`。**音量现在接了真实后端** `proxy/vehicle_volume_audio.c`（`custom_init()` 里注册），
+接中间层 `mw/audio_manage`（移植自 qiji-hmi，硬件是 `sound0` 片上 DSPK，说明见该目录 README）；三路在没有蓝牙音频通路之前共用一个音量，
+UP/DOWN 调的是同一个，三条滑块同步。sim 里用假声卡（`pc_audio.c`），OTA 仍是 `pc_settings_demo.c` 的演示后端（HMI 升级 8 秒走完）。
 
 ## 现状：页面怎么来的（`tools/design_gen`）
 页面不是手写坐标：`tools/design_gen` 读 MasterGo 导出的图层数据，生成每页的条目（`scenes/scene_*.c`）、字库（`fonts/`，Roboto + Noto SC 子集）和素材 PNG（`assets/image/design/a/`）。

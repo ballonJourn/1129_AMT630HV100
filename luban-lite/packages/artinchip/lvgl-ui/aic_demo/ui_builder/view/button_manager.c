@@ -5,6 +5,7 @@
 #include "selfcheck.h"
 #include "key_common.h"
 #include "dev_config.h"
+#include "audio_manage.h"
 
 typedef enum {
   BUTTON_STATE_CALL,
@@ -21,11 +22,23 @@ typedef enum {
 static click_e current_click        = CLICK_END;
 static button_state_e current_state = BUTTONG_STATE_NON_CALL;
 
+/* 按键音: 实体按键和屏幕虚拟按键都走这里。CLICK_END 是清除标记, 不响 */
+static void key_feedback(click_e click)
+{
+#if MW_AUDIO_KEYTONE_ENABLE
+    if (click != CLICK_END)
+        audio_manage_key_chime();
+#else
+    (void)click;
+#endif
+}
+
 void button_manager_set_click(click_e click) 
 {
     if (checkself_get_state() != CHECK_STATE_FINISHED /*|| get_demonstration_state()*/ ) 
         return  ;
 
+    key_feedback(click);
     current_click = click;
 }
 
@@ -96,6 +109,9 @@ void button_manager_event(uint8_t id)
         break;
     }
 #endif
+
+    if (current_click != CLICK_END)
+        key_feedback(current_click);
 
     // LV_LOG_WARN("Event ID = %u processed.", id);
 }

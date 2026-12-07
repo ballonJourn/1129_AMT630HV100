@@ -1,18 +1,11 @@
-/* PC 模拟器的设置演示后端：音量（内存里存三路值）和 OTA（HMI 升级按时间模拟进度）。
- * 通过 vehicle_volume_register_backend() / vehicle_ota_register_backend() 注册，验证 proxy 接口；
- * 板上由中间层注册真正的后端。 */
+/* PC 模拟器的设置演示后端：OTA（HMI 升级按时间模拟进度）和亿联。
+ * 通过 vehicle_ota_register_backend() 等注册，验证 proxy 接口；板上由中间层注册真正的后端。
+ * 音量不在这里：现在用真实的 mw/audio_manage + pc_audio.c 的假声卡（custom_init 注册 vehicle_volume_audio）。 */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-#include "vehicle_volume.h"
 #include "vehicle_ota.h"
 #include "vehicle_carlink.h"
-
-static int32_t vol[VEHICLE_VOLUME_CH_NUM] = { 8, 8, 10 };      /* 设计稿示例值 */
-
-static bool vol_get(vehicle_volume_ch_e ch, int32_t *level) { *level = vol[ch]; return true; }
-static int  vol_set(vehicle_volume_ch_e ch, int32_t level)  { vol[ch] = level; fprintf(stderr, "[sim] volume ch%d = %d\n", (int)ch, (int)level); return 0; }
-static const vehicle_volume_backend_t VOL_BE = { vol_get, vol_set };
 
 /* OTA：只有 HMI 有升级包；开始后 8 秒走完 0~100%，然后 SUCCESS */
 static struct timespec t0;
@@ -57,7 +50,6 @@ static const vehicle_carlink_backend_t CL_BE = { cl_name, cl_qr };
 
 void sim_settings_demo_init(void)
 {
-    vehicle_volume_register_backend(&VOL_BE);
     vehicle_ota_register_backend(&OTA_BE);
     vehicle_carlink_register_backend(&CL_BE);
 }

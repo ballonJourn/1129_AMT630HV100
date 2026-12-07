@@ -116,6 +116,21 @@ extern "C" {
 ///< 看门狗使能（CAN/LVGL 心跳 + 独立喂狗线程）
 #define MW_WDT_ENABLE 0
 
+///< 声音: 提示音(报警 / 按键音) + 音量, 硬件是 sound0(片上 DSPK + 功放使能脚)。
+///< 移植自 qiji-hmi 的 audio_manage。依赖 RT-Thread 音频组件(RT_USING_AUDIO), 没有的配置自动关闭;
+///< PC 模拟器用 -DMW_AUDIO_ENABLE=1 打开(自带假声卡)
+#ifndef MW_AUDIO_ENABLE
+    #if defined(RT_USING_AUDIO)
+        #define MW_AUDIO_ENABLE 1
+    #else
+        #define MW_AUDIO_ENABLE 0
+    #endif
+#endif
+///< 按键音: 触摸 / 实体按键按下时响一声(80ms), 不打断报警音。不要的话置 0
+#ifndef MW_AUDIO_KEYTONE_ENABLE
+    #define MW_AUDIO_KEYTONE_ENABLE MW_AUDIO_ENABLE
+#endif
+
 #ifdef __cplusplus
 }
 #endif //__cplusplus

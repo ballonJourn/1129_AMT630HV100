@@ -10,14 +10,14 @@ HW=$R/application/rt-thread/helloworld
 cd "$SIM_DIR"; mkdir -p obj
 INC="-I. -Ishim -I$LVR -I$LVR/lvgl -I$LVR/lvgl/src -I$LVR/lvgl/src/draw/sw -I$R/packages/artinchip/lvgl-ui $(pkg-config --cflags freetype2)"
 for d in "" /custom /font /view /view/pop_tip_view /proxy /logic /design_ui /design_ui/compat /1024x600; do INC="$INC -I$UI$d"; done
-for d in /common /common/config /common/log /common/utils /hal/hal_pwm /hal/hal_eeprom /hal/hal_psadc /mw/init /mw/vehicle_param /mw/set_param /mw/uart_tpms /mw/can /mw/dashboard_state /mw/backlight /mw/light_sensor /mw/display_mode /mw/battery_module /mw/key_module /mw/io_module /mw/mileage_param /mw/avg_consumption /mw/power_manage /mw/wireless_unlock /mw/pwm_cap /mw/bt_module /mw/bt_tpms /mw/wifi_test /mw/watchdog /mw/usbhost /mw/dvr /third /third/json /third/carlink/inc /third/btstack/inc; do INC="$INC -I$HW$d"; done
-DEF="-DCACHE_LINE_SIZE=64 -DLV_CONF_INCLUDE_SIMPLE -DHCN_D123BBV_DEMO -DSIM_WEB_POINTER=${WEB_POINTER:-1}"   # WEB_POINTER=0 bash build.sh：不编网页点击转发
+for d in /common /common/config /common/log /common/utils /hal/hal_pwm /hal/hal_eeprom /hal/hal_psadc /mw/init /mw/vehicle_param /mw/set_param /mw/uart_tpms /mw/can /mw/dashboard_state /mw/backlight /mw/light_sensor /mw/display_mode /mw/battery_module /mw/key_module /mw/io_module /mw/mileage_param /mw/avg_consumption /mw/power_manage /mw/wireless_unlock /mw/pwm_cap /mw/audio_manage /mw/bt_module /mw/bt_tpms /mw/wifi_test /mw/watchdog /mw/usbhost /mw/dvr /third /third/json /third/carlink/inc /third/btstack/inc; do INC="$INC -I$HW$d"; done
+DEF="-DCACHE_LINE_SIZE=64 -DLV_CONF_INCLUDE_SIMPLE -DHCN_D123BBV_DEMO -DMW_AUDIO_ENABLE=1 -DSIM_WEB_POINTER=${WEB_POINTER:-1}"   # WEB_POINTER=0 bash build.sh：不编网页点击转发
 CFLAGS="-O1 -g0 -w -fno-strict-aliasing $DEF $INC $(sdl2-config --cflags)"
 [ -n "$SIM_INC_ONLY" ] && return 0   # 被 tests/run_tests.sh source 时，只取 INC/UI/HW 等变量
 
 { find $LVR/lvgl/src -name '*.c'
   for p in '*.c' 'custom/*.c' 'font/*.c' 'view/*.c' 'view/pop_tip_view/*.c' 'proxy/*.c' 'logic/*.c' 'design_ui/*.c' 'design_ui/fonts/*.c' 'design_ui/scenes/*.c' '1024x600/*.c'; do ls $UI/$p 2>/dev/null; done
-  for f in mw/vehicle_param/vehicle_param.c mw/set_param/set_param.c mw/set_param/json_param_parse.c mw/mileage_param/mile_param.c third/json/cJSON.c third/json/json_utils.c mw/set_param/find_file_name.c mw/dashboard_state/dev_state.c; do ls $HW/$f; done
+  for f in mw/vehicle_param/vehicle_param.c mw/set_param/set_param.c mw/set_param/json_param_parse.c mw/mileage_param/mile_param.c third/json/cJSON.c third/json/json_utils.c mw/set_param/find_file_name.c mw/dashboard_state/dev_state.c mw/audio_manage/audio_tone.c mw/audio_manage/audio_volume.c mw/audio_manage/audio_manage.c; do ls $HW/$f; done
   ls "$SIM_DIR"/pc_*.c; } > srcs.txt
 echo "sources: $(wc -l < srcs.txt)"
 

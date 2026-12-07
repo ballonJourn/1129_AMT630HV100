@@ -22,9 +22,11 @@ XD=""                      run key_inject "$T/test_key_inject.c" "$HW/mw/key_mod
 XD=""                      run design_lamp "$T/test_design_lamp.c"
 XD=""                      run design_clock "$T/test_design_clock.c" "$UI/proxy/vehicle_time.c"
 XD=""                      run design_mode "$T/test_design_mode.c"
+XD=""                      run audio_tone "$T/test_audio_tone.c" "$HW/mw/audio_manage/audio_tone.c" "$HW/mw/audio_manage/audio_volume.c"
 XD=""                      run design_theme "$T/test_design_theme.c" "$UI/design_ui/design_theme.c"
 python3 -I "$T/test_theme_map.py" || rc=1
 python3 -I "$T/test_status_labels.py" || rc=1
 bash "$T/test_vkeys.sh" || rc=1      # 屏幕虚拟按键：用 ./sim 无界面点屏幕（没有 sim 会先编译；5 个用例约 40 秒）
 bash "$T/test_glyphs.sh" || rc=1     # 全页缺字检查（24 页 × 白天/黑夜，约 45 秒）
+bash "$T/test_audio_sim.sh" || rc=1       # 声音:提示音 / 音量页 / 按键音(假声卡,约 20 秒)
 rm -rf "$OUT"; exit $rc

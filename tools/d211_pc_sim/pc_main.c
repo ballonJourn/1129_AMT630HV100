@@ -25,6 +25,7 @@
 #include "vehicle_bt.h"
 #include "window_manager.h"
 #include "design_page.h"
+#include "audio_manage.h"
 
 /* 网页点击转发（和 pc_web.c 同一个宏，默认开；WEB_POINTER=0 bash build.sh 关）。用法见 README「网页模式」 */
 #ifndef SIM_WEB_POINTER
@@ -32,6 +33,8 @@
 #endif
 
 extern void sim_demo_data_init(void);
+extern void sim_audio_init(void);
+extern void sim_audio_pump(void);
 extern void sim_bt_demo_init(void);
 extern void sim_settings_demo_init(void);
 extern int  sim_bt_demo_action(const char *a);
@@ -302,6 +305,9 @@ static int run_step(const char *a)
     else if (!strncmp(a, "THEME=", 6)) sim_theme(a + 6);
     else if (!strncmp(a, "LIGHT=", 6)) sim_light(a + 6);
     else if (!strncmp(a, "PAGE=", 5)) design_nav_debug_show(a + 5);   /* 直接显示某页，仅调试 */
+    else if (!strncmp(a, "TONE=", 5))  audio_manage_tone((uint16_t)atoi(a + 5));       /* 播提示音 AUDIO_TONE_* */
+    else if (!strcmp(a, "TONESTOP"))   audio_manage_tone_stop();
+    else if (!strncmp(a, "VOL=", 4))   audio_volume_set(atoi(a + 4));                  /* 直接设音量档位 0~10 */
     else if (!strncmp(a, "TAP=", 4))  { int x, y; if (sscanf(a + 4, "%d:%d", &x, &y) == 2) ptr_press(x, y, 150); }          /* 点屏幕一下 */
     else if (!strncmp(a, "HOLD=", 5)) { int x, y, ms; if (sscanf(a + 5, "%d:%d:%d", &x, &y, &ms) == 3) ptr_press(x, y, ms); } /* 按住屏幕 ms 毫秒（长按） */
     else if (!strncmp(a, "FAULT_MCU=", 10))  vehicle_set_data(VEH_MCU_DTC, atoi(a + 10));      /* 故障信息页演示 */
@@ -349,6 +355,7 @@ int main(void)
     sim_demo_data_init();
     sim_bt_demo_init();
     sim_settings_demo_init();
+    sim_audio_init();               /* 假声卡:提示音播放器 + 音量(custom_init 里把 vehicle_volume 接上) */
     fprintf(stderr, "[sim] ui_init begin\n");
     ui_init();
     fprintf(stderr, "[sim] ui_init done\n");
@@ -363,6 +370,7 @@ int main(void)
             web_events();
             if (sim_web_wants_frame() && now - last_cap >= (uint32_t)(1000 / web_fps)) { last_cap = now; web_capture(); }
         }
+        sim_audio_pump();
         if (g_ptr_down && g_ptr_up_at && SDL_GetTicks() >= g_ptr_up_at) { g_ptr_down = 0; g_ptr_up_at = 0; }
         for (int i = 0; i < g_nsteps; i++)
             if (!g_steps[i].done && now >= g_steps[i].at) { g_steps[i].done = 1; if (run_step(g_steps[i].act)) quit = 1; }

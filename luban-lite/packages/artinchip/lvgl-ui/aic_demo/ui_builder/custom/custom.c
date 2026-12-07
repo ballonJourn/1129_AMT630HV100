@@ -6,6 +6,8 @@
 #include "button_manager.h"
 #include "logic.h"
 #include "window_manager.h"
+#include "dev_config.h"
+#include "vehicle_volume_audio.h"
 
 
 
@@ -130,6 +132,10 @@ void custom_init()
 
     /* Add your codes here */
     home_logic_init();
+
+#if MW_AUDIO_ENABLE
+    vehicle_volume_audio_register();      /* 音量页接真实音量(mw/audio_manage) */
+#endif
 
 }
 

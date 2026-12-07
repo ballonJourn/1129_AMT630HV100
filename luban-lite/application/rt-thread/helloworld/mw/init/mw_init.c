@@ -19,6 +19,7 @@
 #include "bt_module.h"
 #include "bt_tpms.h"
 #include "mw_wdt.h"
+#include "audio_manage.h"
 
 #define LVDS_RST     "PD.16"
 #define LVDS_STBYB   "PD.15"
@@ -183,6 +184,13 @@ int mw_init(void) {
     /* 蓝牙胎压: 只起解析线程/定时器并恢复配对状态, 不依赖蓝牙栈就绪 */
     if (bt_tpms_task_init() != 0) {
         mw_loge("mw bt tpms init error!\n");
+    }
+#endif
+
+#if MW_AUDIO_ENABLE
+    /* 声音非必要功能: 起不来只记日志, 不阻断整机初始化 */
+    if (audio_manage_init() != 0) {
+        mw_loge("mw audio init error!\n");
     }
 #endif
 

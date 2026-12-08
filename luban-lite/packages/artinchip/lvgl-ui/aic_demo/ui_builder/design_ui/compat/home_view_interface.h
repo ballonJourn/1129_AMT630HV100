@@ -28,6 +28,7 @@ typedef struct {
 extern design_live_t design_live;
 
 void home_refresh_speed(uint32_t speed);
+void home_refresh_speed_sweep(void);   /* 自检开始：速度弧 + 指针按时间扫一遍（扫表期间 home_refresh_speed 对弧/指针不起作用） */
 void home_refresh_speed_power(uint32_t pct);
 void home_refresh_speed_unit(unit_e unit);
 void home_refresh_stop_state(bool istop);

@@ -420,6 +420,7 @@ static int find_id_tail(const sc_inst_t *inst, const char *tail)
 static void show_obj(lv_obj_t *o, bool on)
 {
     if (!o) return;
+    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;   /* 变更检测（CarCYD set_visible）：LVGL 9.1 的 add/remove_flag(HIDDEN) 无条件标脏，指示灯每 200ms 全设一遍会一直重绘状态栏 */
     if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
     else    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }

@@ -1,14 +1,14 @@
 #!/bin/bash
 # 屏幕虚拟按键（custom.c 的 TOUCH_SCREEN）的无界面集成测试：脚本里用 TAP / HOLD 点屏幕，看页面切换序列。
 #   bash tests/test_vkeys.sh      需要 ./sim（没有就先编译）；每个用例约 8 秒
-# 观察序列 = 页面切换 + 音乐 PLAYPAUSE + 通话 ANSWER/HANGUP 指令（模拟器蓝牙演示后端打印）。
+# 观察序列（开机时的 home_comfort 不算）= 页面切换 + 音乐 PLAYPAUSE + 通话 ANSWER/HANGUP 指令（模拟器蓝牙演示后端打印）。
 # 按键位置（custom.c 里的 VK_* 常量算出来的，1024x600）：x=988，UP y=184 DOWN 242 SET 300 BACK 358 HOME 416，收起钮 y=134。
 T="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; S="$T/.."
 cd "$S" || exit 1
 [ -x ./sim ] || { bash build.sh >/dev/null && bash link.sh >/dev/null || { echo "[vkeys] 编译失败"; exit 1; }; }
 X=988; UP=184; DOWN=242; SET=300; BACK=358; HOME_=416; TOG=134
 rc=0
-pages() {   # pages <名字> "<脚本>" -> 去掉开机时的两条 home_comfort 后，用空格连起来的页面序列
+pages() {   # pages <名字> "<脚本>" -> 去掉开机时的 home_comfort 后，用空格连起来的页面序列
   local d; d=$(mktemp -d)
   SIM_VKEYS=1 bash script.sh "$2" "$d" >/dev/null 2>&1
   python3 - "$d/sim.log" <<'PY'
@@ -16,7 +16,8 @@ import sys,re
 t=open(sys.argv[1],'rb').read().decode('utf-8','replace')
 ev=re.findall(r"\[design\] page: (\w+)|\[sim\] music cmd (PLAYPAUSE)|\[sim\] call cmd (ANSWER|HANGUP)",t)
 seq=[a or ("music:"+b if b else "call:"+c) for a,b,c in ev]
-print(" ".join(seq[2:]))
+while seq and seq[0]=="home_comfort": seq.pop(0)   # 开机时的 home_comfort（1 条或 2 条，取决于开机参数恢复要不要重建整页）一律跳过
+print(" ".join(seq))
 PY
   rm -rf "$d"
 }
@@ -46,7 +47,9 @@ if grep -aq '/ptr?' ./sim 2>/dev/null && command -v curl >/dev/null; then
   check "网页点击" "link_wait" "$(python3 - "$D/web.log" <<'PY'
 import sys,re
 t=open(sys.argv[1],'rb').read().decode('utf-8','replace')
-print(" ".join(re.findall(r"\[design\] page: (\w+)",t)[2:]))
+seq=re.findall(r"\[design\] page: (\w+)",t)
+while seq and seq[0]=="home_comfort": seq.pop(0)
+print(" ".join(seq))
 PY
 )"
   rm -rf "$D"

@@ -129,8 +129,10 @@ void global_refresh_unit(uint8_t unit)
  * 只重设字体、不写实时值，故必须补这一次，否则 trip/odo 与单位文本不会更新 */
 void global_refresh_language(lang_type_t lang)
 {
+    const aic_language_t *before = get_current_lang();
     aic_set_language(lang);
-    home_page_update_current_language();
+    if (get_current_lang() != before)      /* 变更检测：语言没变不重建整页 */
+        home_page_update_current_language();
     global_refresh_unit(vehicle_get_param_unit());
 }
 
@@ -148,8 +150,15 @@ void global_data_init(lv_timer_t *info)
 
         // 语言：按已存选项恢复（否则重启后 UI 回英文，与设置页焦点指向的选项不符）。
         // 此处只落语言 + 刷主界面文案字体；单位/实时值由下面的 global_refresh_unit 负责
-        aic_set_language(language_option_to_lang_type(vehicle_get_param_language()));
-        home_page_update_current_language();
+        {
+            /* 变更检测：保存的语言和当前一样就不重建整页。
+             * 重建 = 全部控件重新创建 + 图片重新解码，这个定时器正好在开机自检开始后约 200ms 触发，
+             * 之前每次开机都在速度弧扫表途中把整页重建一遍（扫表动画随旧控件一起被删） */
+            const aic_language_t *before = get_current_lang();
+            aic_set_language(language_option_to_lang_type(vehicle_get_param_language()));
+            if (get_current_lang() != before)
+                home_page_update_current_language();
+        }
 
         // 设置单位 // 设置里程程息 、 剩余里程
         value = vehicle_get_param_unit() ;

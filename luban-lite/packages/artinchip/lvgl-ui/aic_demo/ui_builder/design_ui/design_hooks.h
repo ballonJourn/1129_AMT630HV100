@@ -9,6 +9,7 @@
 
 void design_hooks_show(const char *page, sc_inst_t *inst);   /* 页面刚建好 */
 void design_hooks_tick(const char *page, sc_inst_t *inst);   /* 每 200ms */
+void design_hooks_gauge_sweep(void);                         /* 开机自检：速度弧 + 指针扫一遍（0→满量程→当前车速） */
 
 /* 设置里的「选项页」（语言 / 显示 / 时间 / 单位 / 亮度 / OTA）：SET 进入编辑态，上下移光标，SET 应用，BACK 放弃；
  * 音量页也走编辑态：UP 加 / DOWN 减当前一路，SET 换下一路，BACK 退出 */

@@ -7,10 +7,12 @@
 #include "language.h"
 #include "aic_lang.h"
 #include "design_page.h"
+#include "design_hooks.h"
 
 design_live_t design_live;
 
 void home_refresh_speed(uint32_t v)             { design_live.speed = (int)v; }
+void home_refresh_speed_sweep(void)             { design_hooks_gauge_sweep(); }
 void home_refresh_speed_power(uint32_t pct)     { design_live.power = (int)pct; }
 void home_refresh_speed_unit(unit_e u)          { design_live.unit = u; }
 void home_refresh_stop_state(bool istop)        { design_live.stopped = istop; }

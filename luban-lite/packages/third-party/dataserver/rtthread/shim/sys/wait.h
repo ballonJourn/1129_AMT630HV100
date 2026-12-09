@@ -1,0 +1,3 @@
+#ifndef DATASERVER_SHIM_WAIT_H
+#define DATASERVER_SHIM_WAIT_H
+#endif

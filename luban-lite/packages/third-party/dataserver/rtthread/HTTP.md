@@ -39,5 +39,17 @@ Resumes a partial file with a Range request, creates empty files, refuses paths 
 on the host) and checks listing, download, Range, traversal, keep-alive, limits, 8 parallel downloads
 and the client. It was also run under AddressSanitizer and UBSan without findings.
 
-Not checked: the build for the board. `d211adasweb.c` has not been compiled with the Xuantie toolchain
-against the RT-Thread POSIX headers.
+Board build, checked as far as possible without the Xuantie toolchain: the seven firmware sources
+(`dataserver*.c`, `dsstat.c`, `netmon.c`, `dataserver_civet.c`) were compiled for RV64 (`-march=rv64gc`,
+GNU gcc 13) against the RT-Thread headers of this tree, with `rtconfig.h` generated from the D211 defconfig
+and the defines `RT_USING_NEWLIB`, `RT_USING_LIBC`, `_POSIX_C_SOURCE=1` that the newlib SConscript adds.
+No errors, no new warnings. Every undefined symbol is provided by RT-Thread (dfs_posix, pthreads, SAL,
+delay, ctime) or by libc. Size at `-Os`: about 84 KB text for the web server, 14 KB for the rest.
+
+`dataserver_civet.c` adapts `d211adasweb.c` to RT-Thread without editing it, except one line (the
+`HAVE_SOCKETPAIR` default, so the loopback fallback is used): `shim/` holds `sys/utsname.h`, `sys/wait.h`,
+`grp.h`, `pwd.h`; `uname`, `getnameinfo`, `fchmod`, `sigaction`, `popen`, `setuid` and friends are
+replaced by local functions or no-op macros; `struct linger` and the `*_OK` constants are defined.
+
+Not checked: linking and running on the board, and the AP channel code against the aic8800 driver.
+`src/third_party` (Lua, Duktape, ...) is not used by the build and can be left out of a firmware tree.

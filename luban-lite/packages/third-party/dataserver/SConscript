@@ -9,7 +9,7 @@ CPPDEFINES = ['DATASERVER_RTTHREAD']
 if GetDepend('DATASERVER_HTTP'):
     src        += [cwd + '/rtthread/dataserver_http.c', cwd + '/rtthread/dataserver_http_rtt.c',
                    cwd + '/rtthread/dataserver_civet.c']
-    CPPPATH    += [cwd + '/include', cwd + '/src']
+    CPPPATH    += [cwd + '/include', cwd + '/rtthread/shim']
 
 group = DefineGroup('dataserver', src, depend = ['LPKG_USING_DATASERVER'],
                     CPPPATH = CPPPATH, CPPDEFINES = CPPDEFINES)

@@ -21064,7 +21064,7 @@ legacy_init(const char **options)
 }
 
 /* we'll assume it's only Windows that doesn't have socketpair() available */
-#if !defined(HAVE_SOCKETPAIR) && !defined(_WIN32)
+#if !defined(HAVE_SOCKETPAIR) && !defined(_WIN32) && !defined(DATASERVER_RTTHREAD)
 #define HAVE_SOCKETPAIR 1
 #endif
 

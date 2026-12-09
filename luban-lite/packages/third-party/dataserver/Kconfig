@@ -59,4 +59,30 @@ if LPKG_USING_DATASERVER
           and the configured limits (PBUF_POOL_SIZE, MEMP_NUM_TCPIP_MSG_INPKT,
           TCPIP_MBOX_SIZE) those counters are to be read against. Tune the
           limits only after these counters show which one runs out.
+
+    config DATASERVER_HTTP
+        bool "HTTP file service (d211adasweb) beside the block protocol"
+        default y
+        help
+          GET /api/list?dir=D lists files below DATASERVER_ROOT as JSON,
+          GET/HEAD /files/PATH downloads one file with Range resume and ETag,
+          GET /api/stats returns the web server counters. Needs about
+          DATASERVER_HTTP_THREADS * DATASERVER_HTTP_STACK bytes of RAM.
+
+    config DATASERVER_HTTP_PORT
+        int "HTTP port"
+        range 1 65535
+        default 8080
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_HTTP_THREADS
+        int "HTTP worker threads"
+        range 1 4
+        default 2
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_HTTP_STACK
+        int "Stack size per HTTP worker thread"
+        default 65536
+        depends on DATASERVER_HTTP
 endif

@@ -2,4 +2,3 @@ host/dataserver_c
 host/remoteClient
 __pycache__/
 *.o
-host/dataserver_http_c

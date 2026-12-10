@@ -1,3 +1,0 @@
-#ifndef DATASERVER_SHIM_GRP_H
-#define DATASERVER_SHIM_GRP_H
-#endif

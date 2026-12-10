@@ -1,17 +1,11 @@
 from building import *
 
-cwd        = GetCurrentDir()
-src        = [cwd + '/rtthread/dataserver.c', cwd + '/rtthread/dataserver_rtt.c',
-              cwd + '/rtthread/dsstat.c', cwd + '/rtthread/netmon.c']
-CPPPATH    = [cwd + '/rtthread']
-CPPDEFINES = ['DATASERVER_RTTHREAD']
-
-if GetDepend('DATASERVER_HTTP'):
-    src        += [cwd + '/rtthread/dataserver_http.c', cwd + '/rtthread/dataserver_http_rtt.c',
-                   cwd + '/rtthread/dataserver_civet.c']
-    CPPPATH    += [cwd + '/include', cwd + '/rtthread/shim']
+cwd     = GetCurrentDir()
+src     = [cwd + '/rtthread/dataserver.c', cwd + '/rtthread/dataserver_rtt.c',
+           cwd + '/rtthread/dsstat.c', cwd + '/rtthread/netmon.c']
+CPPPATH = [cwd + '/rtthread']
 
 group = DefineGroup('dataserver', src, depend = ['LPKG_USING_DATASERVER'],
-                    CPPPATH = CPPPATH, CPPDEFINES = CPPDEFINES)
+                    CPPPATH = CPPPATH, CPPDEFINES = ['DATASERVER_RTTHREAD'])
 
 Return('group')

@@ -1330,5 +1330,109 @@ console.log(JSON.stringify({rates: r.rates(a, b), none: r.rates(b, a), uptime: [
         self.assertEqual(res["delta"], 11)
 
 
+class HttpLogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def run_server(self, level, client, acl=None):
+        base = tempfile.mkdtemp(prefix="dslog_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port = free_port()
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(port), "-R",
+                "-V", str(level), "-C", os.path.join(base, "relay.json"),
+                "-P", os.path.join(base, "login")]
+        if acl is not None:
+            args += ["-A", acl]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        try:
+            client(port)
+            time.sleep(0.3)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+        err = proc.stderr.read()
+        proc.stdout.close()
+        proc.stderr.close()
+        return [l for l in err.splitlines() if "http: " in l]
+
+    @staticmethod
+    def get(port, path, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("GET", path, headers=headers or {})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+
+    def test_level_0_prints_nothing_even_for_a_refused_client(self):
+        def client(port):
+            with self.assertRaises(Exception):
+                self.get(port, "/api/stats")
+        self.assertEqual(self.run_server(0, client, "-0.0.0.0/0"), [])
+
+    def test_level_1_prints_the_error_but_no_access_lines(self):
+        def refused(port):
+            with self.assertRaises(Exception):
+                self.get(port, "/api/stats")
+        lines = self.run_server(1, refused, "-0.0.0.0/0")
+        self.assertTrue(any("not allowed to connect" in l for l in lines), lines)
+
+        def allowed(port):
+            for _ in range(3):
+                self.assertEqual(self.get(port, "/api/stats"), 200)
+        lines = self.run_server(1, allowed)
+        self.assertFalse(any("GET " in l for l in lines), lines)
+
+    def test_level_2_prints_access_lines_without_query_or_authorization(self):
+        def client(port):
+            self.assertEqual(self.get(port, "/api/stats?dir=SECRETQUERY",
+                                      {"Authorization": "Basic U0VDUkVUVE9LRU4="}), 200)
+        lines = self.run_server(2, client)
+        text = "\n".join(lines)
+        self.assertIn('"GET /api/stats? HTTP/1.1" 200', text)
+        self.assertNotIn("SECRETQUERY", text)
+        self.assertNotIn("SECRETTOKEN", text)
+        self.assertNotIn("U0VDUkVUVE9LRU4", text)
+
+    def test_control_characters_in_a_request_never_reach_the_log(self):
+        answers = []
+
+        def client(port):
+            for ua in (b"a\tb\x1bc", b"a\x01b"):
+                s = socket.create_connection(("127.0.0.1", port), timeout=5)
+                s.sendall(b"GET /api/stats HTTP/1.1\r\nHost: x\r\nUser-Agent: " + ua +
+                          b"\r\nConnection: close\r\n\r\n")
+                answers.append(s.recv(64))
+                s.close()
+        lines = self.run_server(2, client)
+        self.assertTrue(all(a.startswith(b"HTTP/1.") for a in answers), answers)
+        for l in lines:
+            self.assertTrue(all(32 <= ord(ch) < 127 for ch in l), repr(l))
+
+    def test_a_flood_is_limited_to_ten_lines_a_second_and_the_rest_is_counted(self):
+        sent = 41
+
+        def client(port):
+            for _ in range(sent - 1):
+                self.get(port, "/api/stats")
+            time.sleep(1.2)
+            self.get(port, "/api/stats")
+        lines = self.run_server(2, client)
+        access = [l for l in lines if "GET /api/stats" in l]
+        suppressed = [int(re.search(r"http: (\d+) log lines suppressed", l).group(1))
+                      for l in lines if "log lines suppressed" in l]
+        self.assertTrue(suppressed, lines)
+        self.assertLessEqual(len(access), 30)
+        self.assertEqual(len(access) + sum(suppressed), sent)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

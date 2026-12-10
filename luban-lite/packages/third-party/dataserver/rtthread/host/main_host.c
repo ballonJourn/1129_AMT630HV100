@@ -131,6 +131,7 @@ int main(int argc, char **argv)
     unsigned rate_mbit = 0, load_pps = 0;
     dataserver_config_t cfg;
     int i, stat_port = 0;
+    const char *ap_pass = NULL;
 
     dataserver_default_config(&cfg);
     cfg.root = ".";
@@ -160,8 +161,9 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-U") == 0) cfg.http_auth_user = argv[i + 1];
         else if (strcmp(argv[i], "-W") == 0) cfg.http_auth_password = argv[i + 1];
         else if (strcmp(argv[i], "-V") == 0) cfg.http_log_level = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-K") == 0) ap_pass = argv[i + 1];
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }
@@ -180,6 +182,8 @@ int main(int argc, char **argv)
 
         pthread_create(&lt, NULL, rate_load, (void *)(uintptr_t)load_pps);
     }
+    if (ap_pass != NULL)
+        fprintf(stderr, "[host] hotspot password rc=%d\n", dataserver_set_ap_password(ap_pass));
     printf("READY %d\n", cfg.port);
     fflush(stdout);
     for (;;)

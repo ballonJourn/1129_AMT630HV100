@@ -1945,6 +1945,30 @@ int dataserver_relay_config_get(dataserver_relay_config_t *out)
     return 0;
 }
 
+/* Hotspot password from the serial console: -1 if it is not a valid WPA2
+ * passphrase (8..63 printable characters, no quote or backslash), -2 if the
+ * settings are not available or cannot be written. The hotspot takes it at the
+ * next start, like every other hotspot setting. */
+int dataserver_set_ap_password(const char *pass)
+{
+    dataserver_relay_config_t c;
+    int r = 0;
+
+    if (pass == NULL || !cfg_wpa_ok(pass))
+        return -1;
+    if (g_rcfg_state != 2 || !g_rcfg_valid)
+        return -2;
+    pthread_mutex_lock(&g_rcfg_lock);
+    c = g_rcfg;
+    strcpy(c.password, pass);
+    if (rcfg_save(&c) != 0)
+        r = -2;
+    else
+        g_rcfg = c;
+    pthread_mutex_unlock(&g_rcfg_lock);
+    return r;
+}
+
 static int http_h_config(struct mg_connection *conn, void *cbdata)
 {
     const struct mg_request_info *ri = mg_get_request_info(conn);

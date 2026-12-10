@@ -255,6 +255,14 @@ python ../dashboard/client_web.py          # http://localhost:5002
 The protocol does not announce how many files a request contains, so file
 counters grow as files arrive.
 
+## Hotspot password
+
+The first boot generates a random one and prints it once. To use one you can type:
+`dataserver wifipasswd NEW` on the console (8..63 printable characters), then reboot;
+or set `CONFIG_DATASERVER_AP_PASSWORD` for boards that have no saved settings yet.
+`cat /temp/relay.json` shows what is stored. The web password is separate:
+`dataserver passwd NEW`.
+
 ## HTTP log (port 8080)
 
 `CONFIG_DATASERVER_HTTP_LOG_LEVEL` (host: `-V`) sets what the web server prints:

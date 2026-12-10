@@ -163,6 +163,18 @@ if LPKG_USING_DATASERVER
         default "ADAS_D211"
         depends on DATASERVER_HTTP
 
+    config DATASERVER_AP_PASSWORD
+        string "Initial hotspot password (empty: generate a random one)"
+        default ""
+        depends on DATASERVER_HTTP
+        help
+          Used only when the board has no saved settings yet (first boot, or
+          after /temp/relay.json was removed). Empty makes the board generate a
+          random one and print it once on the console. Whatever is set here is
+          readable from the firmware image, so leave it empty for anything that
+          leaves the bench. It can be changed at any time with
+          "dataserver wifipasswd NEW" on the console or POST /api/config.
+
     config DATASERVER_AP_CHANNEL
         int "Default hotspot channel (0 = driver default)"
         range 0 165

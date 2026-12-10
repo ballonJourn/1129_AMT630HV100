@@ -36,6 +36,9 @@
 #ifndef DATASERVER_HTTP_PORT
 #define DATASERVER_HTTP_PORT     8080
 #endif
+#ifndef DATASERVER_AP_PASSWORD
+#define DATASERVER_AP_PASSWORD ""
+#endif
 #ifndef DATASERVER_HTTP_LOG_LEVEL
 #define DATASERVER_HTTP_LOG_LEVEL 1
 #endif
@@ -71,6 +74,7 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->relay_ap_ip = "192.168.169.1";
 #endif
     rt_snprintf(c->relay.ssid, sizeof(c->relay.ssid), "%s", DATASERVER_AP_SSID);
+    rt_snprintf(c->relay.password, sizeof(c->relay.password), "%s", DATASERVER_AP_PASSWORD);
     c->relay.channel = DATASERVER_AP_CHANNEL;
     c->relay.rate_mbit = DATASERVER_RATE_MBIT;
 #ifdef AIC_DEV_GMAC0_IPADDR
@@ -284,8 +288,19 @@ static int dataserver(int argc, char **argv)
         return 0;
     }
 #endif
+    if (argc >= 3 && strcmp(argv[1], "wifipasswd") == 0) {
+        int r = dataserver_set_ap_password(argv[2]);
+
+        if (r == -1)
+            rt_kprintf("dataserver: hotspot password rejected (8..63 printable characters, no quote or backslash)\n");
+        else if (r != 0)
+            rt_kprintf("dataserver: hotspot settings unavailable or not writable\n");
+        else
+            rt_kprintf("dataserver: hotspot password saved, it applies after a reboot\n");
+        return 0;
+    }
     if (argc >= 2 && strcmp(argv[1], "status") != 0) {
-        rt_kprintf("usage: dataserver [status|start|passwd NEW]\n");
+        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW]\n");
         return 0;
     }
 #ifdef DATASERVER_HTTP

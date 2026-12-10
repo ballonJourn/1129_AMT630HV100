@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -105,9 +106,23 @@ void *__wrap_realloc(void *p, size_t n)
 }
 #endif
 
+static void *rate_load(void *arg)
+{
+    unsigned per_tick = (unsigned)(uintptr_t)arg / 100u;
+    unsigned i;
+
+    for (;;) {
+        for (i = 0; i < per_tick; i++)
+            dataserver_rate_allow(1500);
+        usleep(10000);
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv)
 {
     int sim = 0, relay = 0;
+    unsigned rate_mbit = 0, load_pps = 0;
     dataserver_config_t cfg;
     int i, stat_port = 0;
 
@@ -126,11 +141,13 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-H") == 0) cfg.http_port = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-A") == 0) cfg.http_acl = argv[i + 1];
         else if (strcmp(argv[i], "-T") == 0) cfg.http_threads = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-M") == 0) rate_mbit = (unsigned)atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-F") == 0) load_pps = (unsigned)atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-P") == 0) cfg.http_auth_file = argv[i + 1];
         else if (strcmp(argv[i], "-U") == 0) cfg.http_auth_user = argv[i + 1];
         else if (strcmp(argv[i], "-W") == 0) cfg.http_auth_password = argv[i + 1];
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-P passwd_file] [-U user] [-W password] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }
@@ -143,6 +160,12 @@ int main(int argc, char **argv)
     }
     if (stat_port > 0 && dsstat_start(stat_port, proc_snapshot, NULL, sim ? sim_lwip : NULL) != 0)
         return 1;
+    dataserver_rate_set(rate_mbit);
+    if (load_pps > 0) {
+        pthread_t lt;
+
+        pthread_create(&lt, NULL, rate_load, (void *)(uintptr_t)load_pps);
+    }
     printf("READY %d\n", cfg.port);
     fflush(stdout);
     for (;;)

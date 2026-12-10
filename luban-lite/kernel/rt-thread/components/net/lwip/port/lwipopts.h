@@ -669,6 +669,12 @@
 
 #if RT_USING_LWIP_VER_NUM >= 0x20000 /* >= v2.0.0 */
 #define LWIP_HOOK_IP4_ROUTE_SRC(dest, src)  lwip_ip4_route_src(dest, src)
+
+#if defined(LPKG_USING_DATASERVER)
+struct pbuf;
+int netmon_canforward(struct pbuf *p, unsigned int dest);
+#define LWIP_HOOK_IP4_CANFORWARD(p, dest)   netmon_canforward(p, dest)
+#endif
 #endif /* RT_USING_LWIP_VER_NUM >= 0x20000 */
 
 #endif /* __LWIPOPTS_H__ */

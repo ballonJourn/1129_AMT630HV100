@@ -38,6 +38,8 @@ int  dataserver_running(void);
 int  dataserver_http_start(const dataserver_config_t *cfg, int files);
 int  dataserver_http_running(void);
 int  dataserver_set_password(const char *pass);
+void dataserver_rate_set(unsigned mbit);
+int  dataserver_rate_allow(unsigned len);
 void dataserver_get_stats(dataserver_stats_t *out);
 
 #endif

@@ -9,6 +9,7 @@
 #include "lwip/pbuf.h"
 #include "lwip/stats.h"
 #include "netmon.h"
+#include "dataserver.h"
 
 typedef struct {
     struct netif           *nif;
@@ -225,3 +226,9 @@ static int netmon(int argc, char **argv)
 MSH_CMD_EXPORT(netmon, per-interface traffic counters (e0/w0/w1));
 
 #endif
+
+int netmon_canforward(struct pbuf *p, uint32_t dest)
+{
+    (void)dest;
+    return dataserver_rate_allow(p->tot_len) ? -1 : 0;
+}

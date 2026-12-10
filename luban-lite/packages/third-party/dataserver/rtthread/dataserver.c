@@ -620,6 +620,59 @@ static void *thread_func_accept(void *arg)
     return NULL;
 }
 
+static uint64_t ds_ms(void)
+{
+#ifdef DATASERVER_RTTHREAD
+    return (uint64_t)rt_tick_get() * 1000u / RT_TICK_PER_SECOND;
+#else
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+#endif
+}
+
+static volatile uint32_t g_rate_mbit;
+static uint64_t g_rate_tokens;
+static uint64_t g_rate_last_ms;
+static volatile uint64_t g_rate_passed;
+static volatile uint32_t g_rate_dropped;
+
+void dataserver_rate_set(unsigned mbit)
+{
+    g_rate_tokens = (uint64_t)mbit * 12500u;
+    g_rate_last_ms = ds_ms();
+    g_rate_mbit = mbit;
+}
+
+int dataserver_rate_allow(unsigned len)
+{
+    uint32_t mbit = g_rate_mbit;
+    uint64_t now, burst;
+
+    if (mbit == 0) {
+        g_rate_passed += len;
+        return 1;
+    }
+    now = ds_ms();
+    burst = (uint64_t)mbit * 12500u;
+    if (burst < 16384u)
+        burst = 16384u;
+    if (now != g_rate_last_ms) {
+        g_rate_tokens += (now - g_rate_last_ms) * mbit * 125u;
+        if (g_rate_tokens > burst)
+            g_rate_tokens = burst;
+        g_rate_last_ms = now;
+    }
+    if (g_rate_tokens >= len) {
+        g_rate_tokens -= len;
+        g_rate_passed += len;
+        return 1;
+    }
+    g_rate_dropped++;
+    return 0;
+}
+
 void dataserver_default_config(dataserver_config_t *cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
@@ -1041,7 +1094,7 @@ static int http_h_files(struct mg_connection *conn, void *cbdata)
 
 static int http_h_stats(struct mg_connection *conn, void *cbdata)
 {
-    char web[1536], out[1792];
+    char web[1536], out[1920];
     dataserver_stats_t st;
     int n, m;
 
@@ -1052,9 +1105,11 @@ static int http_h_stats(struct mg_connection *conn, void *cbdata)
     dataserver_get_stats(&st);
     m = snprintf(out, sizeof(out),
                  "{\"dataserver\":{\"connections\":%u,\"directories_sent\":%u,\"files_sent\":%u,"
-                 "\"rejected\":%u,\"queued\":%u,\"bytes_sent\":%llu},\"http\":%s}",
+                 "\"rejected\":%u,\"queued\":%u,\"bytes_sent\":%llu},\"http\":%s,"
+                 "\"rate\":{\"limit_mbit\":%u,\"passed_bytes\":%llu,\"dropped_packets\":%u}}",
                  (unsigned)st.connections, (unsigned)st.requests_done, (unsigned)st.files_sent,
-                 (unsigned)st.rejected, (unsigned)st.queued, (unsigned long long)st.bytes_sent, web);
+                 (unsigned)st.rejected, (unsigned)st.queued, (unsigned long long)st.bytes_sent, web,
+                 (unsigned)g_rate_mbit, (unsigned long long)g_rate_passed, (unsigned)g_rate_dropped);
     if (m <= 0 || m >= (int)sizeof(out))
         return http_reply(conn, 500, "stats unavailable");
     mg_printf(conn,
@@ -1086,18 +1141,6 @@ static char g_auth_realm[32];
 static int g_auth_ready;
 static unsigned g_auth_fail;
 static uint64_t g_auth_block_until;
-
-static uint64_t ds_ms(void)
-{
-#ifdef DATASERVER_RTTHREAD
-    return (uint64_t)rt_tick_get() * 1000u / RT_TICK_PER_SECOND;
-#else
-    struct timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
-#endif
-}
 
 static uint64_t ds_cycles(void)
 {

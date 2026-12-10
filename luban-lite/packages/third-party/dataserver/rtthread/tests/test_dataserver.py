@@ -378,7 +378,7 @@ class HttpTest(unittest.TestCase):
         r, body = self.req("GET", "/api/stats")
         self.assertEqual(r.status, 200)
         data = json.loads(body)
-        self.assertEqual(set(data), {"dataserver", "http"})
+        self.assertEqual(set(data), {"dataserver", "http", "rate"})
         self.assertIn("files_sent", data["dataserver"])
 
     def test_parallel_downloads(self):
@@ -512,7 +512,7 @@ class HttpRelayTest(unittest.TestCase):
         r, body = self.get("/api/stats")
         self.assertEqual(r.status, 200)
         data = json.loads(body)
-        self.assertEqual(set(data), {"dataserver", "http"})
+        self.assertEqual(set(data), {"dataserver", "http", "rate"})
         self.assertEqual(data["dataserver"]["files_sent"], 0)
         self.assertEqual(data["dataserver"]["bytes_sent"], 0)
 
@@ -972,6 +972,70 @@ class HttpLiveTest(unittest.TestCase):
         s, status = self.ws_open(port)
         s.close()
         self.assertNotEqual(status, 101)
+
+
+class RatePolicerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def serve(self, mbit, pps):
+        base = tempfile.mkdtemp(prefix="dsrt_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port = free_port()
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(port), "-R", "-M", str(mbit), "-F", str(pps)]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+
+        def stop():
+            proc.terminate()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+
+        self.addCleanup(stop)
+        return port
+
+    def rate(self, port):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/api/stats")
+        data = json.loads(c.getresponse().read())["rate"]
+        c.close()
+        return data
+
+    def measure(self, port, seconds=3.0):
+        a = self.rate(port)
+        t0 = time.time()
+        time.sleep(seconds)
+        b = self.rate(port)
+        dt = time.time() - t0
+        return (b["passed_bytes"] - a["passed_bytes"]) * 8 / dt / 1e6, b["dropped_packets"] - a["dropped_packets"], b
+
+    def test_forwarded_traffic_is_held_to_the_limit(self):
+        port = self.serve(6, 2000)
+        passed, dropped, state = self.measure(port)
+        self.assertEqual(state["limit_mbit"], 6)
+        self.assertGreater(passed, 6 * 0.7)
+        self.assertLess(passed, 6 * 1.3)
+        self.assertGreater(dropped, 0)
+
+    def test_below_the_limit_nothing_is_dropped(self):
+        port = self.serve(50, 2000)
+        passed, dropped, _ = self.measure(port, 2.0)
+        self.assertEqual(dropped, 0)
+        self.assertGreater(passed, 20)
+
+    def test_zero_means_no_limit(self):
+        port = self.serve(0, 2000)
+        passed, dropped, state = self.measure(port, 2.0)
+        self.assertEqual((dropped, state["limit_mbit"]), (0, 0))
+        self.assertGreater(passed, 20)
 
 
 if __name__ == "__main__":

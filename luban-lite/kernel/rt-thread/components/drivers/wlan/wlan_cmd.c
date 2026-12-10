@@ -507,6 +507,7 @@ static int wifi_ap(int argc, char *argv[])
     const char *ssid = RT_NULL;
     const char *key = RT_NULL;
     int channel = RT_WLAN_AP_DEFAULT_CHANNEL;
+    rt_err_t ret;
 
     if (argc == 3)
     {
@@ -533,10 +534,22 @@ static int wifi_ap(int argc, char *argv[])
         rt_kprintf("channel %d is not supported: 2.4G 1..13, 5G 36 40 44 48 149 153 157 161 165\n", channel);
         return -1;
     }
-    if (rt_wlan_start_ap_channel(ssid, key, channel) != RT_EOK && rt_wlan_ap_channel_is_5g(channel))
+    if (rt_wlan_get_mode(RT_WLAN_DEVICE_AP_NAME) != RT_WLAN_AP &&
+        rt_wlan_set_mode(RT_WLAN_DEVICE_AP_NAME, RT_WLAN_AP) != RT_EOK)
+    {
+        rt_kprintf("cannot set %s to AP mode\n", RT_WLAN_DEVICE_AP_NAME);
+        return -1;
+    }
+    ret = rt_wlan_start_ap_channel(ssid, key, channel);
+    if (ret != RT_EOK && rt_wlan_ap_channel_is_5g(channel))
     {
         rt_kprintf("start ap on channel %d failed, falling back to channel %d (2.4 GHz)\n", channel, RT_WLAN_AP_DEFAULT_CHANNEL);
-        rt_wlan_start_ap_channel(ssid, key, RT_WLAN_AP_DEFAULT_CHANNEL);
+        ret = rt_wlan_start_ap_channel(ssid, key, RT_WLAN_AP_DEFAULT_CHANNEL);
+    }
+    if (ret != RT_EOK)
+    {
+        rt_kprintf("start ap failed: %d\n", (int)ret);
+        return -1;
     }
     return 0;
 }

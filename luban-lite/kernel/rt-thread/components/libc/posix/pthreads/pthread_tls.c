@@ -27,9 +27,9 @@ void *pthread_getspecific(pthread_key_t key)
 
     if (rt_thread_self() == NULL) return NULL;
 
-    /* get pthread data from user data of thread */
-    ptd = (_pthread_data_t *)rt_thread_self()->user_data;
-    RT_ASSERT(ptd != NULL);
+    ptd = (_pthread_data_t *)rt_thread_self()->pthread_data;
+    if (ptd == NULL)
+        return NULL;
 
     if (ptd->tls == NULL)
         return NULL;
@@ -47,14 +47,15 @@ int pthread_setspecific(pthread_key_t key, const void *value)
 
     if (rt_thread_self() == NULL) return EINVAL;
 
-    /* get pthread data from user data of thread */
-    ptd = (_pthread_data_t *)rt_thread_self()->user_data;
-    RT_ASSERT(ptd != NULL);
+    ptd = (_pthread_data_t *)rt_thread_self()->pthread_data;
+    if (ptd == NULL)
+        return EINVAL;
 
-    /* check tls area */
     if (ptd->tls == NULL)
     {
-        ptd->tls = (void**)rt_malloc(sizeof(void*) * PTHREAD_KEY_MAX);
+        ptd->tls = (void**)rt_calloc(PTHREAD_KEY_MAX, sizeof(void*));
+        if (ptd->tls == NULL)
+            return ENOMEM;
     }
 
     if ((key < PTHREAD_KEY_MAX) && _thread_keys[key].is_used)

@@ -101,4 +101,31 @@ if LPKG_USING_DATASERVER
           admits only the Ethernet side and keeps the hotspot side out, so a
           client on the hotspot cannot reach the management port. An empty
           string admits every client.
+
+    config DATASERVER_AUTH_FILE
+        string "Login file"
+        default "/temp/relay.passwd"
+        depends on DATASERVER_HTTP
+        help
+          File holding the digest hash of the web password. It is created at
+          the first start. /temp survives a full image upgrade.
+
+    config DATASERVER_AUTH_USER
+        string "Login user"
+        default "admin"
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_AUTH_REALM
+        string "Login realm"
+        default "d211-relay"
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_AUTH_PASSWORD
+        string "Initial login password"
+        default ""
+        depends on DATASERVER_HTTP
+        help
+          Empty: a random password is generated at the first start and printed
+          once on the serial console. The password can be changed afterwards
+          with POST /api/password or the serial command "dataserver passwd".
 endif

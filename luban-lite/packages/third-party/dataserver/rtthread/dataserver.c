@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "dataserver.h"
@@ -627,6 +628,8 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->thread_stack = 8192;
     cfg->http_port = 0;
     cfg->http_threads = 2;
+    cfg->http_auth_user = "admin";
+    cfg->http_auth_realm = "d211-relay";
 }
 
 static int create_listen(int port)
@@ -854,10 +857,10 @@ static int http_h_index(struct mg_connection *conn, void *cbdata)
 {
     static const char with_files[] =
         "{\"service\":\"dataserver\",\"mode\":\"files\",\"list\":\"/api/list?dir=\","
-        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\"}";
+        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\"}";
     static const char relay[] =
         "{\"service\":\"dataserver\",\"mode\":\"relay\","
-        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\"}";
+        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\"}";
     const char *body = g_http_files ? with_files : relay;
     int len = (int)strlen(body);
 
@@ -1074,6 +1077,336 @@ static int http_h_netmon(struct mg_connection *conn, void *cbdata)
     return 200;
 }
 
+static char g_auth_file[96];
+static char g_auth_user[32];
+static char g_auth_realm[32];
+static int g_auth_ready;
+static unsigned g_auth_fail;
+static uint64_t g_auth_block_until;
+
+static uint64_t ds_ms(void)
+{
+#ifdef DATASERVER_RTTHREAD
+    return (uint64_t)rt_tick_get() * 1000u / RT_TICK_PER_SECOND;
+#else
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+#endif
+}
+
+static uint64_t ds_cycles(void)
+{
+#if defined(DATASERVER_RTTHREAD) && defined(__riscv)
+    unsigned long c;
+
+    __asm__ volatile("csrr %0, mcycle" : "=r"(c));
+    return (uint64_t)c;
+#else
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+#endif
+}
+
+static void ds_random_text(char *out, size_t n)
+{
+    static const char alpha[] = "abcdefghjkmnpqrstuvwxyz23456789";
+    static uint64_t counter;
+    uint64_t s = 0x9e3779b97f4a7c15ull;
+    size_t i;
+
+    s ^= ds_cycles();
+    s *= 0xbf58476d1ce4e5b9ull;
+    s ^= ds_ms() << 17;
+    s ^= (uint64_t)(uintptr_t)&s;
+    s ^= ++counter << 7;
+    for (i = 0; i + 1 < n; i++) {
+        s ^= s >> 30;
+        s *= 0xbf58476d1ce4e5b9ull;
+        s ^= s >> 27;
+        s *= 0x94d049bb133111ebull;
+        s ^= s >> 31;
+        out[i] = alpha[(s >> 33) % (sizeof(alpha) - 1)];
+    }
+    out[i] = '\0';
+}
+
+static int ds_auth_setup(const dataserver_config_t *cfg)
+{
+    char pass[40];
+    FILE *f;
+    int generated;
+
+    g_auth_ready = 0;
+    if (cfg->http_auth_file == NULL || cfg->http_auth_file[0] == '\0' ||
+        cfg->http_auth_user == NULL || cfg->http_auth_realm == NULL ||
+        strlen(cfg->http_auth_file) >= sizeof(g_auth_file) ||
+        strlen(cfg->http_auth_user) >= sizeof(g_auth_user) ||
+        strlen(cfg->http_auth_realm) >= sizeof(g_auth_realm)) {
+        ds_log("web login is not configured, protected routes stay closed");
+        return -1;
+    }
+    strcpy(g_auth_file, cfg->http_auth_file);
+    strcpy(g_auth_user, cfg->http_auth_user);
+    strcpy(g_auth_realm, cfg->http_auth_realm);
+    f = fopen(g_auth_file, "r");
+    if (f != NULL) {
+        fclose(f);
+        g_auth_ready = 1;
+        return 0;
+    }
+    generated = (cfg->http_auth_password == NULL || cfg->http_auth_password[0] == '\0');
+    if (generated)
+        ds_random_text(pass, 13);
+    else
+        snprintf(pass, sizeof(pass), "%s", cfg->http_auth_password);
+    if (mg_modify_passwords_file(g_auth_file, g_auth_realm, g_auth_user, pass) != 1) {
+        ds_log("cannot create %s, protected routes stay closed", g_auth_file);
+        return -1;
+    }
+    if (generated)
+        ds_log("web user '%s' created, password: %s (change it: POST /api/password or 'dataserver passwd')",
+               g_auth_user, pass);
+    else
+        ds_log("web user '%s' created", g_auth_user);
+    g_auth_ready = 1;
+    return 0;
+}
+
+int dataserver_set_password(const char *pass)
+{
+    size_t i, n;
+
+    if (!g_auth_ready || pass == NULL)
+        return -1;
+    n = strlen(pass);
+    if (n < 8 || n > 63)
+        return -1;
+    for (i = 0; i < n; i++) {
+        if ((unsigned char)pass[i] < 0x21 || (unsigned char)pass[i] > 0x7e || pass[i] == ':')
+            return -1;
+    }
+    return mg_modify_passwords_file(g_auth_file, g_auth_realm, g_auth_user, pass) == 1 ? 0 : -1;
+}
+
+static int http_require_auth(struct mg_connection *conn)
+{
+    uint64_t now = ds_ms();
+
+    if (!g_auth_ready) {
+        http_reply(conn, 503, "login is not configured");
+        return 0;
+    }
+    if (g_auth_block_until > now) {
+        mg_printf(conn,
+                  "HTTP/1.1 429 Too Many Requests\r\nRetry-After: %d\r\n"
+                  "Content-Length: 0\r\nConnection: close\r\n\r\n",
+                  (int)((g_auth_block_until - now + 999) / 1000));
+        return 0;
+    }
+    if (mg_get_header(conn, "Authorization") == NULL) {
+        mg_send_digest_access_authentication_request(conn, g_auth_realm);
+        return 0;
+    }
+    if (mg_check_digest_access_authentication(conn, g_auth_realm, g_auth_file) > 0) {
+        g_auth_fail = 0;
+        return 1;
+    }
+    if (++g_auth_fail >= 5) {
+        g_auth_fail = 0;
+        g_auth_block_until = now + 30000u;
+    }
+    mg_send_digest_access_authentication_request(conn, g_auth_realm);
+    return 0;
+}
+
+#define JKV_MAX 12
+
+typedef struct {
+    char key[24];
+    char val[96];
+} jkv_t;
+
+static void json_skip(const char **p, const char *e)
+{
+    while (*p < e && (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n'))
+        (*p)++;
+}
+
+static int json_string(const char **p, const char *e, char *out, size_t cap)
+{
+    size_t n = 0;
+
+    if (*p >= e || **p != '"')
+        return -1;
+    (*p)++;
+    while (*p < e && **p != '"') {
+        unsigned char c = (unsigned char)**p;
+
+        if (c < 0x20)
+            return -1;
+        if (c == '\\') {
+            (*p)++;
+            if (*p >= e)
+                return -1;
+            c = (unsigned char)**p;
+            if (c != '"' && c != '\\' && c != '/')
+                return -1;
+        }
+        if (n + 1 >= cap)
+            return -1;
+        out[n++] = (char)c;
+        (*p)++;
+    }
+    if (*p >= e)
+        return -1;
+    (*p)++;
+    out[n] = '\0';
+    return 0;
+}
+
+static int json_object(const char *s, size_t len, jkv_t *kv, int max)
+{
+    const char *p = s, *e = s + len;
+    int n = 0, i;
+
+    json_skip(&p, e);
+    if (p >= e || *p != '{')
+        return -1;
+    p++;
+    json_skip(&p, e);
+    if (p < e && *p == '}') {
+        p++;
+        json_skip(&p, e);
+        return p == e ? 0 : -1;
+    }
+    for (;;) {
+        size_t k = 0;
+
+        if (n >= max)
+            return -1;
+        json_skip(&p, e);
+        if (json_string(&p, e, kv[n].key, sizeof(kv[n].key)) != 0)
+            return -1;
+        for (i = 0; i < n; i++) {
+            if (strcmp(kv[i].key, kv[n].key) == 0)
+                return -1;
+        }
+        json_skip(&p, e);
+        if (p >= e || *p != ':')
+            return -1;
+        p++;
+        json_skip(&p, e);
+        if (p < e && *p == '"') {
+            if (json_string(&p, e, kv[n].val, sizeof(kv[n].val)) != 0)
+                return -1;
+        } else {
+            if (p < e && *p == '-')
+                kv[n].val[k++] = *p++;
+            while (p < e && *p >= '0' && *p <= '9' && k + 1 < sizeof(kv[n].val))
+                kv[n].val[k++] = *p++;
+            if (k == 0 || (k == 1 && kv[n].val[0] == '-'))
+                return -1;
+            kv[n].val[k] = '\0';
+        }
+        n++;
+        json_skip(&p, e);
+        if (p < e && *p == ',') {
+            p++;
+            continue;
+        }
+        if (p < e && *p == '}') {
+            p++;
+            break;
+        }
+        return -1;
+    }
+    json_skip(&p, e);
+    return p == e ? n : -1;
+}
+
+static const char *json_find(const jkv_t *kv, int n, const char *key)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (strcmp(kv[i].key, key) == 0)
+            return kv[i].val;
+    }
+    return NULL;
+}
+
+static int http_send_json(struct mg_connection *conn, const char *json)
+{
+    int n = (int)strlen(json);
+
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+              "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n%s", n, json);
+    return 200;
+}
+
+static int http_json_body(struct mg_connection *conn, char *buf, size_t cap)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    const char *ct = mg_get_header(conn, "Content-Type");
+    long long len = ri->content_length;
+    size_t got = 0;
+
+    if (ct == NULL || strncmp(ct, "application/json", 16) != 0)
+        return -415;
+    if (len < 0 || len >= (long long)cap)
+        return -400;
+    while (got < (size_t)len) {
+        int k = mg_read(conn, buf + got, (size_t)len - got);
+
+        if (k <= 0)
+            return -400;
+        got += (size_t)k;
+    }
+    buf[got] = '\0';
+    return (int)got;
+}
+
+static int http_h_auth(struct mg_connection *conn, void *cbdata)
+{
+    char out[64];
+
+    (void)cbdata;
+    if (!http_require_auth(conn))
+        return 401;
+    snprintf(out, sizeof(out), "{\"user\":\"%s\"}", g_auth_user);
+    return http_send_json(conn, out);
+}
+
+static int http_h_password(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    char body[256];
+    jkv_t kv[JKV_MAX];
+    const char *pw;
+    int n, cnt;
+
+    (void)cbdata;
+    if (!http_require_auth(conn))
+        return 401;
+    if (strcmp(ri->request_method, "POST") != 0)
+        return http_reply(conn, 405, "POST only");
+    n = http_json_body(conn, body, sizeof(body));
+    if (n < 0)
+        return http_reply(conn, -n, n == -415 ? "send application/json" : "bad request");
+    cnt = json_object(body, (size_t)n, kv, JKV_MAX);
+    pw = cnt < 0 ? NULL : json_find(kv, cnt, "password");
+    if (pw == NULL)
+        return http_reply(conn, 400, "body must be {\"password\":\"...\"}");
+    if (dataserver_set_password(pw) != 0)
+        return http_reply(conn, 400, "password must be 8..63 printable characters without ':'");
+    return http_send_json(conn, "{\"ok\":true}");
+}
+
 static int http_start(const dataserver_config_t *cfg, int files)
 {
     char port[16], thr[16];
@@ -1109,6 +1442,11 @@ static int http_start(const dataserver_config_t *cfg, int files)
         opts[n++] = "access_control_list";
         opts[n++] = cfg->http_acl;
     }
+    (void)ds_auth_setup(cfg);
+    if (g_auth_ready) {
+        opts[n++] = "authentication_domain";
+        opts[n++] = g_auth_realm;
+    }
     opts[n] = NULL;
     memset(&init, 0, sizeof(init));
     memset(&err, 0, sizeof(err));
@@ -1128,6 +1466,8 @@ static int http_start(const dataserver_config_t *cfg, int files)
     mg_set_request_handler(g_http, "/$", http_h_index, NULL);
     mg_set_request_handler(g_http, "/api/stats$", http_h_stats, NULL);
     mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
+    mg_set_request_handler(g_http, "/api/auth$", http_h_auth, NULL);
+    mg_set_request_handler(g_http, "/api/password$", http_h_password, NULL);
     if (files) {
         mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
         mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
@@ -1179,6 +1519,14 @@ int dataserver_http_running(void)
     return 0;
 #endif
 }
+
+#ifndef DATASERVER_HTTP
+int dataserver_set_password(const char *pass)
+{
+    (void)pass;
+    return -1;
+}
+#endif
 
 int dataserver_start(const dataserver_config_t *cfg)
 {

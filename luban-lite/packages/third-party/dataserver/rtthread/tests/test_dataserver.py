@@ -13,6 +13,9 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RTT = os.path.dirname(HERE)
@@ -652,6 +655,190 @@ class HttpAclTest(unittest.TestCase):
         port, _ = self.serve(None)
         self.assertEqual(self.get(port), 200)
         self.assertEqual(self.get(port, "/api/stats"), 200)
+
+
+class HttpAuthTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def serve(self, extra=()):
+        base = tempfile.mkdtemp(prefix="dsau_")
+        self.addCleanup(shutil.rmtree, base, True)
+        self.passwd = os.path.join(base, "passwd")
+        port = free_port()
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(port), "-R"] + list(extra)
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+
+        def stop():
+            proc.terminate()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+
+        self.addCleanup(stop)
+        return port, proc
+
+    def fetch(self, port, path, user=None, password=None, body=None, ctype="application/json"):
+        url = "http://127.0.0.1:%d%s" % (port, path)
+        handlers = []
+        if user is not None:
+            mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+            mgr.add_password(None, url, user, password)
+            handlers.append(urllib.request.HTTPDigestAuthHandler(mgr))
+        opener = urllib.request.build_opener(*handlers)
+        headers = {"Content-Type": ctype} if body is not None else {}
+        data = body.encode() if isinstance(body, str) else body
+        req = urllib.request.Request(url, data=data, headers=headers)
+        try:
+            with opener.open(req, timeout=5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def bad_attempt(self, port, user="admin"):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/api/auth")
+        r = c.getresponse()
+        r.read()
+        nonce = re.search(r'nonce="([^"]+)"', r.getheader("WWW-Authenticate", "")).group(1)
+        c.close()
+        auth = ('Digest username="%s", realm="d211-relay", nonce="%s", uri="/api/auth", '
+                'qop=auth, nc=00000001, cnonce="abc", response="%s"' % (user, nonce, "0" * 32))
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/api/auth", headers={"Authorization": auth})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+
+    def test_the_login_route_asks_for_credentials(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, _ = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/api/auth")
+        r = c.getresponse()
+        r.read()
+        c.close()
+        self.assertEqual(r.status, 401)
+        self.assertTrue(r.getheader("WWW-Authenticate", "").startswith("Digest"))
+
+    def test_correct_credentials_are_accepted(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, _ = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        status, body = self.fetch(port, "/api/auth", "admin", "secret-pass-1")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"user": "admin"})
+
+    def test_a_wrong_password_is_refused(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, _ = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        self.assertEqual(self.bad_attempt(port, "admin"), 401)
+        self.assertEqual(self.bad_attempt(port, "root"), 401)
+        self.assertEqual(self.fetch(port, "/api/auth", "admin", "secret-pass-1")[0], 200)
+
+    def test_without_a_login_file_the_protected_routes_stay_closed(self):
+        port, _ = self.serve()
+        self.assertEqual(self.fetch(port, "/api/auth", "admin", "anything")[0], 503)
+        self.assertEqual(self.fetch(port, "/api/password", "admin", "anything", '{"password":"abcdefgh1"}')[0], 503)
+
+    def test_the_first_start_creates_and_logs_a_password(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        passwd = os.path.join(base, "passwd")
+        port, proc = self.serve(["-P", passwd])
+        line = proc.stderr.readline()
+        m = re.search(r"password: (\S+)", line)
+        self.assertIsNotNone(m, line)
+        password = m.group(1)
+        self.assertEqual(len(password), 12)
+        self.assertTrue(os.path.exists(passwd))
+        self.assertEqual(self.fetch(port, "/api/auth", "admin", password)[0], 200)
+
+    def test_the_password_can_be_changed(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, _ = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        status, body = self.fetch(port, "/api/password", "admin", "secret-pass-1", '{"password":"another-pass-2"}')
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        self.assertEqual(self.fetch(port, "/api/auth", "admin", "another-pass-2")[0], 200)
+        self.assertIn(self.fetch(port, "/api/auth", "admin", "secret-pass-1")[0], (401, 429))
+
+    def test_bad_password_requests_are_rejected(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, _ = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        creds = ("admin", "secret-pass-1")
+        for body in ('{"password":"short"}', '{"password":"has:colon-1234"}', '{"password":"x y z 12345"}',
+                     '{"password":"abcdefgh1"', '{"password":"abcdefgh1"} trailing', '[]', '',
+                     '{"password":"abcdefgh1","password":"abcdefgh2"}', '{"other":"abcdefgh1"}',
+                     '{"password":"abc\\u0041defgh"}'):
+            self.assertEqual(self.fetch(port, "/api/password", *creds, body)[0], 400, body)
+        self.assertEqual(self.fetch(port, "/api/password", *creds, '{"password":"abcdefgh1"}', "text/plain")[0], 415)
+        self.assertEqual(self.fetch(port, "/api/auth", *creds)[0], 200)
+
+    def test_malformed_bodies_never_crash_the_server(self):
+        import random
+        rnd = random.Random(20261209)
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, proc = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        seeds = ['{"password":"abc"}', '{"password":"a\\"b"}', '{ "a" : 1 , "b" : -2 }', '{}', '{"password":""}']
+        alphabet = '{}[]":,\\ -0123456789abcxyz\r\n\t\x00\x7f\xc3\xa9'
+        for _ in range(250):
+            body = list(rnd.choice(seeds))
+            for _ in range(rnd.randint(0, 4)):
+                op = rnd.choice(("ins", "del", "rep"))
+                pos = rnd.randrange(len(body) + 1)
+                if op == "ins":
+                    body.insert(pos, rnd.choice(alphabet))
+                elif body and op == "del":
+                    del body[min(pos, len(body) - 1)]
+                elif body:
+                    body[min(pos, len(body) - 1)] = rnd.choice(alphabet)
+            if rnd.random() < 0.1:
+                body = list("{" + '"k":"' + "x" * rnd.randint(90, 400) + '"}')
+            status, _ = self.fetch(port, "/api/password", "admin", "secret-pass-1", "".join(body).encode("latin-1"))
+            self.assertEqual(status, 400, "".join(body))
+        self.assertIsNone(proc.poll())
+        self.assertEqual(self.fetch(port, "/api/auth", "admin", "secret-pass-1")[0], 200)
+
+    def test_guessing_is_throttled(self):
+        base = tempfile.mkdtemp(prefix="dsau_pw_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, _ = self.serve(["-P", os.path.join(base, "passwd"), "-W", "secret-pass-1"])
+        statuses = []
+        for _ in range(7):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("GET", "/api/auth")
+            r = c.getresponse()
+            r.read()
+            challenge = r.getheader("WWW-Authenticate", "")
+            if r.status == 401:
+                nonce = re.search(r'nonce="([^"]+)"', challenge).group(1)
+                auth = ('Digest username="admin", realm="d211-relay", nonce="%s", uri="/api/auth", '
+                        'qop=auth, nc=00000001, cnonce="abc", response="%s"' % (nonce, "0" * 32))
+                c.close()
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("GET", "/api/auth", headers={"Authorization": auth})
+                r = c.getresponse()
+                r.read()
+            statuses.append(r.status)
+            c.close()
+        self.assertEqual(statuses[:4], [401, 401, 401, 401])
+        self.assertIn(429, statuses)
+        status, _ = self.fetch(port, "/api/auth", "admin", "secret-pass-1")
+        self.assertEqual(status, 429)
 
 
 if __name__ == "__main__":

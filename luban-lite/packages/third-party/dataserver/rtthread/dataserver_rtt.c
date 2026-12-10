@@ -64,6 +64,10 @@ static int dataserver_http_start_once(void)
     web.http_port = DATASERVER_HTTP_PORT;
     web.http_threads = DATASERVER_HTTP_THREADS;
     web.http_acl = DATASERVER_HTTP_ACL;
+    web.http_auth_file = DATASERVER_AUTH_FILE;
+    web.http_auth_user = DATASERVER_AUTH_USER;
+    web.http_auth_realm = DATASERVER_AUTH_REALM;
+    web.http_auth_password = DATASERVER_AUTH_PASSWORD;
     return dataserver_http_start(&web, 0);
 }
 
@@ -115,6 +119,10 @@ static int dataserver_start_services(int background)
         cfg.http_port = DATASERVER_HTTP_PORT;
         cfg.http_threads = DATASERVER_HTTP_THREADS;
         cfg.http_acl = DATASERVER_HTTP_ACL;
+        cfg.http_auth_file = DATASERVER_AUTH_FILE;
+        cfg.http_auth_user = DATASERVER_AUTH_USER;
+        cfg.http_auth_realm = DATASERVER_AUTH_REALM;
+        cfg.http_auth_password = DATASERVER_AUTH_PASSWORD;
 #endif
         if (dataserver_start(&cfg) != 0)
             return -1;
@@ -170,8 +178,17 @@ static int dataserver(int argc, char **argv)
             rt_kprintf("dataserver: started\n");
         return 0;
     }
+#ifdef DATASERVER_HTTP
+    if (argc >= 3 && strcmp(argv[1], "passwd") == 0) {
+        if (dataserver_set_password(argv[2]) != 0)
+            rt_kprintf("dataserver: password rejected (8..63 printable characters, no ':', web login must be set up)\n");
+        else
+            rt_kprintf("dataserver: password changed\n");
+        return 0;
+    }
+#endif
     if (argc >= 2 && strcmp(argv[1], "status") != 0) {
-        rt_kprintf("usage: dataserver [status|start]\n");
+        rt_kprintf("usage: dataserver [status|start|passwd NEW]\n");
         return 0;
     }
 #ifdef DATASERVER_HTTP

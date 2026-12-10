@@ -920,6 +920,139 @@ static int http_is_get(const struct mg_request_info *ri)
     return !strcmp(ri->request_method, "GET");
 }
 
+static const char g_page[] =
+    "<!doctype html>\n"
+    "<html lang=\"zh\"><head><meta charset=\"utf-8\">\n"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
+    "<title>D211 中转板</title>\n"
+    "<style>\n"
+    ":root{color-scheme:light dark;--b:#8b949e55;--ok:#1a7f37;--bad:#cf222e}\n"
+    "body{font:14px/1.5 system-ui,sans-serif;margin:0 auto;padding:16px;max-width:980px}\n"
+    "h1{font-size:18px;margin:0 0 10px}h2{font-size:15px;margin:22px 0 8px}\n"
+    "table{border-collapse:collapse;width:100%}\n"
+    "th,td{border:1px solid var(--b);padding:3px 8px;text-align:right}\n"
+    "th:first-child,td:first-child{text-align:left}\n"
+    ".bar{display:flex;gap:18px;flex-wrap:wrap}\n"
+    ".pill{padding:1px 9px;border-radius:10px;border:1px solid var(--b);font-size:12px;font-weight:400}\n"
+    ".ok{color:var(--ok)}.bad{color:var(--bad)}\n"
+    "label{display:block;margin:8px 0 2px}\n"
+    "input{font:inherit;padding:4px 6px;width:100%;max-width:340px;box-sizing:border-box}\n"
+    "button{font:inherit;padding:4px 14px;margin:10px 10px 0 0}\n"
+    "#msg{margin:10px 0;min-height:1.5em}\n"
+    "</style></head><body>\n"
+    "<h1>D211 中转板 <span id=\"conn\" class=\"pill bad\">未连接</span></h1>\n"
+    "<div class=\"bar\">\n"
+    "<span>运行时间 <b id=\"up\">-</b></span>\n"
+    "<span>CPU <b id=\"cpu\">-</b></span>\n"
+    "<span>转发 <b id=\"fwd\">-</b></span>\n"
+    "<span>限速 <b id=\"lim\">-</b></span>\n"
+    "</div>\n"
+    "<h2>网卡</h2>\n"
+    "<table id=\"ifs\"><thead><tr><th>名称</th><th>地址</th><th>接收 Mbit/s</th><th>发送 Mbit/s</th><th>接收 包/s</th><th>发送 包/s</th><th>接收丢包</th><th>发送错误</th></tr></thead><tbody></tbody></table>\n"
+    "<h2>lwIP 缓冲与丢包</h2>\n"
+    "<table id=\"lw\"><tbody></tbody></table>\n"
+    "<h2>设置</h2>\n"
+    "<div>\n"
+    "<label for=\"ssid\">热点名称</label><input id=\"ssid\" maxlength=\"32\">\n"
+    "<label for=\"password\">热点密码(不修改请留空)</label><input id=\"password\" type=\"password\" autocomplete=\"new-password\" maxlength=\"63\">\n"
+    "<label for=\"channel\">热点信道(0 为默认)</label><input id=\"channel\" inputmode=\"numeric\" maxlength=\"3\">\n"
+    "<label for=\"rate_mbit\">转发限速 Mbit/s(0 为不限)</label><input id=\"rate_mbit\" inputmode=\"numeric\" maxlength=\"4\">\n"
+    "<label for=\"eth_ip\">以太网地址</label><input id=\"eth_ip\" maxlength=\"15\">\n"
+    "<label for=\"eth_mask\">以太网掩码</label><input id=\"eth_mask\" maxlength=\"15\">\n"
+    "<div>热点网段 <b id=\"ap\">-</b>(固定)</div>\n"
+    "<button id=\"save\">保存</button><button id=\"reb\" style=\"display:none\">重启使其生效</button>\n"
+    "</div>\n"
+    "<div id=\"msg\"></div>\n"
+    "<h2>修改登录密码</h2>\n"
+    "<div><label for=\"newpw\">新密码(8 到 63 个字符)</label><input id=\"newpw\" type=\"password\" autocomplete=\"new-password\" maxlength=\"63\">\n"
+    "<button id=\"chpw\">修改</button></div>\n"
+    "<script>\n"
+    "(function(){\n"
+    "function $(i){return document.getElementById(i)}\n"
+    "function delta(a,b){var v=b-a;return v<0?v+4294967296:v}\n"
+    "function fmt(n){return n.toFixed(n<10?2:1)}\n"
+    "function uptime(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);s%=60;return h+':'+(m<10?'0':'')+m+':'+(s<10?'0':'')+s}\n"
+    "function find(l,n){for(var i=0;i<l.length;i++)if(l[i].name===n)return l[i];return null}\n"
+    "function rates(a,b){\n"
+    "var dt=(b.t-a.t)/1000,out={ifs:{},fwd:null},i,x,y;\n"
+    "if(!(dt>0))return null;\n"
+    "for(i=0;i<b.netmon.ifs.length;i++){\n"
+    "y=b.netmon.ifs[i];x=find(a.netmon.ifs,y.name);if(!x)continue;\n"
+    "out.ifs[y.name]={rx:delta(x.rx_bytes,y.rx_bytes)*8/dt/1e6,tx:delta(x.tx_bytes,y.tx_bytes)*8/dt/1e6,rxp:delta(x.rx_pkts,y.rx_pkts)/dt,txp:delta(x.tx_pkts,y.tx_pkts)/dt}}\n"
+    "if(a.netmon.ip_forwarded>=0&&b.netmon.ip_forwarded>=0)out.fwd=delta(a.netmon.ip_forwarded,b.netmon.ip_forwarded)/dt;\n"
+    "return out}\n"
+    "function cell(tr,v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)}\n"
+    "function clear(tb){while(tb.firstChild)tb.removeChild(tb.firstChild)}\n"
+    "var prev=null;\n"
+    "function lwip(n){\n"
+    "var tb=$('lw').tBodies[0],l=n.lwip,rows,i,tr;\n"
+    "clear(tb);\n"
+    "if(!l||!l.stats){tr=document.createElement('tr');cell(tr,'固件未开启 lwIP 统计');tb.appendChild(tr);return}\n"
+    "rows=[['IP 丢弃',l.ip_drop],['路由失败',l.ip_rterr],['校验错误',l.ip_chkerr],['长度错误',l.ip_lenerr],['IP 内存不足',l.ip_memerr],\n"
+    "['链路丢弃',l.link_drop],['链路内存不足',l.link_memerr],['pbuf 失败',l.pbuf_err],\n"
+    "['pbuf 已用 / 峰值 / 总数',l.pbuf_used+' / '+l.pbuf_max+' / '+l.limits.pbuf_pool],\n"
+    "['入包消息 失败',l.inpkt_err],['入包消息 已用 / 峰值 / 总数',l.inpkt_used+' / '+l.inpkt_max+' / '+l.limits.inpkt_pool]];\n"
+    "for(i=0;i<rows.length;i++){tr=document.createElement('tr');cell(tr,rows[i][0]);cell(tr,rows[i][1]);tb.appendChild(tr)}}\n"
+    "function render(f){\n"
+    "var n=f.netmon,r=prev?rates(prev,f):null,tb=$('ifs').tBodies[0],i,y,q,tr;\n"
+    "$('up').textContent=uptime(n.uptime_ms);\n"
+    "$('cpu').textContent=f.cpu<0?'-':f.cpu+'%';\n"
+    "$('fwd').textContent=r&&r.fwd!==null?fmt(r.fwd)+' 包/s':'-';\n"
+    "clear(tb);\n"
+    "for(i=0;i<n.ifs.length;i++){\n"
+    "y=n.ifs[i];q=r&&r.ifs[y.name];tr=document.createElement('tr');\n"
+    "cell(tr,y.name+(y.up?'':'(未连接)'));cell(tr,y.ip);\n"
+    "cell(tr,q?fmt(q.rx):'-');cell(tr,q?fmt(q.tx):'-');\n"
+    "cell(tr,q?Math.round(q.rxp):'-');cell(tr,q?Math.round(q.txp):'-');\n"
+    "cell(tr,y.rx_drop);cell(tr,y.tx_err);tb.appendChild(tr)}\n"
+    "lwip(n);prev=f}\n"
+    "function conn(ok){var e=$('conn');e.textContent=ok?'实时':'未连接';e.className='pill '+(ok?'ok':'bad')}\n"
+    "function live(){\n"
+    "var ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/netmon');\n"
+    "ws.onopen=function(){prev=null;conn(true)};\n"
+    "ws.onmessage=function(e){try{render(JSON.parse(e.data))}catch(x){}};\n"
+    "ws.onclose=function(){conn(false);setTimeout(live,2000)};\n"
+    "ws.onerror=function(){ws.close()}}\n"
+    "function show(m,bad){var e=$('msg');e.textContent=m;e.className=bad?'bad':'ok'}\n"
+    "function api(method,path,body){\n"
+    "return fetch(path,{method:method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined})\n"
+    ".then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(x){}return{status:r.status,json:j}})})}\n"
+    "var F=['ssid','channel','rate_mbit','eth_ip','eth_mask'];\n"
+    "function fill(c){F.forEach(function(k){$(k).value=c[k]});$('ap').textContent=c.ap_ip;$('reb').style.display=c.reboot_required?'':'none'}\n"
+    "function load(){api('GET','/api/config').then(function(r){if(r.status===200)fill(r.json);else show('读取设置失败('+r.status+')',true)})}\n"
+    "function save(){\n"
+    "var b={};F.forEach(function(k){b[k]=$(k).value});if($('password').value)b.password=$('password').value;\n"
+    "api('POST','/api/config',b).then(function(r){\n"
+    "if(r.status!==200){show('保存失败('+r.status+'),设置没有改变',true);return}\n"
+    "$('password').value='';fill(r.json);\n"
+    "show(r.json.reboot_required?'已保存,热点和以太网的修改需要重启后生效':'已保存,已生效',false)})}\n"
+    "function reboot(){if(!confirm('确定重启吗?'))return;api('POST','/api/reboot',{}).then(function(r){show(r.status===200?'正在重启…':'重启失败('+r.status+')',r.status!==200)})}\n"
+    "function chpw(){api('POST','/api/password',{password:$('newpw').value}).then(function(r){$('newpw').value='';show(r.status===200?'登录密码已修改,下次访问请使用新密码':'修改失败('+r.status+'),密码需要 8 到 63 个可打印字符且不含冒号',r.status!==200)})}\n"
+    "function stats(){fetch('/api/stats',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){\n"
+    "var q=j.rate;$('lim').textContent=q.limit_mbit?q.limit_mbit+' Mbit/s(已丢 '+q.dropped_packets+' 包)':'不限'}).catch(function(){})}\n"
+    "window.relay={rates:rates,fmt:fmt,uptime:uptime,delta:delta};\n"
+    "if(window.__relay_test)return;\n"
+    "$('save').onclick=save;$('reb').onclick=reboot;$('chpw').onclick=chpw;\n"
+    "live();load();stats();setInterval(stats,2000)\n"
+    "})();\n"
+    "</script></body></html>\n";
+
+static int http_h_page(struct mg_connection *conn, void *cbdata)
+{
+    size_t n = sizeof(g_page) - 1;
+
+    (void)cbdata;
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+              "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
+              "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
+              "style-src 'unsafe-inline'; connect-src 'self' ws:; base-uri 'none'; "
+              "form-action 'none'; frame-ancestors 'none'\r\n"
+              "Content-Length: %u\r\n\r\n", (unsigned)n);
+    mg_write(conn, g_page, n);
+    return 200;
+}
+
 static int http_h_index(struct mg_connection *conn, void *cbdata)
 {
     static const char with_files[] =
@@ -2036,7 +2169,8 @@ static int http_start(const dataserver_config_t *cfg, int files)
         return -1;
     }
     g_http_files = files;
-    mg_set_request_handler(g_http, "/$", http_h_index, NULL);
+    mg_set_request_handler(g_http, "/$", http_h_page, NULL);
+    mg_set_request_handler(g_http, "/api$", http_h_index, NULL);
     mg_set_request_handler(g_http, "/api/stats$", http_h_stats, NULL);
     mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
     mg_set_request_handler(g_http, "/api/auth$", http_h_auth, NULL);

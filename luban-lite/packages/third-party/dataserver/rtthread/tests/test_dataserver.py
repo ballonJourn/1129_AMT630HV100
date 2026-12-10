@@ -275,7 +275,7 @@ class HttpTest(unittest.TestCase):
         return r, body
 
     def test_index(self):
-        r, body = self.req("GET", "/")
+        r, body = self.req("GET", "/api")
         self.assertEqual(r.status, 200)
         self.assertIn("files", json.loads(body))
 
@@ -495,7 +495,7 @@ class HttpRelayTest(unittest.TestCase):
         return r, body
 
     def test_index_says_relay_and_lists_no_file_routes(self):
-        r, body = self.get("/")
+        r, body = self.get("/api")
         self.assertEqual(r.status, 200)
         data = json.loads(body)
         self.assertEqual(data["mode"], "relay")
@@ -1222,6 +1222,112 @@ class HttpConfigTest(unittest.TestCase):
             self.assertIn(status, (200, 400), "".join(body))
         self.assertIsNone(proc.poll())
         self.assertEqual(self.call(port, "/api/config")[0], 200)
+
+
+class HttpPageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+        base = tempfile.mkdtemp(prefix="dspg_")
+        cls.base = base
+        cls.port = free_port()
+        cls.proc = subprocess.Popen(
+            [SERVER, "-p", str(free_port()), "-r", base, "-H", str(cls.port), "-R"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if not cls.proc.stdout.readline().startswith("READY"):
+            raise RuntimeError("server did not start")
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", cls.port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        c = http.client.HTTPConnection("127.0.0.1", cls.port, timeout=5)
+        c.request("GET", "/")
+        cls.resp = c.getresponse()
+        cls.body = cls.resp.read().decode("utf-8")
+        c.close()
+        m = re.search(r"<script>(.*)</script>", cls.body, re.S)
+        cls.script = m.group(1) if m else ""
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+        cls.proc.stdout.close()
+        cls.proc.stderr.close()
+        shutil.rmtree(cls.base, ignore_errors=True)
+
+    def test_the_root_serves_a_page_with_strict_headers(self):
+        r = self.resp
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
+        self.assertIn("default-src 'none'", r.getheader("Content-Security-Policy"))
+        self.assertIn("frame-ancestors 'none'", r.getheader("Content-Security-Policy"))
+        self.assertEqual(r.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        self.assertEqual(int(r.getheader("Content-Length")), len(self.body.encode("utf-8")))
+
+    def test_the_page_needs_nothing_from_outside(self):
+        self.assertNotRegex(self.body, r"(?i)\b(src|href|action)\s*=\s*[\"']?(https?:)?//")
+        self.assertNotRegex(self.body, r"(?i)@import|url\(")
+        self.assertNotRegex(self.script, r"https?://")
+        self.assertLess(len(self.body.encode("utf-8")), 16384)
+        self.assertIn("/ws/netmon", self.script)
+        for route in ("/api/config", "/api/reboot", "/api/password", "/api/stats"):
+            self.assertIn(route, self.script)
+
+    def test_data_from_the_board_is_never_inserted_as_markup(self):
+        for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
+            self.assertNotIn(bad, self.script)
+
+    def test_the_json_directory_moved_to_api(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("GET", "/api")
+        r = c.getresponse()
+        data = json.loads(r.read())
+        c.close()
+        self.assertEqual((r.status, data["mode"], data["live"]), (200, "relay", "/ws/netmon"))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_script_parses_and_computes_the_rates(self):
+        js = os.path.join(self.base, "page.js")
+        runner = os.path.join(self.base, "run.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(self.script)
+        with open(runner, "w", encoding="utf-8") as f:
+            f.write("""
+const fs = require('fs'), vm = require('vm');
+const stub = new Proxy(function () {}, {get: (t, k) => k === 'tBodies' ? [stub] : k === 'firstChild' ? null : stub,
+                                         apply: () => stub, set: () => true});
+const ctx = {window: {__relay_test: true}, document: stub, location: {protocol: 'http:', host: 'x'},
+             fetch: () => Promise.resolve(), WebSocket: function () {}, setTimeout: () => {},
+             setInterval: () => {}, confirm: () => false};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), ctx);
+const r = ctx.window.relay;
+const a = {t: 1000, netmon: {ifs: [{name: 'e0', rx_bytes: 4294967000, tx_bytes: 0, rx_pkts: 4294967290, tx_pkts: 0}], ip_forwarded: 4294967290}};
+const b = {t: 3000, netmon: {ifs: [{name: 'e0', rx_bytes: 2500000 - 296, tx_bytes: 500000, rx_pkts: 10, tx_pkts: 200}, {name: 'new', rx_bytes: 1, tx_bytes: 1, rx_pkts: 1, tx_pkts: 1}], ip_forwarded: 6}};
+console.log(JSON.stringify({rates: r.rates(a, b), none: r.rates(b, a), uptime: [r.uptime(3723000), r.uptime(59000)],
+                            fmt: [r.fmt(0.456), r.fmt(12.34)], delta: r.delta(4294967290, 5)}));
+""")
+        check = subprocess.run(["node", "--check", js], capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        out = subprocess.run(["node", runner, js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        res = json.loads(out.stdout)
+        e0 = res["rates"]["ifs"]["e0"]
+        self.assertAlmostEqual(e0["rx"], 10.0, places=2)
+        self.assertAlmostEqual(e0["tx"], 2.0, places=2)
+        self.assertAlmostEqual(e0["rxp"], 8.0, places=2)
+        self.assertAlmostEqual(e0["txp"], 100.0, places=2)
+        self.assertNotIn("new", res["rates"]["ifs"])
+        self.assertAlmostEqual(res["rates"]["fwd"], 6.0, places=2)
+        self.assertIsNone(res["none"])
+        self.assertEqual(res["uptime"], ["1:02:03", "0:00:59"])
+        self.assertEqual(res["fmt"], ["0.46", "12.3"])
+        self.assertEqual(res["delta"], 11)
 
 
 if __name__ == "__main__":

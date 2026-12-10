@@ -1,0 +1,50 @@
+
+output/d21x_d211-evb-nand_rt-thread_helloworld/images/d21x.elf:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000040030150 <pthread_setspecific+0x10>:
+    40030150:	983e                	add	a6,a6,a5
+    40030152:	c115                	beqz	a0,40030176 <pthread_setspecific+0x36>
+    40030154:	97ded0ef          	jal	ra,4001dad0 <rt_thread_self>
+    40030158:	7564                	ld	s1,232(a0)
+    4003015a:	70bc                	ld	a5,96(s1)
+    4003015c:	cf95                	beqz	a5,40030198 <pthread_setspecific+0x58>
+    4003015e:	479d                	li	a5,7
+    40030160:	0087cb63          	blt	a5,s0,40030176 <pthread_setspecific+0x36>
+    40030164:	00441793          	slli	a5,s0,0x4
+    40030168:	0044c717          	auipc	a4,0x44c
+    4003016c:	2a870713          	addi	a4,a4,680 # 4047c410 <_thread_keys>
+    40030170:	40f7478b          	lrw	a5,a4,a5,0
+    40030174:	eb81                	bnez	a5,40030184 <pthread_setspecific+0x44>
+    40030176:	60e2                	ld	ra,24(sp)
+    40030178:	6442                	ld	s0,16(sp)
+    4003017a:	64a2                	ld	s1,8(sp)
+    4003017c:	6902                	ld	s2,0(sp)
+    4003017e:	4559                	li	a0,22
+    40030180:	6105                	addi	sp,sp,32
+    40030182:	8082                	ret
+    40030184:	70bc                	ld	a5,96(s1)
+    40030186:	60e2                	ld	ra,24(sp)
+    40030188:	64a2                	ld	s1,8(sp)
+    4003018a:	6687d90b          	srd	s2,a5,s0,3
+    4003018e:	6442                	ld	s0,16(sp)
+    40030190:	6902                	ld	s2,0(sp)
+    40030192:	4501                	li	a0,0
+    40030194:	6105                	addi	sp,sp,32
+    40030196:	8082                	ret
+    40030198:	04000513          	li	a0,64
+    4003019c:	f05ec0ef          	jal	ra,4001d0a0 <rt_malloc>
+    400301a0:	f0a8                	sd	a0,96(s1)
+    400301a2:	bf75                	j	4003015e <pthread_setspecific+0x1e>
+	...
+
+00000000400301c0 <pthread_key_create>:
+    400301c0:	7179                	addi	sp,sp,-48
+    400301c2:	f026                	sd	s1,32(sp)
+    400301c4:	ec4a                	sd	s2,24(sp)
+    400301c6:	f406                	sd	ra,40(sp)
+    400301c8:	84aa                	mv	s1,a0
+    400301ca:	892e                	mv	s2,a1
+    400301cc:	884f00ef          	jal	ra,40020250 <rt_enter_critical>

@@ -1,0 +1,45 @@
+
+output/d21x_d211-evb-nand_rt-thread_helloworld/images/d21x.elf:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000040046160 <worker_thread+0xb50>:
+    40046160:	80ae                	mv	ra,a1
+    40046162:	80fcc68b          	lrbu	a3,s9,a5,0
+    40046166:	02078f93          	addi	t6,a5,32
+    4004616a:	80bcc70b          	lrbu	a4,s9,a1,0
+    4004616e:	8a8d                	andi	a3,a3,3
+    40046170:	862e                	mv	a2,a1
+    40046172:	8b0d                	andi	a4,a4,3
+    40046174:	02058e13          	addi	t3,a1,32
+    40046178:	40670733          	sub	a4,a4,t1
+    4004617c:	406686b3          	sub	a3,a3,t1
+    40046180:	40df978b          	mveqz	a5,t6,a3
+    40046184:	40ee160b          	mveqz	a2,t3,a4
+    40046188:	fcf606e3          	beq	a2,a5,40046154 <worker_thread+0xb44>
+    4004618c:	b4d5                	j	40045c70 <worker_thread+0x660>
+    4004618e:	0001                	nop
+    40046190:	1c94a603          	lw	a2,457(s1)
+    40046194:	4a01                	li	s4,0
+    40046196:	b2f5                	j	40045b82 <worker_thread+0x572>
+    40046198:	4785                	li	a5,1
+    4004619a:	e03e                	sd	a5,0(sp)
+    4004619c:	0da1                	addi	s11,s11,8
+    4004619e:	bdba15e3          	bne	s4,s11,40045d68 <worker_thread+0x758>
+    400461a2:	b135                	j	40045dce <worker_thread+0x7be>
+    400461a4:	0e0fb783          	ld	a5,224(t6)
+    400461a8:	08b8                	addi	a4,sp,88
+    400461aa:	6657578b          	srd	a5,a4,t0,3
+    400461ae:	2285                	addiw	t0,t0,1
+    400461b0:	b9f39be3          	bne	t2,t6,40045d46 <worker_thread+0x736>
+    400461b4:	b8029ce3          	bnez	t0,40045d4c <worker_thread+0x73c>
+    400461b8:	000d2223          	sw	zero,4(s10)
+    400461bc:	67a2                	ld	a5,8(sp)
+    400461be:	cfd9                	beqz	a5,4004625c <worker_thread+0xc4c>
+    400461c0:	4791                	li	a5,4
+    400461c2:	856a                	mv	a0,s10
+    400461c4:	12f4a0a3          	sw	a5,289(s1)
+    400461c8:	c19fc0ef          	jal	ra,40042de0 <handle_request>
+    400461cc:	4795                	li	a5,5
+    400461ce:	          	sw	zero,1(ra)

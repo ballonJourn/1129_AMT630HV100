@@ -1,0 +1,40 @@
+
+output/d21x_d211-evb-nand_rt-thread_helloworld/images/d21x.elf:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000040046fa0 <mg_start2+0xe0>:
+    40046fa0:	da1bd0ef          	jal	ra,40004d40 <memset>
+    40046fa4:	9fcf40ef          	jal	ra,4003b1a0 <get_random>
+    40046fa8:	00aa47b3          	xor	a5,s4,a0
+    40046fac:	012a84b3          	add	s1,s5,s2
+    40046fb0:	6af4b423          	sd	a5,1704(s1)
+    40046fb4:	00436717          	auipc	a4,0x436
+    40046fb8:	e8470713          	addi	a4,a4,-380 # 4047ce38 <thread_idx_max>
+    40046fbc:	0f50000f          	fence	iorw,ow
+    40046fc0:	053737af          	amoadd.d.aq	a5,s3,(a4)
+    40046fc4:	00436717          	auipc	a4,0x436
+    40046fc8:	e6c70713          	addi	a4,a4,-404 # 4047ce30 <sTlsKey>
+    40046fcc:	4308                	lw	a0,0(a4)
+    40046fce:	0785                	addi	a5,a5,1
+    40046fd0:	7c07b78b          	extu	a5,a5,31,0
+    40046fd4:	0efab023          	sd	a5,224(s5)
+    40046fd8:	5b7d                	li	s6,-1
+    40046fda:	092c                	addi	a1,sp,152
+    40046fdc:	f13e                	sd	a5,160(sp)
+    40046fde:	cd5a                	sw	s6,152(sp)
+    40046fe0:	960e90ef          	jal	ra,40030140 <pthread_setspecific>
+    40046fe4:	00436597          	auipc	a1,0x436
+    40046fe8:	e4458593          	addi	a1,a1,-444 # 4047ce28 <pthread_mutex_attr>
+    40046fec:	070a8513          	addi	a0,s5,112
+    40046ff0:	f01e80ef          	jal	ra,4002fef0 <pthread_mutex_init>
+    40046ff4:	89aa                	mv	s3,a0
+    40046ff6:	4581                	li	a1,0
+    40046ff8:	140a8513          	addi	a0,s5,320
+    40046ffc:	b74e90ef          	jal	ra,40030370 <pthread_cond_init>
+    40047000:	00a9e9b3          	or	s3,s3,a0
+    40047004:	4581                	li	a1,0
+    40047006:	0f8a8513          	addi	a0,s5,248
+    4004700a:	b66e90ef          	jal	ra,40030370 <pthread_cond_init>
+    4004700e:	          	li	a5,0

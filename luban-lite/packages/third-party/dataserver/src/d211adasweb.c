@@ -5812,7 +5812,9 @@ set_close_on_exec(int fd,
                   const struct mg_connection *conn /* may be null */,
                   struct mg_context *ctx /* may be null */)
 {
-#if defined(__ZEPHYR__)
+#if defined(__ZEPHYR__) || defined(DATASERVER_RTTHREAD)
+	/* No exec() here, so there is nothing to close on exec, and RT-Thread's
+	 * fcntl() does not take F_SETFD: it failed for every connection. */
 	(void)fd;
 	(void)conn;
 	(void)ctx;

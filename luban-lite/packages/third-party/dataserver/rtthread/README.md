@@ -255,6 +255,17 @@ python ../dashboard/client_web.py          # http://localhost:5002
 The protocol does not announce how many files a request contains, so file
 counters grow as files arrive.
 
+## HTTP log (port 8080)
+
+`CONFIG_DATASERVER_HTTP_LOG_LEVEL` (host: `-V`) sets what the web server prints:
+0 nothing, 1 errors (default; for example a client the access list turned away),
+2 errors and one line per request. At most 10 lines a second are printed; the lines
+left out are counted and reported as `http: N log lines suppressed` with the first
+line of the next second. Access lines have the query string cut out and never
+contain the Authorization header, so a password cannot end up on the serial port.
+With `RT_USING_ULOG` the lines go through ulog (errors as `E`, the rest as `I`) and
+follow its level filter; without it they go to `rt_kprintf`.
+
 ## Tests
 
 The board C code is also built for the host and tested against both clients:

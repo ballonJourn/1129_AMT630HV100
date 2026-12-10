@@ -36,6 +36,9 @@
 #ifndef DATASERVER_HTTP_PORT
 #define DATASERVER_HTTP_PORT     8080
 #endif
+#ifndef DATASERVER_HTTP_LOG_LEVEL
+#define DATASERVER_HTTP_LOG_LEVEL 1
+#endif
 #ifndef DATASERVER_HTTP_THREADS
 #define DATASERVER_HTTP_THREADS  2
 #endif
@@ -59,6 +62,7 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->http_auth_realm = DATASERVER_AUTH_REALM;
     c->http_auth_password = DATASERVER_AUTH_PASSWORD;
     c->http_config_file = DATASERVER_CONFIG_FILE;
+    c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;
     c->http_reboot = relay_reboot;
     c->relay_ap_mask = "255.255.255.0";
 #ifdef DHCPD_SERVER_IP

@@ -106,6 +106,20 @@ if LPKG_USING_DATASERVER
           client on the hotspot cannot reach the management port. An empty
           string admits every client.
 
+    config DATASERVER_HTTP_LOG_LEVEL
+        int "HTTP log level (0 off, 1 errors, 2 errors and access lines)"
+        range 0 2
+        default 1
+        depends on DATASERVER_HTTP
+        help
+          1 prints the errors of the web server, such as a client the access
+          list turned away. 2 adds one line per request; it is meant for
+          debugging, the serial port is slow. At most 10 lines a second are
+          printed, the lines left out are counted and reported with the first
+          line of the next second. Access lines carry neither the query
+          string nor the Authorization header, so a password cannot reach the
+          log. With ulog the lines go through it and follow its level filter.
+
     config DATASERVER_AUTH_FILE
         string "Login file"
         default "/temp/relay.passwd"

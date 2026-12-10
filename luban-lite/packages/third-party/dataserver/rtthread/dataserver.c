@@ -19,6 +19,9 @@
 
 #ifdef DATASERVER_RTTHREAD
 #include <rtthread.h>
+#ifdef RT_USING_ULOG
+#include <ulog.h>
+#endif
 #define ds_log(fmt, ...)  rt_kprintf("[dataServer] " fmt "\n", ##__VA_ARGS__)
 #else
 #define ds_log(fmt, ...)  fprintf(stderr, "[dataServer] " fmt "\n", ##__VA_ARGS__)
@@ -695,6 +698,7 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->thread_stack = 8192;
     cfg->http_port = 0;
     cfg->http_threads = 2;
+    cfg->http_log_level = 1;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -728,6 +732,99 @@ static int create_listen(int port)
 static struct mg_context *g_http;
 static int g_http_files;
 static unsigned g_http_fail;
+
+#define HLOG_PER_SEC   10
+#define HLOG_LINE_MAX  200
+
+static int g_hlog_level = 1;
+static int g_hlog_ready;
+static pthread_mutex_t g_hlog_lock;
+static uint64_t g_hlog_sec = (uint64_t)-1;
+static unsigned g_hlog_count;
+static unsigned g_hlog_dropped;
+
+static void hlog_out(int error, const char *line)
+{
+#if defined(DATASERVER_RTTHREAD) && defined(RT_USING_ULOG)
+    if (error)
+        ulog_e("dataserver", "%s", line);
+    else
+        ulog_i("dataserver", "%s", line);
+#else
+    (void)error;
+    ds_log("%s", line);
+#endif
+}
+
+/* One line per call, at most HLOG_PER_SEC a second. What was left out is
+ * counted and reported with the first line of the next second. The text is
+ * copied printable only, so a request cannot forge a log line. */
+static void hlog_emit(int error, const char *msg)
+{
+    char line[HLOG_LINE_MAX + 1];
+    uint64_t sec = ds_ms() / 1000u;
+    unsigned dropped = 0;
+    size_t n = 0;
+    int pass;
+
+    if (!g_hlog_ready)
+        return;
+    pthread_mutex_lock(&g_hlog_lock);
+    if (sec != g_hlog_sec) {
+        g_hlog_sec = sec;
+        g_hlog_count = 0;
+        dropped = g_hlog_dropped;
+        g_hlog_dropped = 0;
+    }
+    pass = g_hlog_count < HLOG_PER_SEC;
+    if (pass)
+        g_hlog_count++;
+    else
+        g_hlog_dropped++;
+    pthread_mutex_unlock(&g_hlog_lock);
+    if (dropped > 0) {
+        snprintf(line, sizeof(line), "http: %u log lines suppressed", dropped);
+        hlog_out(0, line);
+    }
+    if (!pass || msg == NULL)
+        return;
+    snprintf(line, sizeof(line), "http: ");
+    n = strlen(line);
+    for (; *msg != '\0' && n < HLOG_LINE_MAX; msg++)
+        line[n++] = ((unsigned char)*msg >= 0x20 && (unsigned char)*msg < 0x7f) ? *msg : '?';
+    line[n] = '\0';
+    hlog_out(error, line);
+}
+
+/* Errors of the web server. Returning 1 tells it not to print the line itself. */
+static int hlog_message(const struct mg_connection *conn, const char *msg)
+{
+    (void)conn;
+    if (g_hlog_level >= 1)
+        hlog_emit(1, msg);
+    return 1;
+}
+
+/* Access lines. The query string is cut out, the Authorization header is not
+ * part of the line, so neither can leak a secret. */
+static int hlog_access(const struct mg_connection *conn, const char *msg)
+{
+    char buf[HLOG_LINE_MAX + 1];
+    char *q, *e;
+
+    (void)conn;
+    if (g_hlog_level < 2)
+        return 1;
+    snprintf(buf, sizeof(buf), "%s", msg);
+    q = strchr(buf, '?');
+    e = strstr(buf, " HTTP/");
+    if (q != NULL && e != NULL && q < e) {
+        memmove(q + 1, e, strlen(e) + 1);
+        q[0] = '?';
+    }
+    hlog_emit(0, buf);
+    return 1;
+}
 
 typedef struct {
     struct mg_connection *conn;
@@ -2118,10 +2215,16 @@ static int http_start(const dataserver_config_t *cfg, int files)
     struct mg_error_data err;
     char errtext[96];
     const char *opts[24];
+    struct mg_callbacks cb;
     int n = 0;
 
     if (g_http)
         return 0;
+    g_hlog_level = cfg->http_log_level;
+    if (!g_hlog_ready) {
+        pthread_mutex_init(&g_hlog_lock, NULL);
+        g_hlog_ready = 1;
+    }
     if (threads < 1)
         threads = 1;
     if (threads > 8)
@@ -2157,6 +2260,10 @@ static int http_start(const dataserver_config_t *cfg, int files)
     memset(&init, 0, sizeof(init));
     memset(&err, 0, sizeof(err));
     errtext[0] = '\0';
+    memset(&cb, 0, sizeof(cb));
+    cb.log_message = hlog_message;
+    cb.log_access = hlog_access;
+    init.callbacks = &cb;
     init.configuration_options = opts;
     err.text = errtext;
     err.text_buffer_size = sizeof(errtext);

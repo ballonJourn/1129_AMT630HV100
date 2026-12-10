@@ -159,8 +159,9 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-P") == 0) cfg.http_auth_file = argv[i + 1];
         else if (strcmp(argv[i], "-U") == 0) cfg.http_auth_user = argv[i + 1];
         else if (strcmp(argv[i], "-W") == 0) cfg.http_auth_password = argv[i + 1];
+        else if (strcmp(argv[i], "-V") == 0) cfg.http_log_level = atoi(argv[i + 1]);
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }

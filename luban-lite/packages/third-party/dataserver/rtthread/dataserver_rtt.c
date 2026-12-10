@@ -34,8 +34,18 @@
 #define DATASERVER_HTTP_THREADS  2
 #endif
 
+static int dataserver_service_running(void)
+{
+#ifdef DATASERVER_FILE_SERVER
+    if (dataserver_running())
+        return 1;
+#endif
+    return dsstat_running();
+}
+
 static int dataserver_start_default(void)
 {
+#ifdef DATASERVER_FILE_SERVER
     dataserver_config_t cfg;
 
     dataserver_default_config(&cfg);
@@ -51,10 +61,14 @@ static int dataserver_start_default(void)
 #endif
     if (dataserver_start(&cfg) != 0)
         return -1;
+#endif
 #if DATASERVER_STAT_PORT > 0
     netmon_hook_all();
     if (dsstat_start(DATASERVER_STAT_PORT, netmon_snapshot, netmon_ip_forwarded, netmon_lwip) != 0)
+    {
         rt_kprintf("dataserver: stats port %d not started\n", DATASERVER_STAT_PORT);
+        return -1;
+    }
 #endif
     return 0;
 }
@@ -65,10 +79,12 @@ INIT_APP_EXPORT(dataserver_start_default);
 
 static int dataserver(int argc, char **argv)
 {
+#ifdef DATASERVER_FILE_SERVER
     dataserver_stats_t st;
+#endif
 
     if (argc >= 2 && strcmp(argv[1], "start") == 0) {
-        if (dataserver_running())
+        if (dataserver_service_running())
             rt_kprintf("dataserver: already running\n");
         else if (dataserver_start_default() != 0)
             rt_kprintf("dataserver: start failed\n");
@@ -78,6 +94,7 @@ static int dataserver(int argc, char **argv)
         rt_kprintf("usage: dataserver [status|start]\n");
         return 0;
     }
+#ifdef DATASERVER_FILE_SERVER
     dataserver_get_stats(&st);
     rt_kprintf("dataserver: %s, port %d, root %s, %d workers, block %d\n",
                dataserver_running() ? "running" : "stopped", DATASERVER_PORT,
@@ -87,13 +104,16 @@ static int dataserver(int argc, char **argv)
                (unsigned)st.files_sent, (unsigned)st.rejected);
     rt_kprintf("  queued files %u, %u KB sent\n",
                (unsigned)st.queued, (unsigned)(st.bytes_sent / 1024));
-    rt_kprintf("  stats endpoint: %s, port %d\n",
-               dsstat_running() ? "running" : "off", DATASERVER_STAT_PORT);
 #ifdef DATASERVER_HTTP
     rt_kprintf("  http: port %d, %d threads\n", DATASERVER_HTTP_PORT, DATASERVER_HTTP_THREADS);
 #endif
+#else
+    rt_kprintf("dataserver: file server not built, the board only forwards\n");
+#endif
+    rt_kprintf("  stats endpoint: %s, port %d\n",
+               dsstat_running() ? "running" : "off", DATASERVER_STAT_PORT);
     return 0;
 }
-MSH_CMD_EXPORT(dataserver, dataServer status/start (NikosMav protocol));
+MSH_CMD_EXPORT(dataserver, dataServer status/start (stats port, file server if built));
 
 #endif

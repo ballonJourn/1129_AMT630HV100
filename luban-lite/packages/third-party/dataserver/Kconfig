@@ -8,6 +8,15 @@ menuconfig LPKG_USING_DATASERVER
       Compatible with the upstream remoteClient and rtthread/remote_client.py.
 
 if LPKG_USING_DATASERVER
+    config DATASERVER_FILE_SERVER
+        bool "Serve files from this board"
+        default n
+        help
+          Off: the board only forwards packets and exports its counters on the
+          stats port; no file is read or served, nothing listens on the data
+          port. On: the dataServer listens on DATASERVER_PORT and serves the
+          files below DATASERVER_ROOT (block protocol, plus HTTP if enabled).
+
     config DATASERVER_PORT
         int "TCP port"
         default 9000
@@ -63,6 +72,7 @@ if LPKG_USING_DATASERVER
     config DATASERVER_HTTP
         bool "HTTP file service on top of d211adasweb"
         default y
+        depends on DATASERVER_FILE_SERVER
         help
           Serves the files below DATASERVER_ROOT over HTTP beside the block
           protocol: GET /api/list?dir=D lists them as JSON, GET /files/PATH

@@ -1434,5 +1434,53 @@ class HttpLogTest(unittest.TestCase):
         self.assertEqual(len(access) + sum(suppressed), sent)
 
 
+class HotspotPasswordTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def boot(self, base, ap_pass=None):
+        cfg = os.path.join(base, "relay.json")
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(free_port()), "-R",
+                "-C", cfg, "-P", os.path.join(base, "login")]
+        if ap_pass is not None:
+            args += ["-K", ap_pass]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        proc.terminate()
+        proc.wait(timeout=10)
+        err = proc.stderr.read()
+        proc.stdout.close()
+        proc.stderr.close()
+        with open(cfg) as f:
+            return err, json.load(f)["password"]
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="dswp_")
+        self.addCleanup(shutil.rmtree, self.base, True)
+
+    def test_a_typed_password_is_saved_and_survives_a_restart(self):
+        err, pw = self.boot(self.base, "bench1234")
+        self.assertIn("hotspot password rc=0", err)
+        self.assertEqual(pw, "bench1234")
+        err, pw = self.boot(self.base)
+        self.assertNotIn("hotspot password generated", err)
+        self.assertEqual(pw, "bench1234")
+
+    def test_a_bad_password_is_refused_and_the_old_one_stays(self):
+        _, first = self.boot(self.base)
+        self.assertEqual(len(first), 12)
+        for bad in ("short", "has space1", 'quo"te1234', "back\\slash1", "x" * 64):
+            err, pw = self.boot(self.base, bad)
+            self.assertIn("hotspot password rc=-1", err, bad)
+            self.assertEqual(pw, first, bad)
+
+    def test_the_length_limits_are_8_and_63(self):
+        for good in ("12345678", "y" * 63):
+            err, pw = self.boot(self.base, good)
+            self.assertIn("hotspot password rc=0", err)
+            self.assertEqual(pw, good)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

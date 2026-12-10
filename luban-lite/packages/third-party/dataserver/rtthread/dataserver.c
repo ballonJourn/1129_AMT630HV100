@@ -46,6 +46,24 @@ typedef struct fpath {
     struct fpath *first;
 } fpath;
 
+static void *ds_zalloc(size_t size)
+{
+    void *raw = calloc(1, size + sizeof(uintptr_t) + 8);
+    uintptr_t *p;
+
+    if (raw == NULL)
+        return NULL;
+    p = (uintptr_t *)(((uintptr_t)raw + sizeof(uintptr_t) + 7) & ~(uintptr_t)7);
+    p[-1] = (uintptr_t)raw;
+    return p;
+}
+
+static void ds_zfree(void *mem)
+{
+    if (mem != NULL)
+        free((void *)((uintptr_t *)mem)[-1]);
+}
+
 static char *dup_str(const char *s)
 {
     size_t n = strlen(s) + 1;
@@ -58,7 +76,7 @@ static char *dup_str(const char *s)
 static fpath *fpath_new(const char *path, const char *name, int depth,
                         fpath *parent, int isDir)
 {
-    fpath *f = (fpath *)calloc(1, sizeof(*f));
+    fpath *f = (fpath *)ds_zalloc(sizeof(*f));
     if (!f)
         return NULL;
     f->path = dup_str(path);
@@ -66,7 +84,7 @@ static fpath *fpath_new(const char *path, const char *name, int depth,
     if (!f->path || !f->name) {
         free(f->path);
         free(f->name);
-        free(f);
+        ds_zfree(f);
         return NULL;
     }
     f->depth = depth;
@@ -81,7 +99,7 @@ static void fpath_delete(fpath *f)
         return;
     free(f->path);
     free(f->name);
-    free(f);
+    ds_zfree(f);
 }
 
 static void free_tree(fpath *node)
@@ -354,13 +372,13 @@ static int sock_not_busy(int sock)
 
 static int push_entry(int sock, fpath *file)
 {
-    q_node *n = (q_node *)calloc(1, sizeof(*n));
+    q_node *n = (q_node *)ds_zalloc(sizeof(*n));
     if (!n)
         return -1;
     n->sock = sock;
     n->file = fpath_new(file->path, file->name, file->depth, NULL, 0);
     if (!n->file) {
-        free(n);
+        ds_zfree(n);
         return -1;
     }
     pthread_mutex_lock(&S.q_lock);
@@ -473,7 +491,7 @@ static void *thread_func_worker(void *arg)
 
         send_file(temp_sock, entry->file, S.cfg.block_size);
         fpath_delete(entry->file);
-        free(entry);
+        ds_zfree(entry);
 
         pthread_mutex_lock(&S.q_lock);
         S.busy[index] = -1;

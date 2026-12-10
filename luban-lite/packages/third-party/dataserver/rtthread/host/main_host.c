@@ -1,4 +1,5 @@
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +58,52 @@ static void sim_lwip(netmon_lwip_t *o)
     o->inpkt_err = 41; o->inpkt_used = 42; o->inpkt_max = 43;
     o->pbuf_pool_size = 64; o->inpkt_pool_size = 128; o->mbox_size = 8;
 }
+
+#ifdef HEAP4
+void *__real_malloc(size_t n);
+void __real_free(void *p);
+
+void *__wrap_malloc(size_t n)
+{
+    unsigned char *r = (unsigned char *)__real_malloc(n + 16);
+
+    if (r == NULL)
+        return NULL;
+    *(size_t *)r = n;
+    return r + 12;
+}
+
+void __wrap_free(void *p)
+{
+    if (p != NULL)
+        __real_free((unsigned char *)p - 12);
+}
+
+void *__wrap_calloc(size_t a, size_t b)
+{
+    void *p = __wrap_malloc(a * b);
+
+    if (p != NULL)
+        memset(p, 0, a * b);
+    return p;
+}
+
+void *__wrap_realloc(void *p, size_t n)
+{
+    void *q;
+    size_t old;
+
+    if (p == NULL)
+        return __wrap_malloc(n);
+    old = *(size_t *)((unsigned char *)p - 12);
+    q = __wrap_malloc(n);
+    if (q != NULL) {
+        memcpy(q, p, old < n ? old : n);
+        __wrap_free(p);
+    }
+    return q;
+}
+#endif
 
 int main(int argc, char **argv)
 {

@@ -1289,6 +1289,49 @@ mg_atomic_add64(volatile int64_t *addr, int64_t value)
 #endif
 
 
+#define MG_HEAP_HDR (2 * sizeof(uintptr_t))
+
+static void *
+mg_heap_alloc(size_t size)
+{
+	void *raw = malloc(size + MG_HEAP_HDR + 8);
+	uintptr_t *p;
+
+	if (!raw) {
+		return NULL;
+	}
+	p = (uintptr_t *)(((uintptr_t)raw + MG_HEAP_HDR + 7) & ~(uintptr_t)7);
+	p[-2] = (uintptr_t)raw;
+	p[-1] = (uintptr_t)size;
+	return p;
+}
+
+static void
+mg_heap_free(void *mem)
+{
+	if (mem) {
+		free((void *)((uintptr_t *)mem)[-2]);
+	}
+}
+
+static void *
+mg_heap_realloc(void *mem, size_t size)
+{
+	void *n;
+	size_t old;
+
+	if (!mem) {
+		return mg_heap_alloc(size);
+	}
+	old = (size_t)((uintptr_t *)mem)[-1];
+	n = mg_heap_alloc(size);
+	if (n) {
+		memcpy(n, mem, old < size ? old : size);
+		mg_heap_free(mem);
+	}
+	return n;
+}
+
 #if defined(USE_SERVER_STATS)
 
 struct mg_memory_stat {
@@ -1307,7 +1350,7 @@ mg_malloc_ex(size_t size,
              const char *file,
              unsigned line)
 {
-	void *data = malloc(size + 2 * sizeof(uintptr_t));
+	void *data = mg_heap_alloc(size + 2 * sizeof(uintptr_t));
 	void *memory = 0;
 	struct mg_memory_stat *mstat = get_memory_stat(ctx);
 
@@ -1389,7 +1432,7 @@ mg_free_ex(void *memory, const char *file, unsigned line)
 		        line);
 		DEBUG_TRACE("%s", mallocStr);
 #endif
-		free(data);
+		mg_heap_free(data);
 	}
 }
 
@@ -1419,7 +1462,7 @@ mg_realloc_ex(void *memory,
 			data = (void *)(((char *)memory) - 2 * sizeof(uintptr_t));
 			oldsize = ((uintptr_t *)data)[0];
 			mstat = (struct mg_memory_stat *)((uintptr_t *)data)[1];
-			_realloc = realloc(data, newsize + 2 * sizeof(uintptr_t));
+			_realloc = mg_heap_realloc(data, newsize + 2 * sizeof(uintptr_t));
 			if (_realloc) {
 				data = _realloc;
 				mg_atomic_add(&mstat->totalMemUsed, -(ptrdiff_t)oldsize);
@@ -1485,25 +1528,30 @@ mg_realloc_ex(void *memory,
 static __inline void *
 mg_malloc(size_t a)
 {
-	return malloc(a);
+	return mg_heap_alloc(a);
 }
 
 static __inline void *
 mg_calloc(size_t a, size_t b)
 {
-	return calloc(a, b);
+	void *m = mg_heap_alloc(a * b);
+
+	if (m) {
+		memset(m, 0, a * b);
+	}
+	return m;
 }
 
 static __inline void *
 mg_realloc(void *a, size_t b)
 {
-	return realloc(a, b);
+	return mg_heap_realloc(a, b);
 }
 
 static __inline void
 mg_free(void *a)
 {
-	free(a);
+	mg_heap_free(a);
 }
 
 #define mg_malloc_ctx(a, c) mg_malloc(a)

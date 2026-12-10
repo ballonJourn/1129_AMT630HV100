@@ -529,5 +529,71 @@ class HttpRelayTest(unittest.TestCase):
         self.assertGreater(len(web.get("ifs", web.get("interfaces", []))), 0)
 
 
+class HeapAlignmentTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c_misalign"], stdout=subprocess.DEVNULL)
+        cls.binary = os.path.join(HOST, "dataserver_c_misalign")
+
+    def serve(self, args, root, client):
+        proc = subprocess.Popen([self.binary] + args, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertTrue(proc.stdout.readline().startswith("READY"))
+            time.sleep(0.5)
+            client()
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+        err = proc.stderr.read()
+        proc.stdout.close()
+        proc.stderr.close()
+        self.assertNotIn("misaligned", err)
+        self.assertNotIn("runtime error", err)
+
+    def test_relay_mode_on_a_heap_aligned_to_four_bytes(self):
+        base = tempfile.mkdtemp(prefix="dsa_")
+        hp, sp = free_port(), free_port()
+
+        def client():
+            for path in ("/", "/api/stats", "/api/netmon"):
+                c = http.client.HTTPConnection("127.0.0.1", hp, timeout=10)
+                c.request("GET", path)
+                self.assertEqual(c.getresponse().status, 200, path)
+                c.close()
+
+        try:
+            self.serve(["-p", str(free_port()), "-r", base, "-H", str(hp), "-S", str(sp), "-L", "-R"],
+                       base, client)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+    def test_file_server_on_a_heap_aligned_to_four_bytes(self):
+        base = tempfile.mkdtemp(prefix="dsa_")
+        os.makedirs(os.path.join(base, "sub"))
+        for rel, n in (("a.bin", 70000), ("sub/b.bin", 5000)):
+            with open(os.path.join(base, *rel.split("/")), "wb") as f:
+                f.write(os.urandom(n))
+        port, hp = free_port(), free_port()
+
+        def client():
+            out = tempfile.mkdtemp(prefix="dsa_out_")
+            try:
+                remote_client.fetch("127.0.0.1", port, "", out, verbose=False)
+                self.assertEqual(tree_files(out), ["a.bin", "sub/b.bin"])
+            finally:
+                shutil.rmtree(out, ignore_errors=True)
+            c = http.client.HTTPConnection("127.0.0.1", hp, timeout=10)
+            c.request("GET", "/files/a.bin")
+            r = c.getresponse()
+            self.assertEqual((r.status, len(r.read())), (200, 70000))
+            c.close()
+
+        try:
+            self.serve(["-p", str(port), "-r", base, "-H", str(hp)], base, client)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

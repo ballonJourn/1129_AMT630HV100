@@ -10,6 +10,12 @@ dataserver_c: ../dataserver.c ../dataserver.h ../dsstat.c ../dsstat.h ../netmon.
 	$(CC) $(CIVET_CFLAGS) -c -o civet.o ../../src/d211adasweb.c
 	$(CC) $(CFLAGS) -DDATASERVER_HTTP -I../../include -o $@ ../dataserver.c ../dsstat.c main_host.c civet.o -ldl -lm
 
+MISALIGN_FLAGS = -fsanitize=undefined -fno-sanitize-recover=alignment -fno-omit-frame-pointer
+
+dataserver_c_misalign: ../dataserver.c ../dataserver.h ../dsstat.c ../dsstat.h ../netmon.h main_host.c ../../src/d211adasweb.c
+	$(CC) $(CIVET_CFLAGS) $(MISALIGN_FLAGS) -c -o civet_mis.o ../../src/d211adasweb.c
+	$(CC) $(CFLAGS) $(MISALIGN_FLAGS) -DHEAP4 -DDATASERVER_HTTP -I../../include -o $@ ../dataserver.c ../dsstat.c main_host.c civet_mis.o -ldl -lm -Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=realloc
+
 test_format: ../dataserver.c ../dsstat.c ../dsstat.h ../netmon.h test_format.c
 	$(CC) $(CFLAGS) -o $@ ../dataserver.c ../dsstat.c test_format.c
 
@@ -24,7 +30,7 @@ tsan: CFLAGS += -fsanitize=thread
 tsan: clean-server dataserver_c
 
 clean-server:
-	rm -f dataserver_c test_format civet.o
+	rm -f dataserver_c dataserver_c_misalign test_format civet.o civet_mis.o
 
 clean: clean-server
 	rm -f remoteClient

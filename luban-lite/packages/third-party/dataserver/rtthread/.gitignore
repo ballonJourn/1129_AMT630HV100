@@ -2,3 +2,4 @@ host/dataserver_c
 host/remoteClient
 __pycache__/
 *.o
+host/dataserver_c_misalign

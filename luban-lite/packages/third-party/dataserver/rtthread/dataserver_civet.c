@@ -68,6 +68,7 @@ static int ds_getnameinfo(const struct sockaddr *sa, socklen_t sl, char *host, u
 #define setgroups(n, l) (-1)
 #define getpwnam(n)    ((struct passwd *)0)
 #define fchmod(f, m)   (0)
+#define getuid()       (0)
 #define sigaction(s, a, o) (0)
 #endif
 

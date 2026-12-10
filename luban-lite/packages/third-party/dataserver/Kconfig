@@ -88,8 +88,12 @@ if LPKG_USING_DATASERVER
     config DATASERVER_HTTP_THREADS
         int "HTTP worker threads"
         range 1 4
-        default 2
+        default 4
         depends on DATASERVER_HTTP
+        help
+          Every live dashboard connection (WebSocket) keeps one worker busy, so
+          at most threads-1 of them are admitted and one worker stays free for
+          ordinary requests.
 
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"

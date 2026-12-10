@@ -27,6 +27,9 @@
 #ifdef DATASERVER_HTTP
 #include "d211adasweb.h"
 #include "dsstat.h"
+#ifdef LPKG_USING_CPU_USAGE
+#include "cpu_usage.h"
+#endif
 #endif
 
 #ifndef MSG_NOSIGNAL
@@ -857,10 +860,10 @@ static int http_h_index(struct mg_connection *conn, void *cbdata)
 {
     static const char with_files[] =
         "{\"service\":\"dataserver\",\"mode\":\"files\",\"list\":\"/api/list?dir=\","
-        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\"}";
+        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"live\":\"/ws/netmon\"}";
     static const char relay[] =
         "{\"service\":\"dataserver\",\"mode\":\"relay\","
-        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\"}";
+        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"live\":\"/ws/netmon\"}";
     const char *body = g_http_files ? with_files : relay;
     int len = (int)strlen(body);
 
@@ -1407,6 +1410,176 @@ static int http_h_password(struct mg_connection *conn, void *cbdata)
     return http_send_json(conn, "{\"ok\":true}");
 }
 
+#define WS_MAX 3
+
+static struct mg_connection *g_ws[WS_MAX];
+static int g_ws_max;
+static pthread_mutex_t g_ws_lock;
+static int g_ws_thread_on;
+
+static void ds_sleep_ms(unsigned ms)
+{
+#ifdef DATASERVER_RTTHREAD
+    rt_thread_mdelay(ms);
+#else
+    usleep(ms * 1000u);
+#endif
+}
+
+static int ds_cpu_percent(void)
+{
+#ifdef LPKG_USING_CPU_USAGE
+    return (int)(cpu_load_average() + 0.5f);
+#else
+    return -1;
+#endif
+}
+
+static int ws_snapshot(char *buf, size_t cap)
+{
+    char nm[DSSTAT_JSON_MAX];
+    int n = dsstat_snapshot(nm, sizeof(nm));
+
+    if (n <= 0 || n >= (int)sizeof(nm))
+        return -1;
+    n = snprintf(buf, cap, "{\"t\":%llu,\"cpu\":%d,\"netmon\":%s}",
+                 (unsigned long long)ds_ms(), ds_cpu_percent(), nm);
+    return (n > 0 && n < (int)cap) ? n : -1;
+}
+
+static void ws_write(struct mg_connection *conn, const char *json, int n)
+{
+    mg_lock_connection(conn);
+    (void)mg_websocket_write(conn, MG_WEBSOCKET_OPCODE_TEXT, json, (size_t)n);
+    mg_unlock_connection(conn);
+}
+
+static int ws_origin_ok(const struct mg_connection *conn)
+{
+    const char *origin = mg_get_header(conn, "Origin");
+    const char *host = mg_get_header(conn, "Host");
+    const char *p;
+    size_t n;
+
+    if (origin == NULL)
+        return 1;
+    if (host == NULL)
+        return 0;
+    p = strstr(origin, "://");
+    if (p == NULL)
+        return 0;
+    p += 3;
+    n = strlen(host);
+    return strncmp(p, host, n) == 0 && p[n] == '\0';
+}
+
+static int ws_connect(const struct mg_connection *conn, void *cbdata)
+{
+    int i, used = 0;
+
+    (void)cbdata;
+    if (!ws_origin_ok(conn))
+        return 1;
+    pthread_mutex_lock(&g_ws_lock);
+    for (i = 0; i < g_ws_max; i++) {
+        if (g_ws[i] != NULL)
+            used++;
+    }
+    pthread_mutex_unlock(&g_ws_lock);
+    return used >= g_ws_max ? 1 : 0;
+}
+
+static void ws_ready(struct mg_connection *conn, void *cbdata)
+{
+    char json[3072];
+    int i, n;
+
+    (void)cbdata;
+    pthread_mutex_lock(&g_ws_lock);
+    for (i = 0; i < g_ws_max; i++) {
+        if (g_ws[i] == NULL) {
+            g_ws[i] = conn;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_ws_lock);
+    if (i == g_ws_max) {
+        (void)mg_websocket_write(conn, MG_WEBSOCKET_OPCODE_CONNECTION_CLOSE, "", 0);
+        return;
+    }
+    n = ws_snapshot(json, sizeof(json));
+    if (n > 0)
+        ws_write(conn, json, n);
+}
+
+static int ws_data(struct mg_connection *conn, int bits, char *data, size_t len, void *cbdata)
+{
+    (void)conn;
+    (void)data;
+    (void)len;
+    (void)cbdata;
+    return (bits & 0xf) == MG_WEBSOCKET_OPCODE_CONNECTION_CLOSE ? 0 : 1;
+}
+
+static void ws_close(const struct mg_connection *conn, void *cbdata)
+{
+    int i;
+
+    (void)cbdata;
+    pthread_mutex_lock(&g_ws_lock);
+    for (i = 0; i < g_ws_max; i++) {
+        if (g_ws[i] == conn)
+            g_ws[i] = NULL;
+    }
+    pthread_mutex_unlock(&g_ws_lock);
+}
+
+static void *ws_pusher(void *arg)
+{
+    char json[3072];
+    int i, n, any;
+
+    (void)arg;
+    for (;;) {
+        ds_sleep_ms(1000);
+        pthread_mutex_lock(&g_ws_lock);
+        any = 0;
+        for (i = 0; i < g_ws_max; i++) {
+            if (g_ws[i] != NULL)
+                any = 1;
+        }
+        if (any) {
+            n = ws_snapshot(json, sizeof(json));
+            for (i = 0; n > 0 && i < g_ws_max; i++) {
+                if (g_ws[i] != NULL)
+                    ws_write(g_ws[i], json, n);
+            }
+        }
+        pthread_mutex_unlock(&g_ws_lock);
+    }
+    return NULL;
+}
+
+static void ws_start(int threads)
+{
+    pthread_attr_t attr;
+    pthread_t t;
+
+    g_ws_max = threads > 1 ? threads - 1 : 0;
+    if (g_ws_max > WS_MAX)
+        g_ws_max = WS_MAX;
+    pthread_mutex_init(&g_ws_lock, NULL);
+    if (g_ws_max == 0 || g_ws_thread_on)
+        return;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 12288);
+    if (pthread_create(&t, &attr, ws_pusher, NULL) == 0) {
+        pthread_detach(t);
+        g_ws_thread_on = 1;
+    }
+    pthread_attr_destroy(&attr);
+}
+
 static int http_start(const dataserver_config_t *cfg, int files)
 {
     char port[16], thr[16];
@@ -1435,6 +1608,8 @@ static int http_start(const dataserver_config_t *cfg, int files)
     opts[n++] = "30000";
     opts[n++] = "static_file_max_age";
     opts[n++] = "0";
+    opts[n++] = "websocket_timeout_ms";
+    opts[n++] = "5000";
     opts[n++] = "extra_mime_types";
     opts[n++] = ".bin=application/octet-stream,.log=text/plain,.json=application/json,"
                 ".jpg=image/jpeg,.png=image/png,.mp4=video/mp4,.h264=video/h264,.h265=video/h265";
@@ -1468,6 +1643,9 @@ static int http_start(const dataserver_config_t *cfg, int files)
     mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
     mg_set_request_handler(g_http, "/api/auth$", http_h_auth, NULL);
     mg_set_request_handler(g_http, "/api/password$", http_h_password, NULL);
+    ws_start(threads);
+    if (g_ws_max > 0)
+        mg_set_websocket_handler(g_http, "/ws/netmon$", ws_connect, ws_ready, ws_data, ws_close, NULL);
     if (files) {
         mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
         mg_set_request_handler(g_http, "/files/", http_h_files, NULL);

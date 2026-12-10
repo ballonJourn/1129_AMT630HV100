@@ -4,6 +4,7 @@
 #define NO_POPEN
 #define NO_THREAD_NAME
 #define USE_SERVER_STATS
+#define USE_WEBSOCKET
 #define USE_STACK_SIZE 65536
 #define MG_BUF_LEN 4096
 #if defined(__GNUC__) || defined(__MINGW32__)
@@ -13384,7 +13385,7 @@ mg_unlock_context(struct mg_context *ctx)
 
 #if defined(USE_WEBSOCKET)
 
-#if !defined(NO_SSL_DL)
+#if defined(NO_SSL) || !defined(NO_SSL_DL)
 #if !defined(OPENSSL_API_3_0)
 #define SHA_API static
 #include "sha1.inl"

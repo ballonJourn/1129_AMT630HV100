@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import base64
 import urllib.error
 import urllib.request
 import re
@@ -839,6 +840,138 @@ class HttpAuthTest(unittest.TestCase):
         self.assertIn(429, statuses)
         status, _ = self.fetch(port, "/api/auth", "admin", "secret-pass-1")
         self.assertEqual(status, 429)
+
+
+class HttpLiveTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def serve(self, threads=3):
+        base = tempfile.mkdtemp(prefix="dslv_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port, sport = free_port(), free_port()
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(port), "-S", str(sport), "-L", "-R",
+                "-T", str(threads)]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for p in (port, sport):
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", p), timeout=0.2).close()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+
+        def stop():
+            proc.terminate()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+
+        self.addCleanup(stop)
+        return port
+
+    def ws_open(self, port, origin=None):
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = ("GET /ws/netmon HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nUpgrade: websocket\r\n"
+               "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n" % (port, key))
+        if origin is not None:
+            req += "Origin: %s\r\n" % origin
+        s.sendall((req + "\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = s.recv(1)
+            if not chunk:
+                break
+            head += chunk
+        m = re.search(rb"\b(\d{3})\b", head)
+        status = int(m.group(1)) if m else 0
+        return s, status
+
+    def ws_frame(self, s):
+        def exact(n):
+            data = b""
+            while len(data) < n:
+                chunk = s.recv(n - len(data))
+                if not chunk:
+                    raise ConnectionError("closed")
+                data += chunk
+            return data
+        b0, b1 = exact(2)
+        length = b1 & 0x7F
+        if length == 126:
+            length = struct.unpack(">H", exact(2))[0]
+        elif length == 127:
+            length = struct.unpack(">Q", exact(8))[0]
+        return b0 & 0x0F, exact(length)
+
+    def test_a_frame_arrives_at_once_and_then_every_second(self):
+        port = self.serve()
+        s, status = self.ws_open(port)
+        self.addCleanup(s.close)
+        self.assertEqual(status, 101)
+        t0 = time.time()
+        op, payload = self.ws_frame(s)
+        first = time.time() - t0
+        self.assertEqual(op, 1)
+        self.assertLess(first, 0.8)
+        data = json.loads(payload)
+        self.assertEqual(data["cpu"], -1)
+        self.assertEqual(data["netmon"]["v"], 1)
+        self.assertGreater(len(data["netmon"].get("ifs", data["netmon"].get("interfaces", []))), 0)
+        t1 = time.time()
+        op, payload = self.ws_frame(s)
+        gap = time.time() - t1
+        self.assertGreater(gap, 0.5)
+        self.assertLess(gap, 2.0)
+        self.assertGreater(json.loads(payload)["t"], data["t"])
+
+    def test_a_page_from_another_origin_cannot_listen(self):
+        port = self.serve()
+        s, status = self.ws_open(port, "http://evil.example")
+        s.close()
+        self.assertNotEqual(status, 101)
+        s, status = self.ws_open(port, "http://127.0.0.1:%d" % port)
+        s.close()
+        self.assertEqual(status, 101)
+
+    def test_clients_are_limited_and_the_slot_is_freed_when_one_leaves(self):
+        port = self.serve(threads=2)
+        a, status = self.ws_open(port)
+        self.addCleanup(a.close)
+        self.assertEqual(status, 101)
+        b, status = self.ws_open(port)
+        b.close()
+        self.assertNotEqual(status, 101)
+        a.close()
+        deadline = time.time() + 5
+        status = 0
+        while time.time() < deadline and status != 101:
+            c, status = self.ws_open(port)
+            c.close()
+            if status != 101:
+                time.sleep(0.2)
+        self.assertEqual(status, 101)
+
+    def test_ordinary_requests_are_served_while_a_dashboard_is_open(self):
+        port = self.serve(threads=3)
+        s, status = self.ws_open(port)
+        self.addCleanup(s.close)
+        self.assertEqual(status, 101)
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/api/netmon")
+        r = c.getresponse()
+        r.read()
+        c.close()
+        self.assertEqual(r.status, 200)
+
+    def test_one_thread_means_no_live_page(self):
+        port = self.serve(threads=1)
+        s, status = self.ws_open(port)
+        s.close()
+        self.assertNotEqual(status, 101)
 
 
 if __name__ == "__main__":

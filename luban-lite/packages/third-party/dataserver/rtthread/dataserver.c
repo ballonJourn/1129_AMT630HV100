@@ -1059,6 +1059,9 @@ static int http_start(const dataserver_config_t *cfg, int files)
 {
     char port[16], thr[16];
     int threads = cfg->http_threads;
+    struct mg_init_data init;
+    struct mg_error_data err;
+    char errtext[96];
     const char *opts[] = {
         "listening_ports", port,
         "num_threads", thr,
@@ -1079,9 +1082,16 @@ static int http_start(const dataserver_config_t *cfg, int files)
         threads = 8;
     snprintf(port, sizeof(port), "%d", cfg->http_port);
     snprintf(thr, sizeof(thr), "%d", threads);
+    memset(&init, 0, sizeof(init));
+    memset(&err, 0, sizeof(err));
+    errtext[0] = '\0';
+    init.configuration_options = opts;
+    err.text = errtext;
+    err.text_buffer_size = sizeof(errtext);
     mg_init_library(0);
-    g_http = mg_start(NULL, NULL, opts);
+    g_http = mg_start2(&init, &err);
     if (!g_http) {
+        ds_log("http not started: %s (code %u/%u)", errtext, err.code, err.code_sub);
         mg_exit_library();
         return -1;
     }
@@ -1131,6 +1141,15 @@ int dataserver_http_start(const dataserver_config_t *cfg, int files)
     return (int)(intptr_t)res;
 }
 #endif
+
+int dataserver_http_running(void)
+{
+#ifdef DATASERVER_HTTP
+    return g_http != NULL;
+#else
+    return 0;
+#endif
+}
 
 int dataserver_start(const dataserver_config_t *cfg)
 {

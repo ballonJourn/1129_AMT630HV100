@@ -439,6 +439,7 @@ class HttpTest(unittest.TestCase):
                 p.stdout.close()
                 p.stderr.close()
             self.assertIn("not started", err)
+            self.assertIn("http not started:", err)
         finally:
             s.close()
             shutil.rmtree(base, ignore_errors=True)

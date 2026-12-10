@@ -37,30 +37,41 @@
 static int dataserver_service_running(void)
 {
 #ifdef DATASERVER_FILE_SERVER
-    if (dataserver_running())
-        return 1;
+    if (!dataserver_running())
+        return 0;
 #endif
-    return dsstat_running();
+#if DATASERVER_STAT_PORT > 0
+    if (!dsstat_running())
+        return 0;
+#endif
+#ifdef DATASERVER_HTTP
+    if (!dataserver_http_running())
+        return 0;
+#endif
+    return 1;
 }
 
 static int dataserver_start_default(void)
 {
 #ifdef DATASERVER_FILE_SERVER
-    dataserver_config_t cfg;
+    if (!dataserver_running())
+    {
+        dataserver_config_t cfg;
 
-    dataserver_default_config(&cfg);
-    cfg.port = DATASERVER_PORT;
-    cfg.thread_pool_size = DATASERVER_POOL_SIZE;
-    cfg.queue_size = DATASERVER_QUEUE_SIZE;
-    cfg.block_size = DATASERVER_BLOCK_SIZE;
-    cfg.root = DATASERVER_ROOT;
-    cfg.thread_stack = DATASERVER_THREAD_STACK;
+        dataserver_default_config(&cfg);
+        cfg.port = DATASERVER_PORT;
+        cfg.thread_pool_size = DATASERVER_POOL_SIZE;
+        cfg.queue_size = DATASERVER_QUEUE_SIZE;
+        cfg.block_size = DATASERVER_BLOCK_SIZE;
+        cfg.root = DATASERVER_ROOT;
+        cfg.thread_stack = DATASERVER_THREAD_STACK;
 #ifdef DATASERVER_HTTP
-    cfg.http_port = DATASERVER_HTTP_PORT;
-    cfg.http_threads = DATASERVER_HTTP_THREADS;
+        cfg.http_port = DATASERVER_HTTP_PORT;
+        cfg.http_threads = DATASERVER_HTTP_THREADS;
 #endif
-    if (dataserver_start(&cfg) != 0)
-        return -1;
+        if (dataserver_start(&cfg) != 0)
+            return -1;
+    }
 #endif
 #if DATASERVER_STAT_PORT > 0
     netmon_hook_all();
@@ -71,13 +82,21 @@ static int dataserver_start_default(void)
     }
 #endif
 #if defined(DATASERVER_HTTP) && !defined(DATASERVER_FILE_SERVER)
+    if (!dataserver_http_running())
     {
         dataserver_config_t web;
+        int tries;
 
         memset(&web, 0, sizeof(web));
         web.http_port = DATASERVER_HTTP_PORT;
         web.http_threads = DATASERVER_HTTP_THREADS;
-        if (dataserver_http_start(&web, 0) != 0)
+        for (tries = 0; tries < 3; tries++)
+        {
+            if (dataserver_http_start(&web, 0) == 0)
+                break;
+            rt_thread_mdelay(500);
+        }
+        if (tries == 3)
         {
             rt_kprintf("dataserver: http port %d not started\n", DATASERVER_HTTP_PORT);
             return -1;
@@ -102,6 +121,8 @@ static int dataserver(int argc, char **argv)
             rt_kprintf("dataserver: already running\n");
         else if (dataserver_start_default() != 0)
             rt_kprintf("dataserver: start failed\n");
+        else
+            rt_kprintf("dataserver: started\n");
         return 0;
     }
     if (argc >= 2 && strcmp(argv[1], "status") != 0) {
@@ -109,7 +130,9 @@ static int dataserver(int argc, char **argv)
         return 0;
     }
 #ifdef DATASERVER_HTTP
-    rt_kprintf("dataserver: http port %d, %d threads\n", DATASERVER_HTTP_PORT, DATASERVER_HTTP_THREADS);
+    rt_kprintf("dataserver: http %s, port %d, %d threads\n",
+               dataserver_http_running() ? "running" : "stopped",
+               DATASERVER_HTTP_PORT, DATASERVER_HTTP_THREADS);
 #endif
 #ifdef DATASERVER_FILE_SERVER
     dataserver_get_stats(&st);

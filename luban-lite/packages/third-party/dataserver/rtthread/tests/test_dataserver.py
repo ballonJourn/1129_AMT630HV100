@@ -595,5 +595,64 @@ class HeapAlignmentTest(unittest.TestCase):
             shutil.rmtree(base, ignore_errors=True)
 
 
+class HttpAclTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def serve(self, acl):
+        base = tempfile.mkdtemp(prefix="dsacl_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port = free_port()
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(port), "-R"]
+        if acl is not None:
+            args += ["-A", acl]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+
+        def stop():
+            proc.terminate()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+
+        self.addCleanup(stop)
+        return port, proc
+
+    def get(self, port, path="/"):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            c.request("GET", path)
+            r = c.getresponse()
+            r.read()
+            return r.status
+        finally:
+            c.close()
+
+    def test_listed_network_is_served(self):
+        port, _ = self.serve("-0.0.0.0/0,+127.0.0.0/8")
+        self.assertEqual(self.get(port), 200)
+
+    def test_other_networks_are_refused(self):
+        port, _ = self.serve("-0.0.0.0/0,+192.0.2.0/24")
+        with self.assertRaises((http.client.HTTPException, OSError)):
+            self.get(port)
+
+    def test_a_later_rule_for_another_host_does_not_block_this_one(self):
+        port, _ = self.serve("-0.0.0.0/0,+127.0.0.0/8,-127.0.0.2/32")
+        self.assertEqual(self.get(port), 200)
+
+    def test_no_acl_admits_everyone(self):
+        port, _ = self.serve(None)
+        self.assertEqual(self.get(port), 200)
+        self.assertEqual(self.get(port, "/api/stats"), 200)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -16,6 +16,7 @@ typedef struct {
     size_t      thread_stack;
     int         http_port;
     int         http_threads;
+    const char *http_acl;
 } dataserver_config_t;
 
 typedef struct {

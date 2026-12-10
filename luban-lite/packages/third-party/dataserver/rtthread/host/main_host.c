@@ -124,8 +124,9 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-r") == 0) cfg.root = argv[i + 1];
         else if (strcmp(argv[i], "-S") == 0) stat_port = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-H") == 0) cfg.http_port = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-A") == 0) cfg.http_acl = argv[i + 1];
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }

@@ -90,4 +90,15 @@ if LPKG_USING_DATASERVER
         range 1 4
         default 2
         depends on DATASERVER_HTTP
+
+    config DATASERVER_HTTP_ACL
+        string "HTTP access control list"
+        default "-0.0.0.0/0,+192.168.1.0/24"
+        depends on DATASERVER_HTTP
+        help
+          Clients allowed to connect to the HTTP port. The rules are checked
+          in order and the last match wins: "-0.0.0.0/0,+192.168.1.0/24"
+          admits only the Ethernet side and keeps the hotspot side out, so a
+          client on the hotspot cannot reach the management port. An empty
+          string admits every client.
 endif

@@ -1081,17 +1081,8 @@ static int http_start(const dataserver_config_t *cfg, int files)
     struct mg_init_data init;
     struct mg_error_data err;
     char errtext[96];
-    const char *opts[] = {
-        "listening_ports", port,
-        "num_threads", thr,
-        "enable_keep_alive", "yes",
-        "request_timeout_ms", "30000",
-        "static_file_max_age", "0",
-        "extra_mime_types",
-        ".bin=application/octet-stream,.log=text/plain,.json=application/json,"
-        ".jpg=image/jpeg,.png=image/png,.mp4=video/mp4,.h264=video/h264,.h265=video/h265",
-        NULL
-    };
+    const char *opts[24];
+    int n = 0;
 
     if (g_http)
         return 0;
@@ -1101,6 +1092,24 @@ static int http_start(const dataserver_config_t *cfg, int files)
         threads = 8;
     snprintf(port, sizeof(port), "%d", cfg->http_port);
     snprintf(thr, sizeof(thr), "%d", threads);
+    opts[n++] = "listening_ports";
+    opts[n++] = port;
+    opts[n++] = "num_threads";
+    opts[n++] = thr;
+    opts[n++] = "enable_keep_alive";
+    opts[n++] = "yes";
+    opts[n++] = "request_timeout_ms";
+    opts[n++] = "30000";
+    opts[n++] = "static_file_max_age";
+    opts[n++] = "0";
+    opts[n++] = "extra_mime_types";
+    opts[n++] = ".bin=application/octet-stream,.log=text/plain,.json=application/json,"
+                ".jpg=image/jpeg,.png=image/png,.mp4=video/mp4,.h264=video/h264,.h265=video/h265";
+    if (cfg->http_acl != NULL && cfg->http_acl[0] != '\0') {
+        opts[n++] = "access_control_list";
+        opts[n++] = cfg->http_acl;
+    }
+    opts[n] = NULL;
     memset(&init, 0, sizeof(init));
     memset(&err, 0, sizeof(err));
     errtext[0] = '\0';

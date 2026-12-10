@@ -63,6 +63,7 @@ static int dataserver_http_start_once(void)
     memset(&web, 0, sizeof(web));
     web.http_port = DATASERVER_HTTP_PORT;
     web.http_threads = DATASERVER_HTTP_THREADS;
+    web.http_acl = DATASERVER_HTTP_ACL;
     return dataserver_http_start(&web, 0);
 }
 
@@ -113,6 +114,7 @@ static int dataserver_start_services(int background)
 #ifdef DATASERVER_HTTP
         cfg.http_port = DATASERVER_HTTP_PORT;
         cfg.http_threads = DATASERVER_HTTP_THREADS;
+        cfg.http_acl = DATASERVER_HTTP_ACL;
 #endif
         if (dataserver_start(&cfg) != 0)
             return -1;

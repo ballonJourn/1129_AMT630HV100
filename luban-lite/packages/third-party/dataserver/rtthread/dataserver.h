@@ -30,6 +30,7 @@ typedef struct {
 void dataserver_default_config(dataserver_config_t *cfg);
 int  dataserver_start(const dataserver_config_t *cfg);
 int  dataserver_running(void);
+int  dataserver_http_start(const dataserver_config_t *cfg, int files);
 void dataserver_get_stats(dataserver_stats_t *out);
 
 #endif

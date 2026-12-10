@@ -60,7 +60,7 @@ static void sim_lwip(netmon_lwip_t *o)
 
 int main(int argc, char **argv)
 {
-    int sim = 0;
+    int sim = 0, relay = 0;
     dataserver_config_t cfg;
     int i, stat_port = 0;
 
@@ -68,6 +68,7 @@ int main(int argc, char **argv)
     cfg.root = ".";
     for (i = 1; i < argc; i += 2) {
         if (strcmp(argv[i], "-L") == 0) { sim = 1; i--; continue; }
+        if (strcmp(argv[i], "-R") == 0) { relay = 1; i--; continue; }
         if (i + 1 >= argc) { fprintf(stderr, "missing value for %s\n", argv[i]); return 2; }
         if (strcmp(argv[i], "-p") == 0)      cfg.port = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-s") == 0) cfg.thread_pool_size = atoi(argv[i + 1]);
@@ -77,13 +78,17 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-S") == 0) stat_port = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-H") == 0) cfg.http_port = atoi(argv[i + 1]);
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-L]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }
     signal(SIGPIPE, SIG_IGN);
-    if (dataserver_start(&cfg) != 0)
+    if (relay) {
+        if (cfg.http_port <= 0 || dataserver_http_start(&cfg, 0) != 0)
+            return 1;
+    } else if (dataserver_start(&cfg) != 0) {
         return 1;
+    }
     if (stat_port > 0 && dsstat_start(stat_port, proc_snapshot, NULL, sim ? sim_lwip : NULL) != 0)
         return 1;
     printf("READY %d\n", cfg.port);

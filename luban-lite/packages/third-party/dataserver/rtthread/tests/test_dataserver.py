@@ -365,6 +365,11 @@ class HttpTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_netmon_endpoint(self):
+        r, body = self.req("GET", "/api/netmon")
+        self.assertEqual(r.status, 200)
+        self.assertIn("v", json.loads(body))
+
     def test_stats(self):
         r, body = self.req("GET", "/api/stats")
         self.assertEqual(r.status, 200)
@@ -437,6 +442,90 @@ class HttpTest(unittest.TestCase):
         finally:
             s.close()
             shutil.rmtree(base, ignore_errors=True)
+
+
+class HttpRelayTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+        cls.base = tempfile.mkdtemp(prefix="dsr_")
+        cls.root = os.path.join(cls.base, "adas")
+        os.makedirs(cls.root)
+        with open(os.path.join(cls.root, "secret.bin"), "wb") as f:
+            f.write(b"must not be served")
+        cls.http_port = free_port()
+        cls.stat_port = free_port()
+        cls.proc = subprocess.Popen(
+            [SERVER, "-p", str(free_port()), "-r", cls.root, "-H", str(cls.http_port),
+             "-S", str(cls.stat_port), "-L", "-R"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if not cls.proc.stdout.readline().startswith("READY"):
+            raise RuntimeError("server did not start: " + cls.proc.stderr.read())
+        for port in (cls.http_port, cls.stat_port):
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+        log = cls.proc.stderr.read()
+        cls.proc.stdout.close()
+        cls.proc.stderr.close()
+        shutil.rmtree(cls.base, ignore_errors=True)
+        for marker in ("Sanitizer", "runtime error:"):
+            if marker in log:
+                raise AssertionError("server reported a sanitizer issue:\n" + log)
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        c.request("GET", path)
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        return r, body
+
+    def test_index_says_relay_and_lists_no_file_routes(self):
+        r, body = self.get("/")
+        self.assertEqual(r.status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["mode"], "relay")
+        self.assertNotIn("files", data)
+        self.assertNotIn("list", data)
+
+    def test_file_routes_do_not_exist(self):
+        for path in ("/api/list?dir=", "/files/secret.bin", "/files/", "/secret.bin"):
+            r, body = self.get(path)
+            self.assertEqual(r.status, 404, path)
+            self.assertNotIn(b"must not be served", body)
+
+    def test_stats_has_zero_file_server_counters(self):
+        r, body = self.get("/api/stats")
+        self.assertEqual(r.status, 200)
+        data = json.loads(body)
+        self.assertEqual(set(data), {"dataserver", "http"})
+        self.assertEqual(data["dataserver"]["files_sent"], 0)
+        self.assertEqual(data["dataserver"]["bytes_sent"], 0)
+
+    def test_netmon_matches_the_stats_port(self):
+        r, body = self.get("/api/netmon")
+        self.assertEqual(r.status, 200)
+        web = json.loads(body)
+        with socket.create_connection(("127.0.0.1", self.stat_port), timeout=5) as s:
+            raw = b""
+            while not raw.endswith(b"\n"):
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                raw += chunk
+        port = json.loads(raw)
+        self.assertEqual(set(web), set(port))
+        self.assertEqual(web["v"], port["v"])
+        self.assertGreater(len(web.get("ifs", web.get("interfaces", []))), 0)
 
 
 if __name__ == "__main__":

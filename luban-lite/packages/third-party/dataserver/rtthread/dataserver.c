@@ -25,6 +25,7 @@
 
 #ifdef DATASERVER_HTTP
 #include "d211adasweb.h"
+#include "dsstat.h"
 #endif
 
 #ifndef MSG_NOSIGNAL
@@ -637,6 +638,7 @@ static int create_listen(int port)
 #define DSH_CHUNK      1024
 
 static struct mg_context *g_http;
+static int g_http_files;
 
 typedef struct {
     struct mg_connection *conn;
@@ -831,15 +833,20 @@ static int http_is_get(const struct mg_request_info *ri)
 
 static int http_h_index(struct mg_connection *conn, void *cbdata)
 {
-    static const char body[] =
-        "{\"service\":\"dataserver\",\"list\":\"/api/list?dir=\","
-        "\"files\":\"/files/\",\"stats\":\"/api/stats\"}";
+    static const char with_files[] =
+        "{\"service\":\"dataserver\",\"mode\":\"files\",\"list\":\"/api/list?dir=\","
+        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\"}";
+    static const char relay[] =
+        "{\"service\":\"dataserver\",\"mode\":\"relay\","
+        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\"}";
+    const char *body = g_http_files ? with_files : relay;
+    int len = (int)strlen(body);
 
     (void)cbdata;
     mg_printf(conn,
               "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
               "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n%s",
-              (int)(sizeof(body) - 1), body);
+              len, body);
     return 200;
 }
 
@@ -1032,7 +1039,23 @@ static int http_h_stats(struct mg_connection *conn, void *cbdata)
     return 200;
 }
 
-static int http_start(const dataserver_config_t *cfg)
+static int http_h_netmon(struct mg_connection *conn, void *cbdata)
+{
+    char json[DSSTAT_JSON_MAX];
+    int n;
+
+    (void)cbdata;
+    n = dsstat_snapshot(json, sizeof(json));
+    if (n <= 0 || n >= (int)sizeof(json))
+        return http_reply(conn, 500, "netmon unavailable");
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+              "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n", n);
+    mg_write(conn, json, (size_t)n);
+    return 200;
+}
+
+static int http_start(const dataserver_config_t *cfg, int files)
 {
     char port[16], thr[16];
     int threads = cfg->http_threads;
@@ -1062,32 +1085,47 @@ static int http_start(const dataserver_config_t *cfg)
         mg_exit_library();
         return -1;
     }
+    g_http_files = files;
     mg_set_request_handler(g_http, "/$", http_h_index, NULL);
-    mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
     mg_set_request_handler(g_http, "/api/stats$", http_h_stats, NULL);
-    mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
-    ds_log("http port %d, %d threads, root %s", cfg->http_port, threads, S.root);
+    mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
+    if (files) {
+        mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
+        mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
+    }
+    ds_log("http port %d, %d threads, %s", cfg->http_port, threads,
+           files ? "files and counters" : "counters only");
     return 0;
 }
 
+typedef struct {
+    const dataserver_config_t *cfg;
+    int                        files;
+} http_boot_t;
+
 static void *http_thread(void *arg)
 {
-    return (void *)(intptr_t)http_start((const dataserver_config_t *)arg);
+    const http_boot_t *b = (const http_boot_t *)arg;
+
+    return (void *)(intptr_t)http_start(b->cfg, b->files);
 }
 
-static int http_start_in_thread(const dataserver_config_t *cfg)
+int dataserver_http_start(const dataserver_config_t *cfg, int files)
 {
+    http_boot_t boot;
     pthread_attr_t attr;
     pthread_t t;
     void *res = (void *)(intptr_t)-1;
     size_t stack = 16384;
 
+    boot.cfg = cfg;
+    boot.files = files;
 #ifndef DATASERVER_RTTHREAD
     stack = 512 * 1024;
 #endif
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, stack);
-    if (pthread_create(&t, &attr, http_thread, (void *)cfg) == 0)
+    if (pthread_create(&t, &attr, http_thread, &boot) == 0)
         pthread_join(t, &res);
     pthread_attr_destroy(&attr);
     return (int)(intptr_t)res;
@@ -1157,7 +1195,7 @@ int dataserver_start(const dataserver_config_t *cfg)
     ds_log("port %d, %d workers, queue %d, block %d, root %s",
            S.cfg.port, i, S.cfg.queue_size, S.cfg.block_size, S.root);
 #ifdef DATASERVER_HTTP
-    if (S.cfg.http_port > 0 && http_start_in_thread(&S.cfg) != 0)
+    if (S.cfg.http_port > 0 && dataserver_http_start(&S.cfg, 1) != 0)
         ds_log("http port %d not started", S.cfg.http_port);
 #endif
     return 0;

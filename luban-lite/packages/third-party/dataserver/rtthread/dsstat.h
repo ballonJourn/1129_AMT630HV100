@@ -15,5 +15,6 @@ int dsstat_format(char *buf, size_t len, uint64_t uptime_ms,
 
 int dsstat_start(int port, netmon_snapshot_fn ifs, netmon_forwarded_fn fw, netmon_lwip_fn lw);
 int dsstat_running(void);
+int dsstat_snapshot(char *buf, size_t len);
 
 #endif

@@ -70,13 +70,14 @@ if LPKG_USING_DATASERVER
           limits only after these counters show which one runs out.
 
     config DATASERVER_HTTP
-        bool "HTTP file service on top of d211adasweb"
+        bool "HTTP management port on top of d211adasweb"
         default y
-        depends on DATASERVER_FILE_SERVER
         help
-          Serves the files below DATASERVER_ROOT over HTTP beside the block
-          protocol: GET /api/list?dir=D lists them as JSON, GET /files/PATH
-          sends one file (Range supported), GET /api/stats shows the counters.
+          GET /api/stats shows the web server and file server counters,
+          GET /api/netmon returns what the stats port returns (interfaces,
+          forwarded packets, lwIP drops). With DATASERVER_FILE_SERVER the
+          files below DATASERVER_ROOT are also served: GET /api/list?dir=D
+          lists them as JSON, GET /files/PATH sends one file (Range supported).
 
     config DATASERVER_HTTP_PORT
         int "HTTP port"

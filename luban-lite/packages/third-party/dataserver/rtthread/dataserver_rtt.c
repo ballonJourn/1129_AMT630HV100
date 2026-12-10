@@ -70,6 +70,20 @@ static int dataserver_start_default(void)
         return -1;
     }
 #endif
+#if defined(DATASERVER_HTTP) && !defined(DATASERVER_FILE_SERVER)
+    {
+        dataserver_config_t web;
+
+        memset(&web, 0, sizeof(web));
+        web.http_port = DATASERVER_HTTP_PORT;
+        web.http_threads = DATASERVER_HTTP_THREADS;
+        if (dataserver_http_start(&web, 0) != 0)
+        {
+            rt_kprintf("dataserver: http port %d not started\n", DATASERVER_HTTP_PORT);
+            return -1;
+        }
+    }
+#endif
     return 0;
 }
 
@@ -94,6 +108,9 @@ static int dataserver(int argc, char **argv)
         rt_kprintf("usage: dataserver [status|start]\n");
         return 0;
     }
+#ifdef DATASERVER_HTTP
+    rt_kprintf("dataserver: http port %d, %d threads\n", DATASERVER_HTTP_PORT, DATASERVER_HTTP_THREADS);
+#endif
 #ifdef DATASERVER_FILE_SERVER
     dataserver_get_stats(&st);
     rt_kprintf("dataserver: %s, port %d, root %s, %d workers, block %d\n",
@@ -104,9 +121,6 @@ static int dataserver(int argc, char **argv)
                (unsigned)st.files_sent, (unsigned)st.rejected);
     rt_kprintf("  queued files %u, %u KB sent\n",
                (unsigned)st.queued, (unsigned)(st.bytes_sent / 1024));
-#ifdef DATASERVER_HTTP
-    rt_kprintf("  http: port %d, %d threads\n", DATASERVER_HTTP_PORT, DATASERVER_HTTP_THREADS);
-#endif
 #else
     rt_kprintf("dataserver: file server not built, the board only forwards\n");
 #endif

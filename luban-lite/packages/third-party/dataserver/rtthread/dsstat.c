@@ -126,21 +126,27 @@ static uint64_t uptime_ms(void)
 #endif
 }
 
-static void serve_one(int c, char *json)
+int dsstat_snapshot(char *buf, size_t len)
 {
     netmon_if_t ifs[NETMON_MAX_IF];
     dataserver_stats_t ds;
     netmon_lwip_t lw;
-    struct timeval tv = { 2, 0 };
     int nif = S.ifs ? S.ifs(ifs, NETMON_MAX_IF) : 0;
     int64_t fw = S.fw ? S.fw() : -1;
-    int n, off = 0;
 
     if (S.lw)
         S.lw(&lw);
     dataserver_get_stats(&ds);
-    n = dsstat_format(json, DSSTAT_JSON_MAX - 1, uptime_ms(), ifs, nif, fw,
-                      dataserver_running(), &ds, S.lw ? &lw : NULL);
+    return dsstat_format(buf, len, uptime_ms(), ifs, nif, fw,
+                         dataserver_running(), &ds, S.lw ? &lw : NULL);
+}
+
+static void serve_one(int c, char *json)
+{
+    struct timeval tv = { 2, 0 };
+    int n, off = 0;
+
+    n = dsstat_snapshot(json, DSSTAT_JSON_MAX - 1);
     if (n < 0)
         n = snprintf(json, DSSTAT_JSON_MAX - 1, "{\"v\":1,\"error\":\"overflow\"}");
     json[n++] = '\n';

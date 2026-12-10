@@ -1163,14 +1163,14 @@ void aicmac_set_dma_rx(uint32_t port, bool state)
     writel(tmpreg, MAC(port, rxdma0ctl));
 }
 
-int aicmac_read_phy_reg(uint32_t port, uint32_t addr, uint16_t *val)
+int aicmac_read_phy_reg_at(uint32_t port, uint32_t phyaddr, uint32_t addr, uint16_t *val)
 {
     uint32_t tmpreg = 0;
     uint32_t timeout = 0;
 
     tmpreg = readl(MAC(port, mdioctl));
     tmpreg &= ETH_MDIOCTL_CR_MSK;
-    tmpreg |= (((uint32_t)mac_config[port].phyaddr << 11) &
+    tmpreg |= (((uint32_t)phyaddr << 11) &
                ETH_MDIOCTL_PA); /* Set the PHY device address */
     tmpreg |= (((uint32_t)addr << 6) &
                ETH_MDIOCTL_MR); /* Set the PHY register address */
@@ -1186,13 +1186,18 @@ int aicmac_read_phy_reg(uint32_t port, uint32_t addr, uint16_t *val)
 
     if (timeout == PHY_WRITE_TO) {
         pr_err("aicmac port%d read phy %d reg %d timeout.\n", (int)port,
-               (int)mac_config[port].phyaddr, (int)addr);
+               (int)phyaddr, (int)addr);
         return ETH_ERROR;
     }
 
     tmpreg = readl(MAC(port, mdiodata));
     *val = tmpreg & 0xFFFF;
     return ETH_SUCCESS;
+}
+
+int aicmac_read_phy_reg(uint32_t port, uint32_t addr, uint16_t *val)
+{
+    return aicmac_read_phy_reg_at(port, mac_config[port].phyaddr, addr, val);
 }
 
 int aicmac_write_phy_reg(uint32_t port, uint32_t addr, uint16_t val)

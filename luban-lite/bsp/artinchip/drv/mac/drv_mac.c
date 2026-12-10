@@ -122,6 +122,37 @@ static void aicmac_rt_phy_poll_thread(void *para)
     }
 }
 
+static void aicmac_rt_phy_probe(int port)
+{
+    uint16_t id1 = 0, id2 = 0, bmsr = 0;
+    int cfg = (int)mac_config[port].phyaddr;
+    int found = -1;
+    int round, a;
+
+    for (round = 0; round < 5 && found < 0; round++) {
+        for (a = 0; a < 32; a++) {
+            if (aicmac_read_phy_reg_at(port, a, MII_PHYSID1, &id1) != ETH_SUCCESS)
+                continue;
+            if (aicmac_read_phy_reg_at(port, a, MII_PHYSID2, &id2) != ETH_SUCCESS)
+                continue;
+            if ((id1 == 0xffff && id2 == 0xffff) || (id1 == 0 && id2 == 0))
+                continue;
+            aicmac_read_phy_reg_at(port, a, MII_BMSR, &bmsr);
+            pr_info(" Port %d phy addr %d: id %04x:%04x bmsr %04x%s\n", port, a,
+                    id1, id2, bmsr, a == cfg ? " (configured)" : "");
+            if (found < 0 || a == cfg)
+                found = a;
+        }
+        if (found < 0)
+            aicos_msleep(100);
+    }
+
+    if (found < 0)
+        pr_err(" Port %d: no PHY answers on MDIO, check PHY power, reset and clock\n", port);
+    else if (found != cfg)
+        pr_err(" Port %d: no PHY at configured address %d, one answers at %d\n", port, cfg, found);
+}
+
 static int aicmac_rt_phy_init(aicmac_rt_t *mac)
 {
     int port = mac->port;
@@ -130,6 +161,8 @@ static int aicmac_rt_phy_init(aicmac_rt_t *mac)
     phydev->autoneg = config->autonegotiation;
 
     //aicphy_sw_reset(port);
+
+    aicmac_rt_phy_probe(port);
 
     aicphy_read_abilities(port);
 

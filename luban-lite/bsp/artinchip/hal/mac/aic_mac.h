@@ -237,6 +237,7 @@ void aicmac_sw_reset(uint32_t port);
 bool aicmac_get_sw_reset_status(uint32_t port);
 int aicmac_write_phy_reg(uint32_t port, uint32_t addr, uint16_t val);
 int aicmac_read_phy_reg(uint32_t port, uint32_t addr, uint16_t *val);
+int aicmac_read_phy_reg_at(uint32_t port, uint32_t phyaddr, uint32_t addr, uint16_t *val);
 void aicmac_set_mac_tx(uint32_t port, bool state);
 void aicmac_set_mac_rx(uint32_t port, bool state);
 void aicmac_set_mac_speed(uint32_t port, int speed);

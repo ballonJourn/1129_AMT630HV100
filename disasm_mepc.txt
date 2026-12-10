@@ -1,0 +1,46 @@
+
+output/d21x_d211-evb-nand_rt-thread_helloworld/images/d21x.elf:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000040047e90 <mg_start2+0x540>:
+    40047e90:	26174ce7          	0x26174ce7
+    40047e94:	001e                	c.slli	zero,0x7
+    40047e96:	b1660613          	addi	a2,a2,-1258
+    40047e9a:	85e2                	mv	a1,s8
+    40047e9c:	8c4f50ef          	jal	ra,4003cf60 <mg_cry_internal_wrap>
+    40047ea0:	6862                	ld	a6,24(sp)
+    40047ea2:	49883783          	ld	a5,1176(a6)
+    40047ea6:	c785                	beqz	a5,40047ece <mg_start2+0x57e>
+    40047ea8:	853e                	mv	a0,a5
+    40047eaa:	6905470b          	ldib	a4,(a0),-16,0
+    40047eae:	ff87b783          	ld	a5,-8(a5)
+    40047eb2:	40e00733          	neg	a4,a4
+    40047eb6:	0f50000f          	fence	iorw,ow
+    40047eba:	04e7b02f          	amoadd.d.aq	zero,a4,(a5)
+    40047ebe:	577d                	li	a4,-1
+    40047ec0:	07c1                	addi	a5,a5,16
+    40047ec2:	0f50000f          	fence	iorw,ow
+    40047ec6:	04e7b02f          	amoadd.d.aq	zero,a4,(a5)
+    40047eca:	bc7bc0ef          	jal	ra,40004a90 <free>
+    40047ece:	856e                	mv	a0,s11
+    40047ed0:	e70bf0ef          	jal	ra,40007540 <strlen>
+    40047ed4:	89aa                	mv	s3,a0
+    40047ed6:	0545                	addi	a0,a0,17
+    40047ed8:	ba9bc0ef          	jal	ra,40004a80 <malloc>
+    40047edc:	00198613          	addi	a2,s3,1
+    40047ee0:	c53d                	beqz	a0,40047f4e <mg_start2+0x5fe>
+    40047ee2:	0f50000f          	fence	iorw,ow
+    40047ee6:	04cb372f          	amoadd.d.aq	a4,a2,(s6)
+    40047eea:	1a0ab783          	ld	a5,416(s5)
+    40047eee:	9732                	add	a4,a4,a2
+    40047ef0:	02e7d063          	bge	a5,a4,40047f10 <mg_start2+0x5c0>
+    40047ef4:	00000013          	nop
+    40047ef8:	0f50000f          	fence	iorw,ow
+    40047efc:	1604b6af          	lr.d.aqrl	a3,(s1)
+    40047f00:	00f69563          	bne	a3,a5,40047f0a <mg_start2+0x5ba>
+    40047f04:	1ce4b5af          	sc.d.aq	a1,a4,(s1)
+    40047f08:	f9f5                	bnez	a1,40047efc <mg_start2+0x5ac>
+    40047f0a:	87b6                	mv	a5,a3
+    40047f0c:	fee6c6e3          	blt	a3,a4,40047ef8 <mg_start2+0x5a8>

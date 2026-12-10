@@ -59,4 +59,24 @@ if LPKG_USING_DATASERVER
           and the configured limits (PBUF_POOL_SIZE, MEMP_NUM_TCPIP_MSG_INPKT,
           TCPIP_MBOX_SIZE) those counters are to be read against. Tune the
           limits only after these counters show which one runs out.
+
+    config DATASERVER_HTTP
+        bool "HTTP file service on top of d211adasweb"
+        default y
+        help
+          Serves the files below DATASERVER_ROOT over HTTP beside the block
+          protocol: GET /api/list?dir=D lists them as JSON, GET /files/PATH
+          sends one file (Range supported), GET /api/stats shows the counters.
+
+    config DATASERVER_HTTP_PORT
+        int "HTTP port"
+        range 1 65535
+        default 8080
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_HTTP_THREADS
+        int "HTTP worker threads"
+        range 1 4
+        default 2
+        depends on DATASERVER_HTTP
 endif

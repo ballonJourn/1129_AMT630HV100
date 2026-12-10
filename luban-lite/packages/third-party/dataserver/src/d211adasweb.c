@@ -1,5 +1,11 @@
-
-
+#define NO_SSL
+#define NO_SSL_DL
+#define NO_CGI
+#define NO_POPEN
+#define NO_THREAD_NAME
+#define USE_SERVER_STATS
+#define USE_STACK_SIZE 65536
+#define MG_BUF_LEN 4096
 #if defined(__GNUC__) || defined(__MINGW32__)
 #ifndef GCC_VERSION
 #define GCC_VERSION                                                            \
@@ -35,9 +41,6 @@
 #define _WIN32_WINNT 0x0601
 #endif
 #else
-#if !defined(_GNU_SOURCE)
-#define _GNU_SOURCE /* for setgroups(), pthread_setname_np() */
-#endif
 #if defined(__linux__) && !defined(_XOPEN_SOURCE)
 #define _XOPEN_SOURCE 600 /* For flockfile() on Linux */
 #endif
@@ -854,14 +857,12 @@ typedef unsigned short int in_port_t;
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
-#include <grp.h>
 #include <limits.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <pthread.h>
-#include <pwd.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -869,10 +870,6 @@ typedef unsigned short int in_port_t;
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
-#if !defined(__rtems__)
-#include <sys/utsname.h>
-#endif
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #if defined(USE_X_DOM_SOCKET)
@@ -1724,7 +1721,6 @@ DEBUG_TRACE_FUNC(const char *func, unsigned line, const char *fmt, ...)
 
 	clock_gettime(CLOCK_REALTIME, &tsnow);
 
-	flockfile(DEBUG_TRACE_STREAM);
 	fprintf(DEBUG_TRACE_STREAM,
 	        "*** %lu.%09lu %lu %s:%u: ",
 	        (unsigned long)tsnow.tv_sec,
@@ -1737,7 +1733,6 @@ DEBUG_TRACE_FUNC(const char *func, unsigned line, const char *fmt, ...)
 	va_end(args);
 	putc('\n', DEBUG_TRACE_STREAM);
 	fflush(DEBUG_TRACE_STREAM);
-	funlockfile(DEBUG_TRACE_STREAM);
 }
 #endif /* NEED_DEBUG_TRACE_FUNC */
 
@@ -3352,25 +3347,8 @@ sockaddr_to_string(char *buf, size_t len, const union usa *usa)
 	}
 
 	if (usa->sa.sa_family == AF_INET) {
-		getnameinfo(&usa->sa,
-		            sizeof(usa->sin),
-		            buf,
-		            (unsigned)len,
-		            NULL,
-		            0,
-		            NI_NUMERICHOST);
+		mg_snprintf(NULL, NULL, buf, len, "%s", inet_ntoa(usa->sin.sin_addr));
 	}
-#if defined(USE_IPV6)
-	else if (usa->sa.sa_family == AF_INET6) {
-		getnameinfo(&usa->sa,
-		            sizeof(usa->sin6),
-		            buf,
-		            (unsigned)len,
-		            NULL,
-		            0,
-		            NI_NUMERICHOST);
-	}
-#endif
 #if defined(USE_X_DOM_SOCKET)
 	else if (usa->sa.sa_family == AF_UNIX) {
 		/* TODO: Define a remote address for unix domain sockets.
@@ -3486,7 +3464,6 @@ mg_cry_internal_impl(const struct mg_connection *conn,
 		}
 
 		if (fi.access.fp != NULL) {
-			flockfile(fi.access.fp);
 			timestamp = time(NULL);
 
 			sockaddr_to_string(src_addr, sizeof(src_addr), &conn->client.rsa);
@@ -3507,7 +3484,6 @@ mg_cry_internal_impl(const struct mg_connection *conn,
 			fprintf(fi.access.fp, "%s", buf);
 			fputc('\n', fi.access.fp);
 			fflush(fi.access.fp);
-			funlockfile(fi.access.fp);
 			(void)mg_fclose(&fi.access); /* Ignore errors. We can't call
 			                              * mg_cry here anyway ;-) */
 		}
@@ -9482,13 +9458,6 @@ mg_modify_passwords_file_ha1(const char *fname,
 		return 0;
 	}
 
-#if !defined(_WIN32)
-	/* On Linux & co., restrict file read/write permissions to the owner */
-	if (fchmod(fileno(fp), S_IRUSR | S_IWUSR) != 0) {
-		result = 0;
-	}
-#endif
-
 	if ((temp_file != NULL) && (temp_file_offs > 0)) {
 		/* Store buffered content of old file */
 		if (fwrite(temp_file, 1, (size_t)temp_file_offs, fp)
@@ -10424,9 +10393,9 @@ send_file_data(struct mg_connection *conn,
 			offset = (int64_t)sf_offs;
 		}
 #endif
-		if ((offset > 0) && (fseeko(filep->access.fp, offset, SEEK_SET) != 0)) {
+		if ((offset > 0) && (fseek(filep->access.fp, (long)offset, SEEK_SET) != 0)) {
 			mg_cry_internal(conn,
-			                "%s: fseeko() failed: %s",
+			                "%s: fseek() failed: %s",
 			                __func__,
 			                strerror(ERRNO));
 			mg_send_http_error(
@@ -12504,7 +12473,7 @@ put_file(struct mg_connection *conn, const char *path)
 			/* Can it be replaced? */
 
 			/* Check if the server may write this file */
-			if (access(path, W_OK) == 0) {
+			if (access(path, 2) == 0) {
 				/* Access granted */
 				rc = 1;
 			} else {
@@ -12577,7 +12546,7 @@ put_file(struct mg_connection *conn, const char *path)
 	r1 = r2 = 0;
 	if ((range != NULL) && parse_range_header(range, &r1, &r2) > 0) {
 		conn->status_code = 206; /* Partial content */
-		if (0 != fseeko(file.access.fp, r1, SEEK_SET)) {
+		if (0 != fseek(file.access.fp, (long)r1, SEEK_SET)) {
 			mg_send_http_error(conn,
 			                   500,
 			                   "Error: Internal error processing file %s",
@@ -12640,7 +12609,7 @@ delete_file(struct mg_connection *conn, const char *path)
 
 	/* This is an existing file (not a directory).
 	 * Check if write permission is granted. */
-	if (access(path, W_OK) != 0) {
+	if (access(path, 2) != 0) {
 		/* File is read only */
 		mg_send_http_error(
 		    conn,
@@ -16627,14 +16596,12 @@ log_access(const struct mg_connection *conn)
 	/* Store in file */
 	if (fi.access.fp) {
 		int ok = 1;
-		flockfile(fi.access.fp);
 		if (fprintf(fi.access.fp, "%s\n", log_buf) < 1) {
 			ok = 0;
 		}
 		if (fflush(fi.access.fp) != 0) {
 			ok = 0;
 		}
-		funlockfile(fi.access.fp);
 		if (mg_fclose(&fi.access) != 0) {
 			ok = 0;
 		}
@@ -16690,59 +16657,12 @@ check_acl(struct mg_context *phys_ctx, const union usa *sa)
 }
 
 
-#if !defined(_WIN32) && !defined(__ZEPHYR__)
 static int
 set_uid_option(struct mg_context *phys_ctx)
 {
-	int success = 0;
-
-	if (phys_ctx) {
-		/* We are currently running as curr_uid. */
-		const uid_t curr_uid = getuid();
-		/* If set, we want to run as run_as_user. */
-		const char *run_as_user = phys_ctx->dd.config[RUN_AS_USER];
-		const struct passwd *to_pw = NULL;
-
-		if ((run_as_user != NULL) && (to_pw = getpwnam(run_as_user)) == NULL) {
-			/* run_as_user does not exist on the system. We can't proceed
-			 * further. */
-			mg_cry_ctx_internal(phys_ctx,
-			                    "%s: unknown user [%s]",
-			                    __func__,
-			                    run_as_user);
-		} else if ((run_as_user == NULL) || (curr_uid == to_pw->pw_uid)) {
-			/* There was either no request to change user, or we're already
-			 * running as run_as_user. Nothing else to do.
-			 */
-			success = 1;
-		} else {
-			/* Valid change request.  */
-			if (setgid(to_pw->pw_gid) == -1) {
-				mg_cry_ctx_internal(phys_ctx,
-				                    "%s: setgid(%s): %s",
-				                    __func__,
-				                    run_as_user,
-				                    strerror(errno));
-			} else if (setgroups(0, NULL) == -1) {
-				mg_cry_ctx_internal(phys_ctx,
-				                    "%s: setgroups(): %s",
-				                    __func__,
-				                    strerror(errno));
-			} else if (setuid(to_pw->pw_uid) == -1) {
-				mg_cry_ctx_internal(phys_ctx,
-				                    "%s: setuid(%s): %s",
-				                    __func__,
-				                    run_as_user,
-				                    strerror(errno));
-			} else {
-				success = 1;
-			}
-		}
-	}
-
-	return success;
+	(void)phys_ctx;
+	return 1;
 }
-#endif /* !_WIN32 */
 
 
 static void
@@ -18214,10 +18134,6 @@ close_socket_gracefully(struct mg_connection *conn)
 	char buf[MG_BUF_LEN];
 	int n;
 #endif
-	struct linger linger;
-	int error_code = 0;
-	int linger_timeout = -2;
-	socklen_t opt_len = sizeof(error_code);
 
 	if (!conn) {
 		return;
@@ -18242,87 +18158,6 @@ close_socket_gracefully(struct mg_connection *conn)
 		n = pull_inner(NULL, conn, buf, sizeof(buf), /* Timeout in s: */ 1.0);
 	} while (n > 0);
 #endif
-
-	if (conn->dom_ctx->config[LINGER_TIMEOUT]) {
-		linger_timeout = atoi(conn->dom_ctx->config[LINGER_TIMEOUT]);
-	}
-
-	/* Set linger option according to configuration */
-	if (linger_timeout >= 0) {
-		/* Set linger option to avoid socket hanging out after close. This
-		 * prevent ephemeral port exhaust problem under high QPS. */
-		linger.l_onoff = 1;
-
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4244)
-#endif
-#if defined(GCC_DIAGNOSTIC)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wconversion"
-#endif
-		/* Data type of linger structure elements may differ,
-		 * so we don't know what cast we need here.
-		 * Disable type conversion warnings. */
-
-		linger.l_linger = (linger_timeout + 999) / 1000;
-
-#if defined(GCC_DIAGNOSTIC)
-#pragma GCC diagnostic pop
-#endif
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
-
-	} else {
-		linger.l_onoff = 0;
-		linger.l_linger = 0;
-	}
-
-	if (linger_timeout < -1) {
-		/* Default: don't configure any linger */
-	} else if (getsockopt(conn->client.sock,
-	                      SOL_SOCKET,
-	                      SO_ERROR,
-#if defined(_WIN32) /* WinSock uses different data type here */
-	                      (char *)&error_code,
-#else
-	                      &error_code,
-#endif
-	                      &opt_len)
-	           != 0) {
-		/* Cannot determine if socket is already closed. This should
-		 * not occur and never did in a test. Log an error message
-		 * and continue. */
-		mg_cry_internal(conn,
-		                "%s: getsockopt(SOL_SOCKET SO_ERROR) failed: %s",
-		                __func__,
-		                strerror(ERRNO));
-#if defined(_WIN32)
-	} else if (error_code == WSAECONNRESET) {
-#else
-	} else if (error_code == ECONNRESET) {
-#endif
-		/* Socket already closed by client/peer, close socket without linger
-		 */
-	} else {
-
-		/* Set linger timeout */
-		if (setsockopt(conn->client.sock,
-		               SOL_SOCKET,
-		               SO_LINGER,
-		               (char *)&linger,
-		               sizeof(linger))
-		    != 0) {
-			mg_cry_internal(
-			    conn,
-			    "%s: setsockopt(SOL_SOCKET SO_LINGER(%i,%i)) failed: %s",
-			    __func__,
-			    linger.l_onoff,
-			    linger.l_linger,
-			    strerror(ERRNO));
-		}
-	}
 
 	/* Now we know that our FIN is ACK-ed, safe to close */
 	closesocket(conn->client.sock);
@@ -19437,15 +19272,6 @@ websocket_client_thread(void *data)
 
 	void *user_thread_ptr = NULL;
 
-#if !defined(_WIN32) && !defined(__ZEPHYR__)
-	struct sigaction sa;
-
-	/* Ignore SIGPIPE */
-	memset(&sa, 0, sizeof(sa));
-	sa.sa_handler = SIG_IGN;
-	sigaction(SIGPIPE, &sa, NULL);
-#endif
-
 	mg_set_thread_name("ws-clnt");
 
 	if (cdata->conn->phys_ctx) {
@@ -20507,15 +20333,6 @@ static unsigned __stdcall worker_thread(void *thread_func_param)
 static void *
 worker_thread(void *thread_func_param)
 {
-#if !defined(__ZEPHYR__)
-	struct sigaction sa;
-
-	/* Ignore SIGPIPE */
-	memset(&sa, 0, sizeof(sa));
-	sa.sa_handler = SIG_IGN;
-	sigaction(SIGPIPE, &sa, NULL);
-#endif
-
 	worker_thread_run((struct mg_connection *)thread_func_param);
 	return NULL;
 }
@@ -20811,15 +20628,6 @@ static unsigned __stdcall master_thread(void *thread_func_param)
 static void *
 master_thread(void *thread_func_param)
 {
-#if !defined(__ZEPHYR__)
-	struct sigaction sa;
-
-	/* Ignore SIGPIPE */
-	memset(&sa, 0, sizeof(sa));
-	sa.sa_handler = SIG_IGN;
-	sigaction(SIGPIPE, &sa, NULL);
-#endif
-
 	master_thread_run((struct mg_context *)thread_func_param);
 	return NULL;
 }
@@ -21028,10 +20836,7 @@ get_system_name(char **sysName)
 #elif defined(__ZEPHYR__)
 	*sysName = mg_strdup("Zephyr OS");
 #else
-	struct utsname name;
-	memset(&name, 0, sizeof(name));
-	uname(&name);
-	*sysName = mg_strdup(name.sysname);
+	*sysName = mg_strdup("RT-Thread");
 #endif
 }
 
@@ -21062,11 +20867,6 @@ legacy_init(const char **options)
 		mg_init_library(MG_FEATURES_DEFAULT);
 	}
 }
-
-/* we'll assume it's only Windows that doesn't have socketpair() available */
-#if !defined(HAVE_SOCKETPAIR) && !defined(_WIN32)
-#define HAVE_SOCKETPAIR 1
-#endif
 
 static int
 mg_socketpair(int *sockA, int *sockB)
@@ -22339,20 +22139,13 @@ mg_get_system_info(char *buffer, int buflen)
 		            ZEPHYR_VERSION);
 		system_info_length += mg_str_append(&buffer, end, block);
 #else
-		struct utsname name;
-		memset(&name, 0, sizeof(name));
-		uname(&name);
-
 		mg_snprintf(NULL,
 		            NULL,
 		            block,
 		            sizeof(block),
-		            ",%s\"os\" : \"%s %s (%s) - %s\"",
+		            ",%s\"os\" : \"%s\"",
 		            eol,
-		            name.sysname,
-		            name.version,
-		            name.release,
-		            name.machine);
+		            "RT-Thread");
 		system_info_length += mg_str_append(&buffer, end, block);
 #endif
 	}

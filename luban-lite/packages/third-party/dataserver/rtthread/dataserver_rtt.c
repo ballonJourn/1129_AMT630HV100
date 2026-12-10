@@ -27,6 +27,12 @@
 #ifndef DATASERVER_STAT_PORT
 #define DATASERVER_STAT_PORT     9001
 #endif
+#ifndef DATASERVER_HTTP_PORT
+#define DATASERVER_HTTP_PORT     8080
+#endif
+#ifndef DATASERVER_HTTP_THREADS
+#define DATASERVER_HTTP_THREADS  2
+#endif
 
 static int dataserver_start_default(void)
 {
@@ -39,6 +45,10 @@ static int dataserver_start_default(void)
     cfg.block_size = DATASERVER_BLOCK_SIZE;
     cfg.root = DATASERVER_ROOT;
     cfg.thread_stack = DATASERVER_THREAD_STACK;
+#ifdef DATASERVER_HTTP
+    cfg.http_port = DATASERVER_HTTP_PORT;
+    cfg.http_threads = DATASERVER_HTTP_THREADS;
+#endif
     if (dataserver_start(&cfg) != 0)
         return -1;
 #if DATASERVER_STAT_PORT > 0
@@ -79,6 +89,9 @@ static int dataserver(int argc, char **argv)
                (unsigned)st.queued, (unsigned)(st.bytes_sent / 1024));
     rt_kprintf("  stats endpoint: %s, port %d\n",
                dsstat_running() ? "running" : "off", DATASERVER_STAT_PORT);
+#ifdef DATASERVER_HTTP
+    rt_kprintf("  http: port %d, %d threads\n", DATASERVER_HTTP_PORT, DATASERVER_HTTP_THREADS);
+#endif
     return 0;
 }
 MSH_CMD_EXPORT(dataserver, dataServer status/start (NikosMav protocol));

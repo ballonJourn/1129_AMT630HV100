@@ -14,6 +14,8 @@ typedef struct {
     int         block_size;
     const char *root;
     size_t      thread_stack;
+    int         http_port;
+    int         http_threads;
 } dataserver_config_t;
 
 typedef struct {

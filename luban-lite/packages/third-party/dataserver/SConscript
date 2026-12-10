@@ -5,6 +5,10 @@ src     = [cwd + '/rtthread/dataserver.c', cwd + '/rtthread/dataserver_rtt.c',
            cwd + '/rtthread/dsstat.c', cwd + '/rtthread/netmon.c']
 CPPPATH = [cwd + '/rtthread']
 
+if GetDepend('DATASERVER_HTTP'):
+    src     += [cwd + '/src/d211adasweb.c']
+    CPPPATH += [cwd + '/include']
+
 group = DefineGroup('dataserver', src, depend = ['LPKG_USING_DATASERVER'],
                     CPPPATH = CPPPATH, CPPDEFINES = ['DATASERVER_RTTHREAD'])
 

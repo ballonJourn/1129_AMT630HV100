@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -20,6 +21,10 @@
 #define ds_log(fmt, ...)  rt_kprintf("[dataServer] " fmt "\n", ##__VA_ARGS__)
 #else
 #define ds_log(fmt, ...)  fprintf(stderr, "[dataServer] " fmt "\n", ##__VA_ARGS__)
+#endif
+
+#ifdef DATASERVER_HTTP
+#include "d211adasweb.h"
 #endif
 
 #ifndef MSG_NOSIGNAL
@@ -601,6 +606,8 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->block_size = 4096;
     cfg->root = "/data/adas";
     cfg->thread_stack = 8192;
+    cfg->http_port = 0;
+    cfg->http_threads = 2;
 }
 
 static int create_listen(int port)
@@ -623,6 +630,446 @@ static int create_listen(int port)
     }
     return fd;
 }
+
+#ifdef DATASERVER_HTTP
+#define DSH_PATH_MAX   384
+#define DSH_MAX_DEPTH  8
+#define DSH_CHUNK      1024
+
+static struct mg_context *g_http;
+
+typedef struct {
+    struct mg_connection *conn;
+    char   buf[DSH_CHUNK];
+    size_t len;
+    int    failed;
+    int    first;
+    int    skipped;
+} jout_t;
+
+static void jout_flush(jout_t *j)
+{
+    if (j->len && !j->failed && mg_send_chunk(j->conn, j->buf, (unsigned)j->len) < 0)
+        j->failed = 1;
+    j->len = 0;
+}
+
+static void jout_put(jout_t *j, const char *s, size_t n)
+{
+    while (n > 0) {
+        size_t room = sizeof(j->buf) - j->len;
+        size_t take = n < room ? n : room;
+        memcpy(j->buf + j->len, s, take);
+        j->len += take;
+        s += take;
+        n -= take;
+        if (j->len == sizeof(j->buf))
+            jout_flush(j);
+    }
+}
+
+static void jout_str(jout_t *j, const char *s)
+{
+    static const char hex[] = "0123456789abcdef";
+    char esc[7];
+
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') {
+            esc[0] = '\\';
+            esc[1] = (char)c;
+            jout_put(j, esc, 2);
+        } else if (c < 0x20) {
+            esc[0] = '\\'; esc[1] = 'u'; esc[2] = '0'; esc[3] = '0';
+            esc[4] = hex[c >> 4];
+            esc[5] = hex[c & 15];
+            jout_put(j, esc, 6);
+        } else {
+            jout_put(j, (const char *)&c, 1);
+        }
+    }
+}
+
+static void jout_printf(jout_t *j, const char *fmt, ...)
+{
+    char tmp[96];
+    va_list ap;
+    int n;
+
+    va_start(ap, fmt);
+    n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    va_end(ap);
+    if (n > 0 && n < (int)sizeof(tmp))
+        jout_put(j, tmp, (size_t)n);
+}
+
+static int http_utf8_ok(const unsigned char *s)
+{
+    while (*s) {
+        int extra;
+        if (*s < 0x80) { s++; continue; }
+        if (*s >= 0xC2 && *s <= 0xDF) extra = 1;
+        else if (*s >= 0xE0 && *s <= 0xEF) extra = 2;
+        else if (*s >= 0xF0 && *s <= 0xF4) extra = 3;
+        else return 0;
+        s++;
+        while (extra--) {
+            if ((*s & 0xC0) != 0x80)
+                return 0;
+            s++;
+        }
+    }
+    return 1;
+}
+
+static int http_name_ok(const char *name)
+{
+    const unsigned char *p;
+
+    if (!*name || !strcmp(name, ".") || !strcmp(name, ".."))
+        return 0;
+    for (p = (const unsigned char *)name; *p; p++)
+        if (*p < 0x20 || *p == 0x7f || *p == '\\' || *p == '/')
+            return 0;
+    return http_utf8_ok((const unsigned char *)name);
+}
+
+static int http_rel_ok(const char *rel)
+{
+    char seg[DSH_PATH_MAX];
+    const char *p = rel;
+
+    while (*p == '/')
+        p++;
+    while (*p) {
+        size_t n = strcspn(p, "/");
+        if (n >= sizeof(seg))
+            return 0;
+        memcpy(seg, p, n);
+        seg[n] = '\0';
+        if (!http_name_ok(seg))
+            return 0;
+        p += n;
+        while (*p == '/')
+            p++;
+    }
+    return 1;
+}
+
+static int http_join(char *out, size_t cap, const char *rel)
+{
+    size_t rl = strlen(S.root), n;
+
+    while (*rel == '/')
+        rel++;
+    n = strlen(rel);
+    while (n > 0 && rel[n - 1] == '/')
+        n--;
+    if (rl + 1 + n >= cap)
+        return -1;
+    memcpy(out, S.root, rl);
+    if (n) {
+        out[rl] = '/';
+        memcpy(out + rl + 1, rel, n);
+        rl += 1 + n;
+    }
+    out[rl] = '\0';
+    return (int)rl;
+}
+
+static void http_walk(jout_t *j, char *path, size_t plen, size_t rel_off, int depth)
+{
+    DIR *d = opendir(path);
+    struct dirent *e;
+
+    if (!d)
+        return;
+    while (!j->failed && (e = readdir(d)) != NULL) {
+        size_t nl;
+        struct stat st;
+
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        nl = strlen(e->d_name);
+        if (!http_name_ok(e->d_name) || plen + 1 + nl >= DSH_PATH_MAX) {
+            j->skipped++;
+            continue;
+        }
+        path[plen] = '/';
+        memcpy(path + plen + 1, e->d_name, nl + 1);
+        if (stat(path, &st) == 0) {
+            if (S_ISDIR(st.st_mode)) {
+                if (depth + 1 < DSH_MAX_DEPTH)
+                    http_walk(j, path, plen + 1 + nl, rel_off, depth + 1);
+                else
+                    j->skipped++;
+            } else if (S_ISREG(st.st_mode)) {
+                if (!j->first)
+                    jout_put(j, ",", 1);
+                j->first = 0;
+                jout_put(j, "{\"path\":\"", 9);
+                jout_str(j, path + rel_off);
+                jout_printf(j, "\",\"size\":%lld,\"mtime\":%lld}",
+                            (long long)st.st_size, (long long)st.st_mtime);
+            }
+        }
+        path[plen] = '\0';
+    }
+    closedir(d);
+}
+
+static int http_reply(struct mg_connection *conn, int code, const char *msg)
+{
+    mg_send_http_error(conn, code, "%s", msg);
+    return code;
+}
+
+static int http_is_get(const struct mg_request_info *ri)
+{
+    return !strcmp(ri->request_method, "GET");
+}
+
+static int http_h_index(struct mg_connection *conn, void *cbdata)
+{
+    static const char body[] =
+        "{\"service\":\"dataserver\",\"list\":\"/api/list?dir=\","
+        "\"files\":\"/files/\",\"stats\":\"/api/stats\"}";
+
+    (void)cbdata;
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+              "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n%s",
+              (int)(sizeof(body) - 1), body);
+    return 200;
+}
+
+static int http_h_list(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    char dir[DSH_PATH_MAX], path[DSH_PATH_MAX];
+    struct stat st;
+    jout_t j;
+    int plen, r;
+
+    (void)cbdata;
+    if (!http_is_get(ri))
+        return http_reply(conn, 405, "GET only");
+    dir[0] = '\0';
+    if (ri->query_string) {
+        r = mg_get_var(ri->query_string, strlen(ri->query_string), "dir", dir, sizeof(dir));
+        if (r == -2)
+            return http_reply(conn, 400, "dir too long");
+        if (r < 0)
+            dir[0] = '\0';
+    }
+    if (!http_rel_ok(dir))
+        return http_reply(conn, 400, "bad dir");
+    plen = http_join(path, sizeof(path), dir);
+    if (plen < 0)
+        return http_reply(conn, 400, "dir too long");
+    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
+        return http_reply(conn, 404, "no such directory");
+
+    memset(&j, 0, sizeof(j));
+    j.conn = conn;
+    j.first = 1;
+    mg_response_header_start(conn, 200);
+    mg_response_header_add(conn, "Content-Type", "application/json; charset=utf-8", -1);
+    mg_response_header_add(conn, "Transfer-Encoding", "chunked", -1);
+    mg_response_header_add(conn, "Cache-Control", "no-store", -1);
+    mg_response_header_send(conn);
+
+    jout_put(&j, "{\"dir\":\"", 8);
+    jout_str(&j, dir);
+    jout_put(&j, "\",\"files\":[", 11);
+    http_walk(&j, path, (size_t)plen, strlen(S.root) + 1, 0);
+    jout_printf(&j, "],\"skipped\":%d}", j.skipped);
+    jout_flush(&j);
+    mg_send_chunk(conn, "", 0);
+    return 200;
+}
+
+static int http_range(const char *h, long long size, long long *s, long long *e)
+{
+    const char *p;
+    char *end;
+    long long a, b;
+
+    if (!h || strncmp(h, "bytes=", 6))
+        return 0;
+    p = h + 6;
+    if (strchr(p, ','))
+        return 0;
+    if (*p == '-') {
+        b = strtoll(p + 1, &end, 10);
+        if (end == p + 1 || *end)
+            return 0;
+        if (b <= 0 || size == 0)
+            return -1;
+        if (b > size)
+            b = size;
+        *s = size - b;
+        *e = size - 1;
+        return 1;
+    }
+    a = strtoll(p, &end, 10);
+    if (end == p || *end != '-')
+        return 0;
+    p = end + 1;
+    if (a < 0)
+        return 0;
+    if (*p == '\0') {
+        b = size - 1;
+    } else {
+        b = strtoll(p, &end, 10);
+        if (end == p || *end || b < a)
+            return 0;
+    }
+    if (a >= size)
+        return -1;
+    if (b >= size)
+        b = size - 1;
+    *s = a;
+    *e = b;
+    return 1;
+}
+
+static int http_span(struct mg_connection *conn, const char *path, long long s, long long e,
+                     long long size, int partial)
+{
+    char buf[2048];
+    long long left = e - s + 1;
+    FILE *f = fopen(path, "rb");
+
+    if (!f)
+        return http_reply(conn, 404, "not found");
+    if (fseek(f, (long)s, SEEK_SET) != 0) {
+        fclose(f);
+        return http_reply(conn, 500, "seek failed");
+    }
+    if (partial)
+        mg_printf(conn,
+                  "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\n"
+                  "Content-Length: %lld\r\nContent-Range: bytes %lld-%lld/%lld\r\n"
+                  "Accept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\n\r\n",
+                  left, s, e, size);
+    else
+        mg_printf(conn,
+                  "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                  "Content-Length: %lld\r\nAccept-Ranges: bytes\r\n"
+                  "X-Content-Type-Options: nosniff\r\n\r\n", left);
+    while (left > 0) {
+        size_t want = left < (long long)sizeof(buf) ? (size_t)left : sizeof(buf);
+        size_t got = fread(buf, 1, want, f);
+
+        if (got == 0 || mg_write(conn, buf, got) < 0)
+            break;
+        left -= (long long)got;
+    }
+    fclose(f);
+    return partial ? 206 : 200;
+}
+
+static int http_h_files(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    static const char prefix[] = "/files/";
+    char path[DSH_PATH_MAX];
+    const char *rel;
+    struct stat st;
+
+    (void)cbdata;
+    if (strcmp(ri->request_method, "GET") && strcmp(ri->request_method, "HEAD"))
+        return http_reply(conn, 405, "GET or HEAD only");
+    if (strncmp(ri->local_uri, prefix, sizeof(prefix) - 1))
+        return http_reply(conn, 404, "not found");
+    rel = ri->local_uri + sizeof(prefix) - 1;
+    if (!*rel || !http_rel_ok(rel) || http_join(path, sizeof(path), rel) < 0)
+        return http_reply(conn, 404, "not found");
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode))
+        return http_reply(conn, 404, "not found");
+    if (!strcmp(ri->request_method, "GET") && mg_get_header(conn, "Range")) {
+        long long size = (long long)st.st_size, s = 0, e = 0;
+        int pr = mg_get_header(conn, "If-Range") ? 0
+                 : http_range(mg_get_header(conn, "Range"), size, &s, &e);
+
+        if (pr < 0) {
+            mg_printf(conn,
+                      "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */%lld\r\n"
+                      "Content-Length: 0\r\n\r\n", size);
+            return 416;
+        }
+        if (pr > 0)
+            return http_span(conn, path, s, e, size, 1);
+        return http_span(conn, path, 0, size - 1, size, 0);
+    }
+    mg_send_mime_file2(conn, path, NULL, "X-Content-Type-Options: nosniff\r\n");
+    return 200;
+}
+
+static int http_h_stats(struct mg_connection *conn, void *cbdata)
+{
+    char web[1536], out[1792];
+    dataserver_stats_t st;
+    int n, m;
+
+    (void)cbdata;
+    n = mg_get_context_info(g_http, web, sizeof(web));
+    if (n <= 0 || n >= (int)sizeof(web))
+        return http_reply(conn, 500, "stats unavailable");
+    dataserver_get_stats(&st);
+    m = snprintf(out, sizeof(out),
+                 "{\"dataserver\":{\"connections\":%u,\"directories_sent\":%u,\"files_sent\":%u,"
+                 "\"rejected\":%u,\"queued\":%u,\"bytes_sent\":%llu},\"http\":%s}",
+                 (unsigned)st.connections, (unsigned)st.requests_done, (unsigned)st.files_sent,
+                 (unsigned)st.rejected, (unsigned)st.queued, (unsigned long long)st.bytes_sent, web);
+    if (m <= 0 || m >= (int)sizeof(out))
+        return http_reply(conn, 500, "stats unavailable");
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+              "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n", m);
+    mg_write(conn, out, (size_t)m);
+    return 200;
+}
+
+static int http_start(const dataserver_config_t *cfg)
+{
+    char port[16], thr[16];
+    int threads = cfg->http_threads;
+    const char *opts[] = {
+        "listening_ports", port,
+        "num_threads", thr,
+        "enable_keep_alive", "yes",
+        "request_timeout_ms", "30000",
+        "static_file_max_age", "0",
+        "extra_mime_types",
+        ".bin=application/octet-stream,.log=text/plain,.json=application/json,"
+        ".jpg=image/jpeg,.png=image/png,.mp4=video/mp4,.h264=video/h264,.h265=video/h265",
+        NULL
+    };
+
+    if (g_http)
+        return 0;
+    if (threads < 1)
+        threads = 1;
+    if (threads > 8)
+        threads = 8;
+    snprintf(port, sizeof(port), "%d", cfg->http_port);
+    snprintf(thr, sizeof(thr), "%d", threads);
+    mg_init_library(0);
+    g_http = mg_start(NULL, NULL, opts);
+    if (!g_http) {
+        mg_exit_library();
+        return -1;
+    }
+    mg_set_request_handler(g_http, "/$", http_h_index, NULL);
+    mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
+    mg_set_request_handler(g_http, "/api/stats$", http_h_stats, NULL);
+    mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
+    ds_log("http port %d, %d threads, root %s", cfg->http_port, threads, S.root);
+    return 0;
+}
+#endif
 
 int dataserver_start(const dataserver_config_t *cfg)
 {
@@ -686,6 +1133,10 @@ int dataserver_start(const dataserver_config_t *cfg)
     }
     ds_log("port %d, %d workers, queue %d, block %d, root %s",
            S.cfg.port, i, S.cfg.queue_size, S.cfg.block_size, S.root);
+#ifdef DATASERVER_HTTP
+    if (S.cfg.http_port > 0 && http_start(&S.cfg) != 0)
+        ds_log("http port %d not started", S.cfg.http_port);
+#endif
     return 0;
 }
 

@@ -25,6 +25,8 @@
 #define F_OK 0
 #endif
 
+extern int fseeko(FILE *stream, off_t offset, int whence);
+
 struct linger {
     int l_onoff;
     int l_linger;

@@ -132,4 +132,41 @@ if LPKG_USING_DATASERVER
           Empty: a random password is generated at the first start and printed
           once on the serial console. The password can be changed afterwards
           with POST /api/password or the serial command "dataserver passwd".
+
+    config DATASERVER_CONFIG_FILE
+        string "Relay settings file"
+        default "/temp/relay.json"
+        depends on DATASERVER_HTTP
+        help
+          Hotspot name, password and channel, the Ethernet address and the
+          forwarding rate limit are kept here and edited with GET/POST
+          /api/config. The file is created at the first start with these
+          defaults; the hotspot password is then generated, not taken from
+          here, so no password sits in the image.
+
+    config DATASERVER_AP_SSID
+        string "Default hotspot name"
+        default "ADAS_D211"
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_AP_CHANNEL
+        int "Default hotspot channel (0 = driver default)"
+        range 0 165
+        default 0
+        depends on DATASERVER_HTTP
+
+    config DATASERVER_AP_DELAY_MS
+        int "Delay before the hotspot is started after boot (ms)"
+        range 0 120000
+        default 15000
+        depends on DATASERVER_HTTP
+        help
+          The Bluetooth module brings wlan0 up about 10 s after boot; starting
+          the hotspot earlier can lose the race for the lwIP interface.
+
+    config DATASERVER_RATE_MBIT
+        int "Default forwarding rate limit in Mbit/s (0 = none)"
+        range 0 1000
+        default 0
+        depends on DATASERVER_HTTP
 endif

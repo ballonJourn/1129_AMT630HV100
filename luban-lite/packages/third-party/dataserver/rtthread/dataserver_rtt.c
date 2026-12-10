@@ -3,6 +3,12 @@
 #include <rtthread.h>
 #include <string.h>
 #include "dataserver.h"
+#ifdef DATASERVER_HTTP
+#include <lwip/ip_addr.h>
+#include <lwip/inet.h>
+#include <netdev.h>
+#include "msh.h"
+#endif
 #include "dsstat.h"
 #include "netmon.h"
 
@@ -34,6 +40,100 @@
 #define DATASERVER_HTTP_THREADS  2
 #endif
 
+#ifdef DATASERVER_HTTP
+static volatile int s_relay_boot_started;
+
+static void relay_reboot(void)
+{
+    rt_thread_mdelay(500);
+    rt_hw_cpu_reset();
+}
+
+static void dataserver_fill_web(dataserver_config_t *c)
+{
+    c->http_port = DATASERVER_HTTP_PORT;
+    c->http_threads = DATASERVER_HTTP_THREADS;
+    c->http_acl = DATASERVER_HTTP_ACL;
+    c->http_auth_file = DATASERVER_AUTH_FILE;
+    c->http_auth_user = DATASERVER_AUTH_USER;
+    c->http_auth_realm = DATASERVER_AUTH_REALM;
+    c->http_auth_password = DATASERVER_AUTH_PASSWORD;
+    c->http_config_file = DATASERVER_CONFIG_FILE;
+    c->http_reboot = relay_reboot;
+    c->relay_ap_mask = "255.255.255.0";
+#ifdef DHCPD_SERVER_IP
+    c->relay_ap_ip = DHCPD_SERVER_IP;
+#else
+    c->relay_ap_ip = "192.168.169.1";
+#endif
+    rt_snprintf(c->relay.ssid, sizeof(c->relay.ssid), "%s", DATASERVER_AP_SSID);
+    c->relay.channel = DATASERVER_AP_CHANNEL;
+    c->relay.rate_mbit = DATASERVER_RATE_MBIT;
+#ifdef AIC_DEV_GMAC0_IPADDR
+    rt_snprintf(c->relay.eth_ip, sizeof(c->relay.eth_ip), "%s", AIC_DEV_GMAC0_IPADDR);
+    rt_snprintf(c->relay.eth_mask, sizeof(c->relay.eth_mask), "%s", AIC_DEV_GMAC0_NETMASK);
+#else
+    rt_snprintf(c->relay.eth_ip, sizeof(c->relay.eth_ip), "192.168.1.1");
+    rt_snprintf(c->relay.eth_mask, sizeof(c->relay.eth_mask), "255.255.255.0");
+#endif
+}
+
+static void relay_apply_eth(const dataserver_relay_config_t *c)
+{
+    struct netdev *nd = netdev_get_by_name("e0");
+    ip_addr_t ip, mask;
+
+    if (nd == RT_NULL)
+    {
+        rt_kprintf("relay: e0 not found, address %s not applied\n", c->eth_ip);
+        return;
+    }
+    if (!ip4addr_aton(c->eth_ip, ip_2_ip4(&ip)) || !ip4addr_aton(c->eth_mask, ip_2_ip4(&mask)))
+        return;
+    if (ip_addr_cmp(&nd->ip_addr, &ip) && ip_addr_cmp(&nd->netmask, &mask))
+        return;
+    netdev_set_ipaddr(nd, &ip);
+    netdev_set_netmask(nd, &mask);
+    netdev_set_gw(nd, &ip);
+    rt_kprintf("relay: e0 %s/%s\n", c->eth_ip, c->eth_mask);
+}
+
+static void relay_boot_entry(void *arg)
+{
+    dataserver_config_t web;
+    dataserver_relay_config_t c;
+    char cmd[220];
+
+    (void)arg;
+    memset(&web, 0, sizeof(web));
+    dataserver_fill_web(&web);
+    if (dataserver_relay_config_init(&web) != 0 || dataserver_relay_config_get(&c) != 0)
+    {
+        rt_kprintf("relay: settings unavailable, hotspot not started\n");
+        return;
+    }
+    relay_apply_eth(&c);
+    rt_thread_mdelay(DATASERVER_AP_DELAY_MS);
+    if (c.channel > 0)
+        rt_snprintf(cmd, sizeof(cmd), "wifi ap \"%s\" \"%s\" %d", c.ssid, c.password, c.channel);
+    else
+        rt_snprintf(cmd, sizeof(cmd), "wifi ap \"%s\" \"%s\"", c.ssid, c.password);
+    msh_exec(cmd, rt_strlen(cmd));
+}
+
+static void relay_boot(void)
+{
+    rt_thread_t t;
+
+    if (s_relay_boot_started)
+        return;
+    s_relay_boot_started = 1;
+    t = rt_thread_create("dsrelay", relay_boot_entry, RT_NULL, 8192, 21, 10);
+    if (t == RT_NULL || rt_thread_startup(t) != RT_EOK)
+        s_relay_boot_started = 0;
+}
+#endif
+
 static int dataserver_service_running(void)
 {
 #ifdef DATASERVER_FILE_SERVER
@@ -61,13 +161,7 @@ static int dataserver_http_start_once(void)
     if (dataserver_http_running())
         return 0;
     memset(&web, 0, sizeof(web));
-    web.http_port = DATASERVER_HTTP_PORT;
-    web.http_threads = DATASERVER_HTTP_THREADS;
-    web.http_acl = DATASERVER_HTTP_ACL;
-    web.http_auth_file = DATASERVER_AUTH_FILE;
-    web.http_auth_user = DATASERVER_AUTH_USER;
-    web.http_auth_realm = DATASERVER_AUTH_REALM;
-    web.http_auth_password = DATASERVER_AUTH_PASSWORD;
+    dataserver_fill_web(&web);
     return dataserver_http_start(&web, 0);
 }
 
@@ -103,6 +197,10 @@ static void dataserver_http_boot(void)
 static int dataserver_start_services(int background)
 {
     (void)background;
+#if defined(DATASERVER_HTTP) && defined(DATASERVER_FILE_SERVER)
+    if (background)
+        relay_boot();
+#endif
 #ifdef DATASERVER_FILE_SERVER
     if (!dataserver_running())
     {
@@ -116,13 +214,7 @@ static int dataserver_start_services(int background)
         cfg.root = DATASERVER_ROOT;
         cfg.thread_stack = DATASERVER_THREAD_STACK;
 #ifdef DATASERVER_HTTP
-        cfg.http_port = DATASERVER_HTTP_PORT;
-        cfg.http_threads = DATASERVER_HTTP_THREADS;
-        cfg.http_acl = DATASERVER_HTTP_ACL;
-        cfg.http_auth_file = DATASERVER_AUTH_FILE;
-        cfg.http_auth_user = DATASERVER_AUTH_USER;
-        cfg.http_auth_realm = DATASERVER_AUTH_REALM;
-        cfg.http_auth_password = DATASERVER_AUTH_PASSWORD;
+        dataserver_fill_web(&cfg);
 #endif
         if (dataserver_start(&cfg) != 0)
             return -1;
@@ -139,6 +231,7 @@ static int dataserver_start_services(int background)
 #if defined(DATASERVER_HTTP) && !defined(DATASERVER_FILE_SERVER)
     if (background)
     {
+        relay_boot();
         dataserver_http_boot();
     }
     else if (s_http_boot_active)
@@ -208,6 +301,15 @@ static int dataserver(int argc, char **argv)
                (unsigned)st.queued, (unsigned)(st.bytes_sent / 1024));
 #else
     rt_kprintf("dataserver: file server not built, the board only forwards\n");
+#endif
+#ifdef DATASERVER_HTTP
+    {
+        dataserver_relay_config_t rc;
+
+        if (dataserver_relay_config_get(&rc) == 0)
+            rt_kprintf("  relay: hotspot \"%s\" channel %d, rate limit %u Mbit/s, e0 %s/%s\n",
+                       rc.ssid, rc.channel, rc.rate_mbit, rc.eth_ip, rc.eth_mask);
+    }
 #endif
     rt_kprintf("  stats endpoint: %s, port %d\n",
                dsstat_running() ? "running" : "off", DATASERVER_STAT_PORT);

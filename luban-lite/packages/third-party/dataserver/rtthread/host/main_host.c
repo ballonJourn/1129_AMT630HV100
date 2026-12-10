@@ -106,6 +106,12 @@ void *__wrap_realloc(void *p, size_t n)
 }
 #endif
 
+static void host_reboot(void)
+{
+    printf("REBOOT\n");
+    fflush(stdout);
+}
+
 static void *rate_load(void *arg)
 {
     unsigned per_tick = (unsigned)(uintptr_t)arg / 100u;
@@ -128,6 +134,12 @@ int main(int argc, char **argv)
 
     dataserver_default_config(&cfg);
     cfg.root = ".";
+    snprintf(cfg.relay.ssid, sizeof(cfg.relay.ssid), "ADAS_HOST");
+    snprintf(cfg.relay.eth_ip, sizeof(cfg.relay.eth_ip), "192.168.1.1");
+    snprintf(cfg.relay.eth_mask, sizeof(cfg.relay.eth_mask), "255.255.255.0");
+    cfg.relay_ap_ip = "192.168.169.1";
+    cfg.relay_ap_mask = "255.255.255.0";
+    cfg.http_reboot = host_reboot;
     for (i = 1; i < argc; i += 2) {
         if (strcmp(argv[i], "-L") == 0) { sim = 1; i--; continue; }
         if (strcmp(argv[i], "-R") == 0) { relay = 1; i--; continue; }
@@ -141,13 +153,14 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-H") == 0) cfg.http_port = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-A") == 0) cfg.http_acl = argv[i + 1];
         else if (strcmp(argv[i], "-T") == 0) cfg.http_threads = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-C") == 0) cfg.http_config_file = argv[i + 1];
         else if (strcmp(argv[i], "-M") == 0) rate_mbit = (unsigned)atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-F") == 0) load_pps = (unsigned)atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-P") == 0) cfg.http_auth_file = argv[i + 1];
         else if (strcmp(argv[i], "-U") == 0) cfg.http_auth_user = argv[i + 1];
         else if (strcmp(argv[i], "-W") == 0) cfg.http_auth_password = argv[i + 1];
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }

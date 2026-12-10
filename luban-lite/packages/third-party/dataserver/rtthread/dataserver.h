@@ -8,6 +8,15 @@
 #define DATASERVER_MAX_DEPTH  8
 
 typedef struct {
+    char     ssid[33];
+    char     password[64];
+    int      channel;
+    unsigned rate_mbit;
+    char     eth_ip[16];
+    char     eth_mask[16];
+} dataserver_relay_config_t;
+
+typedef struct {
     int         port;
     int         thread_pool_size;
     int         queue_size;
@@ -21,6 +30,11 @@ typedef struct {
     const char *http_auth_user;
     const char *http_auth_realm;
     const char *http_auth_password;
+    const char *http_config_file;
+    const char *relay_ap_ip;
+    const char *relay_ap_mask;
+    void      (*http_reboot)(void);
+    dataserver_relay_config_t relay;
 } dataserver_config_t;
 
 typedef struct {
@@ -38,6 +52,8 @@ int  dataserver_running(void);
 int  dataserver_http_start(const dataserver_config_t *cfg, int files);
 int  dataserver_http_running(void);
 int  dataserver_set_password(const char *pass);
+int  dataserver_relay_config_init(const dataserver_config_t *cfg);
+int  dataserver_relay_config_get(dataserver_relay_config_t *out);
 void dataserver_rate_set(unsigned mbit);
 int  dataserver_rate_allow(unsigned len);
 void dataserver_get_stats(dataserver_stats_t *out);

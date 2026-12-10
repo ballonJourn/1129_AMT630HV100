@@ -1038,5 +1038,191 @@ class RatePolicerTest(unittest.TestCase):
         self.assertGreater(passed, 20)
 
 
+class HttpConfigTest(unittest.TestCase):
+    PASS = "secret-pass-1"
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def serve(self, base=None, extra=()):
+        if base is None:
+            base = tempfile.mkdtemp(prefix="dscf_")
+            self.addCleanup(shutil.rmtree, base, True)
+        port = free_port()
+        args = [SERVER, "-p", str(free_port()), "-r", base, "-H", str(port), "-R",
+                "-P", os.path.join(base, "passwd"), "-W", self.PASS,
+                "-C", os.path.join(base, "relay.json")] + list(extra)
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+
+        def stop():
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+
+        self.addCleanup(stop)
+        return port, proc, base
+
+    def call(self, port, path, body=None, login=True, ctype="application/json"):
+        url = "http://127.0.0.1:%d%s" % (port, path)
+        handlers = []
+        if login:
+            mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+            mgr.add_password(None, url, "admin", self.PASS)
+            handlers.append(urllib.request.HTTPDigestAuthHandler(mgr))
+        data = body.encode() if isinstance(body, str) else body
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": ctype} if data is not None else {})
+        try:
+            with urllib.request.build_opener(*handlers).open(req, timeout=5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def current(self, port):
+        status, body = self.call(port, "/api/config")
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def test_everything_needs_a_login(self):
+        port, _, _ = self.serve()
+        for path, body in (("/api/config", None), ("/api/config", '{"rate_mbit":5}'), ("/api/reboot", "{}")):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("POST" if body else "GET", path, body=body, headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            r.read()
+            c.close()
+            self.assertEqual(r.status, 401, path)
+
+    def test_first_start_has_defaults_and_never_shows_the_password(self):
+        port, proc, base = self.serve()
+        line = proc.stderr.readline() + proc.stderr.readline()
+        m = re.search(r"hotspot password generated: (\S+)", line)
+        self.assertIsNotNone(m, line)
+        cfg = self.current(port)
+        self.assertEqual(cfg, {"ssid": "ADAS_HOST", "channel": 0, "rate_mbit": 0, "eth_ip": "192.168.1.1",
+                               "eth_mask": "255.255.255.0", "ap_ip": "192.168.169.1", "password_set": True,
+                               "reboot_required": False})
+        saved = json.load(open(os.path.join(base, "relay.json")))
+        self.assertEqual(saved["password"], m.group(1))
+        self.assertEqual(len(saved["password"]), 12)
+
+    def test_changes_are_saved_and_say_whether_a_reboot_is_needed(self):
+        port, _, base = self.serve()
+        status, body = self.call(port, "/api/config", '{"ssid":"My Relay","channel":36,"rate_mbit":10}')
+        self.assertEqual(status, 200)
+        cfg = self.current(port)
+        self.assertEqual((cfg["ssid"], cfg["channel"], cfg["rate_mbit"], cfg["reboot_required"]),
+                         ("My Relay", 36, 10, True))
+        saved = json.load(open(os.path.join(base, "relay.json")))
+        self.assertEqual((saved["ssid"], saved["channel"], saved["rate_mbit"]), ("My Relay", 36, 10))
+
+    def test_the_rate_limit_applies_at_once_without_a_reboot(self):
+        port, _, _ = self.serve()
+        status, _ = self.call(port, "/api/config", '{"rate_mbit":8}')
+        self.assertEqual(status, 200)
+        self.assertFalse(self.current(port)["reboot_required"])
+        status, body = self.call(port, "/api/stats", login=False)
+        self.assertEqual(json.loads(body)["rate"]["limit_mbit"], 8)
+
+    def test_settings_survive_a_restart_and_the_password_is_kept(self):
+        port, proc, base = self.serve()
+        self.call(port, "/api/config", '{"ssid":"Kept","channel":6,"rate_mbit":3,"eth_ip":"10.20.30.1","eth_mask":"255.255.255.0"}')
+        first = json.load(open(os.path.join(base, "relay.json")))
+        proc.terminate()
+        proc.wait(timeout=10)
+        port2, proc2, _ = self.serve(base)
+        cfg = self.current(port2)
+        self.assertEqual((cfg["ssid"], cfg["channel"], cfg["rate_mbit"], cfg["eth_ip"], cfg["reboot_required"]),
+                         ("Kept", 6, 3, "10.20.30.1", False))
+        self.assertEqual(json.load(open(os.path.join(base, "relay.json")))["password"], first["password"])
+        proc2.terminate()
+        proc2.wait(timeout=10)
+        self.assertNotIn("password generated", proc2.stderr.read())
+
+    def test_bad_values_change_nothing(self):
+        port, _, base = self.serve()
+        before = self.current(port)
+        saved = open(os.path.join(base, "relay.json")).read()
+        bad = ['{"ssid":""}', '{"ssid":"%s"}' % ("a" * 33), '{"ssid":"say \\"hi\\""}', '{"ssid":" lead"}',
+               '{"password":"short"}', '{"password":"has space 123"}', '{"channel":15}', '{"channel":200}',
+               '{"channel":-1}', '{"rate_mbit":1001}', '{"rate_mbit":-5}', '{"rate_mbit":"x"}',
+               '{"eth_ip":"300.1.1.1"}', '{"eth_ip":"127.0.0.1"}', '{"eth_ip":"224.0.0.1"}', '{"eth_ip":"01.2.3.4"}',
+               '{"eth_ip":"192.168.1.0"}', '{"eth_ip":"192.168.1.255"}', '{"eth_ip":"1.2.3"}',
+               '{"eth_mask":"255.0.255.0"}', '{"eth_mask":"0.0.0.0"}', '{"eth_mask":"255.255.255.255"}',
+               '{"unknown":1}', '{"ssid":"ok","ssid":"dup"}', '{"ssid":"fine","rate_mbit":99999}', '[]', '']
+        for body in bad:
+            self.assertEqual(self.call(port, "/api/config", body)[0], 400, body)
+        self.assertEqual(self.call(port, "/api/config", '{"rate_mbit":5}', ctype="text/plain")[0], 415)
+        self.assertEqual(self.current(port), before)
+        self.assertEqual(open(os.path.join(base, "relay.json")).read(), saved)
+
+    def test_the_ethernet_network_may_not_overlap_the_hotspot_network(self):
+        port, _, _ = self.serve()
+        for body in ('{"eth_ip":"192.168.169.5"}', '{"eth_ip":"192.168.0.1","eth_mask":"255.255.0.0"}',
+                     '{"eth_ip":"192.168.169.1","eth_mask":"255.255.255.0"}'):
+            self.assertEqual(self.call(port, "/api/config", body)[0], 400, body)
+        self.assertEqual(self.call(port, "/api/config", '{"eth_ip":"172.16.5.1","eth_mask":"255.255.0.0"}')[0], 200)
+
+    def test_a_lost_main_file_is_restored_from_the_temporary_one(self):
+        base = tempfile.mkdtemp(prefix="dscf_")
+        self.addCleanup(shutil.rmtree, base, True)
+        with open(os.path.join(base, "relay.json.tmp"), "w") as f:
+            f.write('{"ssid":"FromTmp","password":"tmp-password-1","channel":11,"rate_mbit":2,'
+                    '"eth_ip":"192.168.1.1","eth_mask":"255.255.255.0"}')
+        port, _, _ = self.serve(base)
+        cfg = self.current(port)
+        self.assertEqual((cfg["ssid"], cfg["channel"], cfg["rate_mbit"]), ("FromTmp", 11, 2))
+        self.assertTrue(os.path.exists(os.path.join(base, "relay.json")))
+
+    def test_a_corrupt_file_is_set_aside_and_the_defaults_are_used(self):
+        base = tempfile.mkdtemp(prefix="dscf_")
+        self.addCleanup(shutil.rmtree, base, True)
+        with open(os.path.join(base, "relay.json"), "w") as f:
+            f.write('{"ssid": broken')
+        port, _, _ = self.serve(base)
+        self.assertEqual(self.current(port)["ssid"], "ADAS_HOST")
+        self.assertEqual(open(os.path.join(base, "relay.json.bad")).read(), '{"ssid": broken')
+        json.load(open(os.path.join(base, "relay.json")))
+
+    def test_the_reboot_route(self):
+        port, proc, _ = self.serve()
+        self.assertEqual(self.call(port, "/api/reboot")[0], 405)
+        status, body = self.call(port, "/api/reboot", "{}")
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        self.assertEqual(proc.stdout.readline().strip(), "REBOOT")
+
+    def test_mutated_bodies_never_crash_the_server(self):
+        import random
+        rnd = random.Random(7)
+        port, proc, _ = self.serve()
+        seeds = ['{"ssid":"abc","channel":6,"rate_mbit":5}', '{"eth_ip":"10.1.1.1","eth_mask":"255.255.0.0"}',
+                 '{"password":"abcdefgh1"}', '{}']
+        alphabet = '{}[]":,\\ -0123456789abcxyz.\r\n\t\x00\x7f\xc3\xa9'
+        for _ in range(250):
+            body = list(rnd.choice(seeds))
+            for _ in range(rnd.randint(0, 4)):
+                pos = rnd.randrange(len(body) + 1)
+                op = rnd.choice(("ins", "del", "rep"))
+                if op == "ins":
+                    body.insert(pos, rnd.choice(alphabet))
+                elif body and op == "del":
+                    del body[min(pos, len(body) - 1)]
+                elif body:
+                    body[min(pos, len(body) - 1)] = rnd.choice(alphabet)
+            status, _ = self.call(port, "/api/config", "".join(body).encode("latin-1"))
+            self.assertIn(status, (200, 400), "".join(body))
+        self.assertIsNone(proc.poll())
+        self.assertEqual(self.call(port, "/api/config")[0], 200)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

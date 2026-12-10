@@ -632,6 +632,17 @@ static uint64_t ds_ms(void)
 #endif
 }
 
+#ifdef DATASERVER_HTTP
+static void ds_sleep_ms(unsigned ms)
+{
+#ifdef DATASERVER_RTTHREAD
+    rt_thread_mdelay(ms);
+#else
+    usleep(ms * 1000u);
+#endif
+}
+#endif
+
 static volatile uint32_t g_rate_mbit;
 static uint64_t g_rate_tokens;
 static uint64_t g_rate_last_ms;
@@ -913,10 +924,10 @@ static int http_h_index(struct mg_connection *conn, void *cbdata)
 {
     static const char with_files[] =
         "{\"service\":\"dataserver\",\"mode\":\"files\",\"list\":\"/api/list?dir=\","
-        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"live\":\"/ws/netmon\"}";
+        "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"config\":\"/api/config\",\"reboot\":\"/api/reboot\",\"live\":\"/ws/netmon\"}";
     static const char relay[] =
         "{\"service\":\"dataserver\",\"mode\":\"relay\","
-        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"live\":\"/ws/netmon\"}";
+        "\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"config\":\"/api/config\",\"reboot\":\"/api/reboot\",\"live\":\"/ws/netmon\"}";
     const char *body = g_http_files ? with_files : relay;
     int len = (int)strlen(body);
 
@@ -1417,6 +1428,358 @@ static int http_json_body(struct mg_connection *conn, char *buf, size_t cap)
     return (int)got;
 }
 
+static dataserver_relay_config_t g_rcfg;
+static dataserver_relay_config_t g_rcfg_boot;
+static char g_rcfg_file[96];
+static char g_ap_ip[16];
+static char g_ap_mask[16];
+static void (*g_reboot)(void);
+static volatile int g_rcfg_state;
+static int g_rcfg_valid;
+static pthread_mutex_t g_rcfg_lock;
+
+static int ip4_parse(const char *s, uint32_t *out)
+{
+    uint32_t v = 0;
+    int part;
+
+    for (part = 0; part < 4; part++) {
+        unsigned o = 0;
+        int digits = 0;
+
+        while (*s >= '0' && *s <= '9') {
+            o = o * 10u + (unsigned)(*s - '0');
+            digits++;
+            if (digits > 3 || o > 255u)
+                return -1;
+            s++;
+        }
+        if (digits == 0 || (digits > 1 && s[-digits] == '0'))
+            return -1;
+        v = (v << 8) | o;
+        if (part < 3) {
+            if (*s != '.')
+                return -1;
+            s++;
+        }
+    }
+    if (*s != '\0')
+        return -1;
+    *out = v;
+    return 0;
+}
+
+static int cfg_ssid_ok(const char *s)
+{
+    size_t n = strlen(s), i;
+
+    if (n < 1 || n > 32 || s[0] == ' ' || s[n - 1] == ' ')
+        return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+
+        if (c < 0x20 || c > 0x7e || c == '"' || c == '\\')
+            return 0;
+    }
+    return 1;
+}
+
+static int cfg_wpa_ok(const char *s)
+{
+    size_t n = strlen(s), i;
+
+    if (n < 8 || n > 63)
+        return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+
+        if (c < 0x21 || c > 0x7e || c == '"' || c == '\\')
+            return 0;
+    }
+    return 1;
+}
+
+static int cfg_channel_ok(long ch)
+{
+    return ch == 0 || (ch >= 1 && ch <= 14) || (ch >= 36 && ch <= 165);
+}
+
+static int cfg_number(const char *s, long lo, long hi, long *out)
+{
+    long v = 0;
+    int digits = 0;
+
+    while (*s >= '0' && *s <= '9') {
+        v = v * 10 + (*s - '0');
+        if (++digits > 5)
+            return -1;
+        s++;
+    }
+    if (digits == 0 || *s != '\0' || v < lo || v > hi)
+        return -1;
+    *out = v;
+    return 0;
+}
+
+static int cfg_net_ok(const char *ip_s, const char *mask_s)
+{
+    uint32_t ip, m, aip, am;
+
+    if (ip4_parse(ip_s, &ip) != 0 || ip4_parse(mask_s, &m) != 0)
+        return 0;
+    if (m < 0xFF000000u || m > 0xFFFFFFFCu || (~m & (~m + 1u)) != 0)
+        return 0;
+    if ((ip >> 24) == 0 || (ip >> 24) == 127 || (ip >> 24) >= 224)
+        return 0;
+    if ((ip & ~m) == 0 || (ip & ~m) == ~m)
+        return 0;
+    if (ip4_parse(g_ap_ip, &aip) == 0 && ip4_parse(g_ap_mask, &am) == 0) {
+        if ((ip & am) == (aip & am) || (aip & m) == (ip & m))
+            return 0;
+    }
+    return 1;
+}
+
+static int rcfg_parse(const char *body, size_t n, dataserver_relay_config_t *c)
+{
+    dataserver_relay_config_t t = *c;
+    jkv_t kv[JKV_MAX];
+    int cnt = json_object(body, n, kv, JKV_MAX), i;
+    long v;
+
+    if (cnt < 0)
+        return -1;
+    for (i = 0; i < cnt; i++) {
+        const char *k = kv[i].key, *s = kv[i].val;
+
+        if (strcmp(k, "ssid") == 0) {
+            if (!cfg_ssid_ok(s))
+                return -1;
+            strcpy(t.ssid, s);
+        } else if (strcmp(k, "password") == 0) {
+            if (!cfg_wpa_ok(s))
+                return -1;
+            strcpy(t.password, s);
+        } else if (strcmp(k, "channel") == 0) {
+            if (cfg_number(s, 0, 165, &v) != 0 || !cfg_channel_ok(v))
+                return -1;
+            t.channel = (int)v;
+        } else if (strcmp(k, "rate_mbit") == 0) {
+            if (cfg_number(s, 0, 1000, &v) != 0)
+                return -1;
+            t.rate_mbit = (unsigned)v;
+        } else if (strcmp(k, "eth_ip") == 0) {
+            if (strlen(s) >= sizeof(t.eth_ip))
+                return -1;
+            strcpy(t.eth_ip, s);
+        } else if (strcmp(k, "eth_mask") == 0) {
+            if (strlen(s) >= sizeof(t.eth_mask))
+                return -1;
+            strcpy(t.eth_mask, s);
+        } else {
+            return -1;
+        }
+    }
+    if (!cfg_net_ok(t.eth_ip, t.eth_mask))
+        return -1;
+    *c = t;
+    return 0;
+}
+
+static int rcfg_json(const dataserver_relay_config_t *c, char *buf, size_t cap)
+{
+    return snprintf(buf, cap,
+                    "{\"ssid\":\"%s\",\"password\":\"%s\",\"channel\":%d,\"rate_mbit\":%u,"
+                    "\"eth_ip\":\"%s\",\"eth_mask\":\"%s\"}",
+                    c->ssid, c->password, c->channel, c->rate_mbit, c->eth_ip, c->eth_mask);
+}
+
+static int rcfg_read_file(const char *path, dataserver_relay_config_t *c)
+{
+    char buf[512];
+    FILE *f = fopen(path, "r");
+    size_t n;
+
+    if (f == NULL)
+        return 1;
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    if (n == 0 || n >= sizeof(buf) - 1)
+        return -1;
+    buf[n] = '\0';
+    return rcfg_parse(buf, n, c) == 0 ? 0 : -1;
+}
+
+static int rcfg_save(const dataserver_relay_config_t *c)
+{
+    char buf[512], tmp[110];
+    FILE *f;
+    int n;
+
+    if (g_rcfg_file[0] == '\0')
+        return 0;
+    n = rcfg_json(c, buf, sizeof(buf));
+    if (n <= 0 || n >= (int)sizeof(buf))
+        return -1;
+    snprintf(tmp, sizeof(tmp), "%s.tmp", g_rcfg_file);
+    f = fopen(tmp, "w");
+    if (f == NULL)
+        return -1;
+    if (fwrite(buf, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        remove(tmp);
+        return -1;
+    }
+    if (fclose(f) != 0) {
+        remove(tmp);
+        return -1;
+    }
+    remove(g_rcfg_file);
+    return rename(tmp, g_rcfg_file) == 0 ? 0 : -1;
+}
+
+int dataserver_relay_config_init(const dataserver_config_t *cfg)
+{
+    dataserver_relay_config_t c = cfg->relay;
+    char tmp[110], bad[110];
+    int loaded = 0, generated = 0, promote = 0, r;
+
+    if (!__sync_bool_compare_and_swap(&g_rcfg_state, 0, 1)) {
+        while (g_rcfg_state != 2)
+            ds_sleep_ms(10);
+        return g_rcfg_valid ? 0 : -1;
+    }
+    pthread_mutex_init(&g_rcfg_lock, NULL);
+    snprintf(g_ap_ip, sizeof(g_ap_ip), "%s", cfg->relay_ap_ip != NULL ? cfg->relay_ap_ip : "192.168.169.1");
+    snprintf(g_ap_mask, sizeof(g_ap_mask), "%s", cfg->relay_ap_mask != NULL ? cfg->relay_ap_mask : "255.255.255.0");
+    g_reboot = cfg->http_reboot;
+    g_rcfg_file[0] = '\0';
+    if (cfg->http_config_file != NULL && cfg->http_config_file[0] != '\0' &&
+        strlen(cfg->http_config_file) < 90)
+        strcpy(g_rcfg_file, cfg->http_config_file);
+
+    if (!cfg_ssid_ok(c.ssid))
+        snprintf(c.ssid, sizeof(c.ssid), "ADAS_D211");
+    if (!cfg_channel_ok(c.channel))
+        c.channel = 0;
+    if (c.rate_mbit > 1000)
+        c.rate_mbit = 0;
+    if (!cfg_net_ok(c.eth_ip, c.eth_mask)) {
+        snprintf(c.eth_ip, sizeof(c.eth_ip), "192.168.1.1");
+        snprintf(c.eth_mask, sizeof(c.eth_mask), "255.255.255.0");
+    }
+    if (c.password[0] != '\0' && !cfg_wpa_ok(c.password))
+        c.password[0] = '\0';
+
+    if (g_rcfg_file[0] != '\0') {
+        snprintf(tmp, sizeof(tmp), "%s.tmp", g_rcfg_file);
+        r = rcfg_read_file(g_rcfg_file, &c);
+        if (r == 0) {
+            loaded = 1;
+        } else if (r < 0) {
+            snprintf(bad, sizeof(bad), "%s.bad", g_rcfg_file);
+            remove(bad);
+            rename(g_rcfg_file, bad);
+            ds_log("%s is not valid, kept as %s, using defaults", g_rcfg_file, bad);
+        } else if (rcfg_read_file(tmp, &c) == 0) {
+            loaded = 1;
+            promote = 1;
+            ds_log("restored the settings from %s", tmp);
+        }
+    }
+    if (c.password[0] == '\0') {
+        ds_random_text(c.password, 13);
+        generated = 1;
+    }
+    if (g_rcfg_file[0] != '\0' && (!loaded || generated || promote)) {
+        if (rcfg_save(&c) != 0)
+            ds_log("cannot write %s, the settings will not persist", g_rcfg_file);
+    }
+    if (generated)
+        ds_log("hotspot password generated: %s (change it: POST /api/config)", c.password);
+    g_rcfg = c;
+    g_rcfg_boot = c;
+    g_rcfg_valid = 1;
+    dataserver_rate_set(c.rate_mbit);
+    g_rcfg_state = 2;
+    return 0;
+}
+
+int dataserver_relay_config_get(dataserver_relay_config_t *out)
+{
+    if (g_rcfg_state != 2 || !g_rcfg_valid)
+        return -1;
+    pthread_mutex_lock(&g_rcfg_lock);
+    *out = g_rcfg;
+    pthread_mutex_unlock(&g_rcfg_lock);
+    return 0;
+}
+
+static int http_h_config(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    dataserver_relay_config_t c, boot;
+    char body[512], out[512];
+    int n, restart;
+
+    (void)cbdata;
+    if (!http_require_auth(conn))
+        return 401;
+    if (g_rcfg_state != 2 || !g_rcfg_valid)
+        return http_reply(conn, 503, "configuration unavailable");
+    if (strcmp(ri->request_method, "GET") == 0) {
+        pthread_mutex_lock(&g_rcfg_lock);
+        c = g_rcfg;
+        boot = g_rcfg_boot;
+        pthread_mutex_unlock(&g_rcfg_lock);
+    } else if (strcmp(ri->request_method, "POST") == 0) {
+        n = http_json_body(conn, body, sizeof(body));
+        if (n < 0)
+            return http_reply(conn, -n, n == -415 ? "send application/json" : "bad request");
+        pthread_mutex_lock(&g_rcfg_lock);
+        c = g_rcfg;
+        if (rcfg_parse(body, (size_t)n, &c) != 0) {
+            pthread_mutex_unlock(&g_rcfg_lock);
+            return http_reply(conn, 400,
+                              "rejected: ssid, password, channel, rate_mbit, eth_ip, eth_mask, nothing is changed");
+        }
+        if (rcfg_save(&c) != 0) {
+            pthread_mutex_unlock(&g_rcfg_lock);
+            return http_reply(conn, 500, "cannot save the settings");
+        }
+        g_rcfg = c;
+        boot = g_rcfg_boot;
+        pthread_mutex_unlock(&g_rcfg_lock);
+        dataserver_rate_set(c.rate_mbit);
+    } else {
+        return http_reply(conn, 405, "GET or POST");
+    }
+    restart = strcmp(c.ssid, boot.ssid) != 0 || strcmp(c.password, boot.password) != 0 ||
+              c.channel != boot.channel || strcmp(c.eth_ip, boot.eth_ip) != 0 ||
+              strcmp(c.eth_mask, boot.eth_mask) != 0;
+    snprintf(out, sizeof(out),
+             "{\"ssid\":\"%s\",\"channel\":%d,\"rate_mbit\":%u,\"eth_ip\":\"%s\",\"eth_mask\":\"%s\","
+             "\"ap_ip\":\"%s\",\"password_set\":true,\"reboot_required\":%s}",
+             c.ssid, c.channel, c.rate_mbit, c.eth_ip, c.eth_mask, g_ap_ip, restart ? "true" : "false");
+    return http_send_json(conn, out);
+}
+
+static int http_h_reboot(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+
+    (void)cbdata;
+    if (!http_require_auth(conn))
+        return 401;
+    if (strcmp(ri->request_method, "POST") != 0)
+        return http_reply(conn, 405, "POST only");
+    if (g_reboot == NULL)
+        return http_reply(conn, 501, "reboot is not available");
+    http_send_json(conn, "{\"ok\":true}");
+    g_reboot();
+    return 200;
+}
+
 static int http_h_auth(struct mg_connection *conn, void *cbdata)
 {
     char out[64];
@@ -1459,15 +1822,6 @@ static struct mg_connection *g_ws[WS_MAX];
 static int g_ws_max;
 static pthread_mutex_t g_ws_lock;
 static int g_ws_thread_on;
-
-static void ds_sleep_ms(unsigned ms)
-{
-#ifdef DATASERVER_RTTHREAD
-    rt_thread_mdelay(ms);
-#else
-    usleep(ms * 1000u);
-#endif
-}
 
 static int ds_cpu_percent(void)
 {
@@ -1661,6 +2015,7 @@ static int http_start(const dataserver_config_t *cfg, int files)
         opts[n++] = cfg->http_acl;
     }
     (void)ds_auth_setup(cfg);
+    (void)dataserver_relay_config_init(cfg);
     if (g_auth_ready) {
         opts[n++] = "authentication_domain";
         opts[n++] = g_auth_realm;
@@ -1686,6 +2041,8 @@ static int http_start(const dataserver_config_t *cfg, int files)
     mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
     mg_set_request_handler(g_http, "/api/auth$", http_h_auth, NULL);
     mg_set_request_handler(g_http, "/api/password$", http_h_password, NULL);
+    mg_set_request_handler(g_http, "/api/config$", http_h_config, NULL);
+    mg_set_request_handler(g_http, "/api/reboot$", http_h_reboot, NULL);
     ws_start(threads);
     if (g_ws_max > 0)
         mg_set_websocket_handler(g_http, "/ws/netmon$", ws_connect, ws_ready, ws_data, ws_close, NULL);
@@ -1745,6 +2102,18 @@ int dataserver_http_running(void)
 int dataserver_set_password(const char *pass)
 {
     (void)pass;
+    return -1;
+}
+
+int dataserver_relay_config_init(const dataserver_config_t *cfg)
+{
+    (void)cfg;
+    return -1;
+}
+
+int dataserver_relay_config_get(dataserver_relay_config_t *out)
+{
+    (void)out;
     return -1;
 }
 #endif

@@ -657,6 +657,7 @@ static int create_listen(int port)
 
 static struct mg_context *g_http;
 static int g_http_files;
+static unsigned g_http_fail;
 
 typedef struct {
     struct mg_connection *conn;
@@ -1109,7 +1110,8 @@ static int http_start(const dataserver_config_t *cfg, int files)
     mg_init_library(0);
     g_http = mg_start2(&init, &err);
     if (!g_http) {
-        ds_log("http not started: %s (code %u/%u)", errtext, err.code, err.code_sub);
+        if ((g_http_fail++ % 10) == 0)
+            ds_log("http not started: %s (code %u/%u)", errtext, err.code, err.code_sub);
         mg_exit_library();
         return -1;
     }

@@ -20919,64 +20919,9 @@ legacy_init(const char **options)
 static int
 mg_socketpair(int *sockA, int *sockB)
 {
-	int temp[2] = {-1, -1};
-	int asock = -1;
-
-	/** Default to unallocated */
 	*sockA = -1;
 	*sockB = -1;
-
-#if defined(HAVE_SOCKETPAIR)
-	int ret = socketpair(AF_UNIX, SOCK_STREAM, 0, temp);
-	if (ret == 0) {
-		*sockA = temp[0];
-		*sockB = temp[1];
-		set_close_on_exec(*sockA, NULL, NULL);
-		set_close_on_exec(*sockB, NULL, NULL);
-	}
-	(void)asock; /* not used */
-	return ret;
-#else
-	/** No socketpair() call is available, so we'll have to roll our own
-	 * implementation */
-	asock = socket(PF_INET, SOCK_STREAM, 0);
-	if (asock >= 0) {
-		struct sockaddr_in addr;
-		struct sockaddr *pa = (struct sockaddr *)&addr;
-		socklen_t addrLen = sizeof(addr);
-
-		memset(&addr, 0, sizeof(addr));
-		addr.sin_family = AF_INET;
-		addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-		addr.sin_port = 0;
-
-		if ((bind(asock, pa, sizeof(addr)) == 0)
-		    && (getsockname(asock, pa, &addrLen) == 0)
-		    && (listen(asock, 1) == 0)) {
-			temp[0] = socket(PF_INET, SOCK_STREAM, 0);
-			if ((temp[0] >= 0) && (connect(temp[0], pa, sizeof(addr)) == 0)) {
-				temp[1] = accept(asock, pa, &addrLen);
-				if (temp[1] >= 0) {
-					closesocket(asock);
-					*sockA = temp[0];
-					*sockB = temp[1];
-					set_close_on_exec(*sockA, NULL, NULL);
-					set_close_on_exec(*sockB, NULL, NULL);
-					return 0; /* success! */
-				}
-			}
-		}
-	}
-
-	/* Cleanup */
-	if (asock >= 0)
-		closesocket(asock);
-	if (temp[0] >= 0)
-		closesocket(temp[0]);
-	if (temp[1] >= 0)
-		closesocket(temp[1]);
-	return -1; /* fail! */
-#endif
+	return 0;
 }
 
 static int
@@ -21093,29 +21038,48 @@ mg_start2(struct mg_init_data *init, struct mg_error_data *error)
 #endif
 	pthread_setspecific(sTlsKey, &tls);
 
-	ok = (0 == pthread_mutex_init(&ctx->thread_mutex, &pthread_mutex_attr));
+	int sync_step = 0;
+
+	if (0 != pthread_mutex_init(&ctx->thread_mutex, &pthread_mutex_attr)) {
+		sync_step = 1;
+	}
 #if !defined(ALTERNATIVE_QUEUE)
-	ok &= (0 == pthread_cond_init(&ctx->sq_empty, NULL));
-	ok &= (0 == pthread_cond_init(&ctx->sq_full, NULL));
+	if (!sync_step && (0 != pthread_cond_init(&ctx->sq_empty, NULL))) {
+		sync_step = 2;
+	}
+	if (!sync_step && (0 != pthread_cond_init(&ctx->sq_full, NULL))) {
+		sync_step = 3;
+	}
 	ctx->sq_blocked = 0;
 #endif
-	ok &= (0 == pthread_mutex_init(&ctx->nonce_mutex, &pthread_mutex_attr));
+	if (!sync_step
+	    && (0 != pthread_mutex_init(&ctx->nonce_mutex, &pthread_mutex_attr))) {
+		sync_step = 4;
+	}
 #if defined(USE_LUA)
-	ok &= (0 == pthread_mutex_init(&ctx->lua_bg_mutex, &pthread_mutex_attr));
+	if (!sync_step
+	    && (0 != pthread_mutex_init(&ctx->lua_bg_mutex, &pthread_mutex_attr))) {
+		sync_step = 5;
+	}
 #endif
-
-	/** mg_stop() will close the user_shutdown_notification_socket, and that
-	 * will cause poll() to return immediately in the master-thread, so that
-	 * mg_stop() can also return immediately.
-	 */
-	ok &= (0
-	       == mg_socketpair(&ctx->user_shutdown_notification_socket,
-	                        &ctx->thread_shutdown_notification_socket));
+	if (!sync_step
+	    && (0 != mg_socketpair(&ctx->user_shutdown_notification_socket,
+	                           &ctx->thread_shutdown_notification_socket))) {
+		sync_step = 6;
+	}
+	ok = (sync_step == 0);
 
 	if (!ok) {
 		unsigned error_id = (unsigned)ERRNO;
-		const char *err_msg =
-		    "Cannot initialize thread synchronization objects";
+		char err_msg[96];
+
+		mg_snprintf(NULL,
+		            NULL,
+		            err_msg,
+		            sizeof(err_msg),
+		            "Cannot initialize thread synchronization objects (step %d, errno %u)",
+		            sync_step,
+		            error_id);
 		/* Fatal error - abort start. However, this situation should never
 		 * occur in practice. */
 

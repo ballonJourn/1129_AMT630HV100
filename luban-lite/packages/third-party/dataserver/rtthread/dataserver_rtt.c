@@ -51,8 +51,53 @@ static int dataserver_service_running(void)
     return 1;
 }
 
-static int dataserver_start_default(void)
+#if defined(DATASERVER_HTTP) && !defined(DATASERVER_FILE_SERVER)
+static volatile int s_http_boot_active;
+
+static int dataserver_http_start_once(void)
 {
+    dataserver_config_t web;
+
+    if (dataserver_http_running())
+        return 0;
+    memset(&web, 0, sizeof(web));
+    web.http_port = DATASERVER_HTTP_PORT;
+    web.http_threads = DATASERVER_HTTP_THREADS;
+    return dataserver_http_start(&web, 0);
+}
+
+static void dataserver_http_boot_entry(void *arg)
+{
+    int tries;
+
+    (void)arg;
+    for (tries = 0; tries < 60; tries++)
+    {
+        if (dataserver_http_start_once() == 0)
+            break;
+        rt_thread_mdelay(1000);
+    }
+    if (!dataserver_http_running())
+        rt_kprintf("dataserver: http port %d not started\n", DATASERVER_HTTP_PORT);
+    s_http_boot_active = 0;
+}
+
+static void dataserver_http_boot(void)
+{
+    rt_thread_t t;
+
+    if (s_http_boot_active || dataserver_http_running())
+        return;
+    s_http_boot_active = 1;
+    t = rt_thread_create("dsweb", dataserver_http_boot_entry, RT_NULL, 4096, 20, 10);
+    if (t == RT_NULL || rt_thread_startup(t) != RT_EOK)
+        s_http_boot_active = 0;
+}
+#endif
+
+static int dataserver_start_services(int background)
+{
+    (void)background;
 #ifdef DATASERVER_FILE_SERVER
     if (!dataserver_running())
     {
@@ -82,32 +127,30 @@ static int dataserver_start_default(void)
     }
 #endif
 #if defined(DATASERVER_HTTP) && !defined(DATASERVER_FILE_SERVER)
-    if (!dataserver_http_running())
+    if (background)
     {
-        dataserver_config_t web;
-        int tries;
-
-        memset(&web, 0, sizeof(web));
-        web.http_port = DATASERVER_HTTP_PORT;
-        web.http_threads = DATASERVER_HTTP_THREADS;
-        for (tries = 0; tries < 3; tries++)
-        {
-            if (dataserver_http_start(&web, 0) == 0)
-                break;
-            rt_thread_mdelay(500);
-        }
-        if (tries == 3)
-        {
-            rt_kprintf("dataserver: http port %d not started\n", DATASERVER_HTTP_PORT);
-            return -1;
-        }
+        dataserver_http_boot();
+    }
+    else if (s_http_boot_active)
+    {
+        rt_kprintf("dataserver: http start in progress\n");
+    }
+    else if (dataserver_http_start_once() != 0)
+    {
+        rt_kprintf("dataserver: http port %d not started\n", DATASERVER_HTTP_PORT);
+        return -1;
     }
 #endif
     return 0;
 }
 
+static int dataserver_autostart(void)
+{
+    return dataserver_start_services(1);
+}
+
 #ifdef DATASERVER_AUTOSTART
-INIT_APP_EXPORT(dataserver_start_default);
+INIT_APP_EXPORT(dataserver_autostart);
 #endif
 
 static int dataserver(int argc, char **argv)
@@ -119,7 +162,7 @@ static int dataserver(int argc, char **argv)
     if (argc >= 2 && strcmp(argv[1], "start") == 0) {
         if (dataserver_service_running())
             rt_kprintf("dataserver: already running\n");
-        else if (dataserver_start_default() != 0)
+        else if (dataserver_start_services(0) != 0)
             rt_kprintf("dataserver: start failed\n");
         else
             rt_kprintf("dataserver: started\n");

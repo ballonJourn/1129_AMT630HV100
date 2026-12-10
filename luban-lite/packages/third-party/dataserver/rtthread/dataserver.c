@@ -1069,6 +1069,29 @@ static int http_start(const dataserver_config_t *cfg)
     ds_log("http port %d, %d threads, root %s", cfg->http_port, threads, S.root);
     return 0;
 }
+
+static void *http_thread(void *arg)
+{
+    return (void *)(intptr_t)http_start((const dataserver_config_t *)arg);
+}
+
+static int http_start_in_thread(const dataserver_config_t *cfg)
+{
+    pthread_attr_t attr;
+    pthread_t t;
+    void *res = (void *)(intptr_t)-1;
+    size_t stack = 16384;
+
+#ifndef DATASERVER_RTTHREAD
+    stack = 512 * 1024;
+#endif
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, stack);
+    if (pthread_create(&t, &attr, http_thread, (void *)cfg) == 0)
+        pthread_join(t, &res);
+    pthread_attr_destroy(&attr);
+    return (int)(intptr_t)res;
+}
 #endif
 
 int dataserver_start(const dataserver_config_t *cfg)
@@ -1134,7 +1157,7 @@ int dataserver_start(const dataserver_config_t *cfg)
     ds_log("port %d, %d workers, queue %d, block %d, root %s",
            S.cfg.port, i, S.cfg.queue_size, S.cfg.block_size, S.root);
 #ifdef DATASERVER_HTTP
-    if (S.cfg.http_port > 0 && http_start(&S.cfg) != 0)
+    if (S.cfg.http_port > 0 && http_start_in_thread(&S.cfg) != 0)
         ds_log("http port %d not started", S.cfg.http_port);
 #endif
     return 0;

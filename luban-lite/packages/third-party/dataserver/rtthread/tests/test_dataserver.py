@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+import filecmp
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RTT = os.path.dirname(HERE)
+HOST = os.path.join(RTT, "host")
+sys.path.insert(0, RTT)
+
+import remote_client
+
+SERVER = os.path.join(HOST, "dataserver_c")
+CPP_CLIENT = os.path.join(HOST, "remoteClient")
+BLOCK = 512
+POOL = 2
+QUEUE = 3
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+def tree_files(root):
+    out = []
+    for d, _dirs, files in os.walk(root):
+        for f in files:
+            out.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
+    return sorted(out)
+
+class DataServerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not (os.path.exists(SERVER) and os.path.exists(CPP_CLIENT)):
+            subprocess.check_call(["make", "-C", HOST])
+        cls.work = tempfile.mkdtemp(prefix="ds_")
+        cls.root = os.path.join(cls.work, "root")
+        cls.make_tree(cls.root)
+        cls.port = free_port()
+        cls.proc = subprocess.Popen(
+            [SERVER, "-p", str(cls.port), "-s", str(POOL), "-q", str(QUEUE),
+             "-b", str(BLOCK), "-r", cls.root],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        line = cls.proc.stdout.readline()
+        if not line.startswith("READY"):
+            raise RuntimeError("server did not start: " + cls.proc.stderr.read())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+        log = cls.proc.stderr.read()
+        cls.proc.stdout.close()
+        cls.proc.stderr.close()
+        shutil.rmtree(cls.work, ignore_errors=True)
+        for marker in ("Sanitizer", "runtime error:"):
+            if marker in log:
+                raise AssertionError("server reported a sanitizer issue:\n" + log)
+
+    @staticmethod
+    def make_tree(root):
+        def put(rel, n):
+            p = os.path.join(root, *rel.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(os.urandom(n))
+        for n in (0, 1, BLOCK - 1, BLOCK, BLOCK + 1, BLOCK // 2, 2 * BLOCK, 7 * BLOCK + 3, 250_000):
+            put("log/f_%d.bin" % n, n)
+        put("log/2026-11-05/clip_a.bin", 33_333)
+        put("log/2026-11-05/deep/er/than/that.bin", 1234)
+        put("calib/front/cam0.yaml", 40)
+        put("calib/rear/cam1.yaml", 41)
+        for i in range(25):
+            put("event/burst/e_%02d.bin" % i, 3000 + i)
+        os.makedirs(os.path.join(root, "empty"), exist_ok=True)
+
+    def out_dir(self):
+        d = tempfile.mkdtemp(prefix="out_", dir=self.work)
+        return d
+
+    def assert_same_tree(self, rel, out):
+        src = os.path.join(self.root, rel)
+        got = os.path.join(out, rel)
+        self.assertEqual(tree_files(src), tree_files(got))
+        for f in tree_files(src):
+            self.assertTrue(filecmp.cmp(os.path.join(src, f), os.path.join(got, f), shallow=False), f)
+
+    def run_cpp(self, directory, cwd, timeout=60):
+        return subprocess.run([CPP_CLIENT, "-i", "127.0.0.1", "-p", str(self.port), "-d", directory],
+                              cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+    def test_upstream_cpp_client_edge_sizes(self):
+        out = self.out_dir()
+        r = self.run_cpp("log", out)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assert_same_tree("log", os.path.join(out, "results"))
+
+    def test_python_client_edge_sizes(self):
+        out = self.out_dir()
+        files = remote_client.fetch("127.0.0.1", self.port, "log", out, verbose=False)
+        self.assertEqual(len(files), len(tree_files(os.path.join(self.root, "log"))))
+        self.assert_same_tree("log", out)
+
+    def test_python_cli(self):
+        out = self.out_dir()
+        r = subprocess.run([sys.executable, os.path.join(RTT, "remote_client.py"), "-i", "127.0.0.1",
+                            "-p", str(self.port), "-d", "calib", "-o", out, "-q"],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("2 files", r.stdout)
+        self.assert_same_tree("calib", out)
+
+    def test_subdirectory_request(self):
+        out = self.out_dir()
+        remote_client.fetch("127.0.0.1", self.port, "log/2026-11-05", out, verbose=False)
+        self.assert_same_tree("log/2026-11-05", out)
+
+    def test_block_size_announced(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            (block,) = struct.unpack("<i", remote_client.read_data(s, 4))
+            self.assertEqual(block, BLOCK)
+
+    def test_empty_and_missing_dirs_return(self):
+        for d in ("empty", "does/not/exist"):
+            out = self.out_dir()
+            t0 = time.time()
+            self.assertEqual(remote_client.fetch("127.0.0.1", self.port, d, out, verbose=False), [])
+            self.assertLess(time.time() - t0, 5, d)
+            r = self.run_cpp(d, out, timeout=10)
+            self.assertEqual(r.returncode, 0, d)
+
+    def test_traversal_rejected(self):
+        secret = os.path.join(self.work, "secret.txt")
+        with open(secret, "w") as f:
+            f.write("not for clients")
+        for d in ("..", "../root/..", "log/../..", "/../.."):
+            out = self.out_dir()
+            self.assertEqual(remote_client.fetch("127.0.0.1", self.port, d, out, verbose=False), [], d)
+            self.assertEqual(tree_files(out), [], d)
+
+    def test_absolute_request_is_relative_to_root(self):
+        out = self.out_dir()
+        remote_client.fetch("127.0.0.1", self.port, "/calib", out, verbose=False)
+        self.assert_same_tree("calib", out)
+
+    def test_parallel_clients_small_queue(self):
+        errors = []
+
+        def job(i):
+            try:
+                out = os.path.join(self.work, "par_%d" % i)
+                if i % 2:
+                    r = self.run_cpp("event", self.out_dir_for(out))
+                    if r.returncode:
+                        errors.append("cpp %d rc %d" % (i, r.returncode))
+                    self.assert_same_tree("event", os.path.join(out, "results"))
+                else:
+                    remote_client.fetch("127.0.0.1", self.port, "event", out, verbose=False)
+                    self.assert_same_tree("event", out)
+            except Exception as e:
+                errors.append("%d: %r" % (i, e))
+
+        threads = [threading.Thread(target=job, args=(i,)) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(120)
+        self.assertEqual(errors, [])
+
+    @staticmethod
+    def out_dir_for(path):
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def test_client_disconnect_mid_transfer(self):
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=10)
+        remote_client.read_data(s, 4)
+        remote_client.send_data(s, b"log" + b"\x00" * 509)
+        remote_client.read_data(s, 512)
+        s.close()
+        time.sleep(0.5)
+        out = self.out_dir()
+        remote_client.fetch("127.0.0.1", self.port, "log", out, verbose=False)
+        self.assert_same_tree("log", out)
+        self.assertIsNone(self.proc.poll(), "server died")
+
+    def test_garbage_ack_closes_only_that_client(self):
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=10)
+        recv = remote_client.recv_exact(s, 4)
+        self.assertEqual(len(recv), 4)
+        s.sendall(b"XXXX")
+        s.settimeout(5)
+        self.assertEqual(s.recv(1), b"")
+        s.close()
+        out = self.out_dir()
+        remote_client.fetch("127.0.0.1", self.port, "calib", out, verbose=False)
+        self.assert_same_tree("calib", out)
+
+    def test_many_sequential_requests(self):
+        for i in range(30):
+            out = self.out_dir()
+            remote_client.fetch("127.0.0.1", self.port, "calib", out, verbose=False)
+            self.assert_same_tree("calib", out)
+        self.assertIsNone(self.proc.poll())
+
+
+class HttpTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+        cls.base = tempfile.mkdtemp(prefix="dsh_")
+        cls.root = os.path.join(cls.base, "adas")
+        for d in ("sub/deep", "empty_dir", "\u65e5\u5fd7"):
+            os.makedirs(os.path.join(cls.root, d))
+        cls.big = os.urandom(300000)
+        cls.files = {
+            "a.bin": cls.big,
+            "empty.bin": b"",
+            "sub/deep/x.log": b"line1\nline2\n",
+            "\u65e5\u5fd7/\u4e8b\u4ef6.bin": b"\x00\x01\x02" * 100,
+            'we"ird name.txt': b"quoted",
+        }
+        for rel, data in cls.files.items():
+            with open(os.path.join(cls.root, rel), "wb") as f:
+                f.write(data)
+        with open(os.path.join(cls.base, "secret.txt"), "wb") as f:
+            f.write(b"outside the root")
+        cls.http_port = free_port()
+        cls.proc = subprocess.Popen(
+            [SERVER, "-p", str(free_port()), "-r", cls.root, "-H", str(cls.http_port)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if not cls.proc.stdout.readline().startswith("READY"):
+            raise RuntimeError("server did not start: " + cls.proc.stderr.read())
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", cls.http_port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+        log = cls.proc.stderr.read()
+        cls.proc.stdout.close()
+        cls.proc.stderr.close()
+        shutil.rmtree(cls.base, ignore_errors=True)
+        for marker in ("Sanitizer", "runtime error:"):
+            if marker in log:
+                raise AssertionError("server reported a sanitizer issue:\n" + log)
+
+    def req(self, method, path, headers=None, conn=None):
+        c = conn or http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        c.request(method, path, headers=headers or {})
+        r = c.getresponse()
+        body = r.read()
+        if conn is None:
+            c.close()
+        return r, body
+
+    def test_index(self):
+        r, body = self.req("GET", "/")
+        self.assertEqual(r.status, 200)
+        self.assertIn("files", json.loads(body))
+
+    def test_list_recursive_matches_disk(self):
+        r, body = self.req("GET", "/api/list?dir=")
+        self.assertEqual(r.status, 200)
+        data = json.loads(body.decode("utf-8"))
+        self.assertEqual({e["path"]: e["size"] for e in data["files"]},
+                         {k: len(v) for k, v in self.files.items()})
+        self.assertEqual(data["skipped"], 0)
+
+    def test_list_subdirectory_and_missing(self):
+        r, body = self.req("GET", "/api/list?dir=sub")
+        self.assertEqual([e["path"] for e in json.loads(body)["files"]], ["sub/deep/x.log"])
+        r, body = self.req("GET", "/api/list?dir=empty_dir")
+        self.assertEqual((r.status, json.loads(body)["files"]), (200, []))
+        for q in ("nope", "a.bin"):
+            r, _ = self.req("GET", "/api/list?dir=" + q)
+            self.assertEqual(r.status, 404, q)
+
+    def test_list_rejects_traversal(self):
+        for q in ("..", "../", "sub/../..", "%2e%2e", "sub/%2e%2e/%2e%2e", "/../", "sub\\x"):
+            r, body = self.req("GET", "/api/list?dir=" + q)
+            self.assertIn(r.status, (400, 404), q)
+            self.assertNotIn(b"secret", body)
+
+    def test_download_full_unicode_empty(self):
+        r, body = self.req("GET", "/files/a.bin")
+        self.assertEqual((r.status, body), (200, self.big))
+        self.assertEqual(int(r.getheader("Content-Length")), len(self.big))
+        r, body = self.req("GET", "/files/%E6%97%A5%E5%BF%97/%E4%BA%8B%E4%BB%B6.bin")
+        self.assertEqual((r.status, body), (200, b"\x00\x01\x02" * 100))
+        r, body = self.req("GET", "/files/we%22ird%20name.txt")
+        self.assertEqual((r.status, body), (200, b"quoted"))
+        r, body = self.req("GET", "/files/empty.bin")
+        self.assertEqual((r.status, body), (200, b""))
+
+    def test_range_requests(self):
+        n = len(self.big)
+        r, body = self.req("GET", "/files/a.bin", {"Range": "bytes=1000-1999"})
+        self.assertEqual((r.status, body), (206, self.big[1000:2000]))
+        self.assertEqual(r.getheader("Content-Range"), "bytes 1000-1999/%d" % n)
+        r, body = self.req("GET", "/files/a.bin", {"Range": "bytes=%d-" % (n - 10)})
+        self.assertEqual((r.status, body), (206, self.big[-10:]))
+        r, body = self.req("GET", "/files/a.bin", {"Range": "bytes=-25"})
+        self.assertEqual((r.status, body), (206, self.big[-25:]))
+        r, body = self.req("GET", "/files/a.bin", {"Range": "bytes=299990-999999"})
+        self.assertEqual((r.status, body), (206, self.big[299990:]))
+        self.assertEqual(int(r.getheader("Content-Length")), len(body))
+        for h in ({"Range": "bytes=5-2"}, {"Range": "bytes=0-1,5-9"},
+                  {"Range": "bytes=10-19", "If-Range": '"nomatch"'}):
+            r, body = self.req("GET", "/files/a.bin", h)
+            self.assertEqual((r.status, body), (200, self.big), h)
+        r, _ = self.req("GET", "/files/a.bin", {"Range": "bytes=%d-" % n})
+        self.assertEqual(r.status, 416)
+        self.assertEqual(r.getheader("Content-Range"), "bytes */%d" % n)
+        r, _ = self.req("GET", "/files/empty.bin", {"Range": "bytes=0-"})
+        self.assertEqual(r.status, 416)
+
+    def test_head(self):
+        r, body = self.req("HEAD", "/files/a.bin")
+        self.assertEqual((r.status, body), (200, b""))
+        self.assertEqual(int(r.getheader("Content-Length")), len(self.big))
+
+    def test_unknown_routes_and_methods(self):
+        for path in ("/files/nope.bin", "/files/sub", "/files/", "/files", "/etc/passwd", "/index.html"):
+            r, body = self.req("GET", path)
+            self.assertEqual(r.status, 404, path)
+            self.assertNotIn(b"root:", body)
+        for m, path in (("POST", "/files/a.bin"), ("DELETE", "/files/a.bin"), ("POST", "/api/list?dir=")):
+            r, _ = self.req(m, path)
+            self.assertEqual(r.status, 405, (m, path))
+
+    def test_download_rejects_traversal(self):
+        for path in ("/files/../secret.txt", "/files/sub/../../secret.txt", "/files/%2e%2e/secret.txt",
+                     "/files/%2e%2e%2fsecret.txt", "/files/..%2fsecret.txt", "/files/sub/..%5c..%5csecret.txt",
+                     "/files/./a.bin/../../secret.txt", "//files/../secret.txt"):
+            r, body = self.req("GET", path)
+            self.assertNotEqual(body, b"outside the root", path)
+            self.assertIn(r.status, (301, 400, 403, 404), path)
+
+    def test_keep_alive_after_chunked_list(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        try:
+            for _ in range(3):
+                r, body = self.req("GET", "/api/list?dir=", conn=c)
+                self.assertEqual(r.status, 200)
+                json.loads(body)
+                r, body = self.req("GET", "/files/sub/deep/x.log", conn=c)
+                self.assertEqual(body, b"line1\nline2\n")
+        finally:
+            c.close()
+
+    def test_netmon_endpoint(self):
+        r, body = self.req("GET", "/api/netmon")
+        self.assertEqual(r.status, 200)
+        self.assertIn("v", json.loads(body))
+
+    def test_stats(self):
+        r, body = self.req("GET", "/api/stats")
+        self.assertEqual(r.status, 200)
+        data = json.loads(body)
+        self.assertEqual(set(data), {"dataserver", "http"})
+        self.assertIn("files_sent", data["dataserver"])
+
+    def test_parallel_downloads(self):
+        want = hashlib.sha256(self.big).hexdigest()
+        results = []
+
+        def worker():
+            r, body = self.req("GET", "/files/a.bin")
+            results.append((r.status, hashlib.sha256(body).hexdigest()))
+
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(30)
+        self.assertEqual(results, [(200, want)] * 8)
+
+    def test_deep_tree_and_bad_names_are_skipped_and_counted(self):
+        base = tempfile.mkdtemp(prefix="dsh_lim_")
+        try:
+            deep = os.path.join(base, *["d"] * 10)
+            os.makedirs(deep)
+            for name, data in ((os.path.join(deep, "too_deep.bin"), b"x"),
+                               (os.path.join(base, "ok.bin"), b"ok"),
+                               (os.path.join(base, "bad\\name.bin"), b"x"),
+                               (os.path.join(os.fsencode(base), b"latin\xe9.bin"), b"x")):
+                with open(name, "wb") as f:
+                    f.write(data)
+            port = free_port()
+            p = subprocess.Popen([SERVER, "-p", str(free_port()), "-r", base, "-H", str(port)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            try:
+                p.stdout.readline()
+                time.sleep(0.2)
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                c.request("GET", "/api/list?dir=")
+                data = json.loads(c.getresponse().read())
+                c.close()
+                self.assertEqual([e["path"] for e in data["files"]], ["ok.bin"])
+                self.assertGreaterEqual(data["skipped"], 3)
+            finally:
+                p.terminate()
+                p.wait(5)
+                p.stdout.close()
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+    def test_busy_http_port_does_not_stop_the_block_protocol(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        base = tempfile.mkdtemp(prefix="dsh_busy_")
+        try:
+            p = subprocess.Popen([SERVER, "-p", str(free_port()), "-r", base, "-H", str(s.getsockname()[1])],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                self.assertTrue(p.stdout.readline().startswith("READY"))
+            finally:
+                p.terminate()
+                p.wait(5)
+                err = p.stderr.read()
+                p.stdout.close()
+                p.stderr.close()
+            self.assertIn("not started", err)
+            self.assertIn("http not started:", err)
+        finally:
+            s.close()
+            shutil.rmtree(base, ignore_errors=True)
+
+
+class HttpRelayTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+        cls.base = tempfile.mkdtemp(prefix="dsr_")
+        cls.root = os.path.join(cls.base, "adas")
+        os.makedirs(cls.root)
+        with open(os.path.join(cls.root, "secret.bin"), "wb") as f:
+            f.write(b"must not be served")
+        cls.http_port = free_port()
+        cls.stat_port = free_port()
+        cls.proc = subprocess.Popen(
+            [SERVER, "-p", str(free_port()), "-r", cls.root, "-H", str(cls.http_port),
+             "-S", str(cls.stat_port), "-L", "-R"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if not cls.proc.stdout.readline().startswith("READY"):
+            raise RuntimeError("server did not start: " + cls.proc.stderr.read())
+        for port in (cls.http_port, cls.stat_port):
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+        log = cls.proc.stderr.read()
+        cls.proc.stdout.close()
+        cls.proc.stderr.close()
+        shutil.rmtree(cls.base, ignore_errors=True)
+        for marker in ("Sanitizer", "runtime error:"):
+            if marker in log:
+                raise AssertionError("server reported a sanitizer issue:\n" + log)
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        c.request("GET", path)
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        return r, body
+
+    def test_index_says_relay_and_lists_no_file_routes(self):
+        r, body = self.get("/")
+        self.assertEqual(r.status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["mode"], "relay")
+        self.assertNotIn("files", data)
+        self.assertNotIn("list", data)
+
+    def test_file_routes_do_not_exist(self):
+        for path in ("/api/list?dir=", "/files/secret.bin", "/files/", "/secret.bin"):
+            r, body = self.get(path)
+            self.assertEqual(r.status, 404, path)
+            self.assertNotIn(b"must not be served", body)
+
+    def test_stats_has_zero_file_server_counters(self):
+        r, body = self.get("/api/stats")
+        self.assertEqual(r.status, 200)
+        data = json.loads(body)
+        self.assertEqual(set(data), {"dataserver", "http"})
+        self.assertEqual(data["dataserver"]["files_sent"], 0)
+        self.assertEqual(data["dataserver"]["bytes_sent"], 0)
+
+    def test_netmon_matches_the_stats_port(self):
+        r, body = self.get("/api/netmon")
+        self.assertEqual(r.status, 200)
+        web = json.loads(body)
+        with socket.create_connection(("127.0.0.1", self.stat_port), timeout=5) as s:
+            raw = b""
+            while not raw.endswith(b"\n"):
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                raw += chunk
+        port = json.loads(raw)
+        self.assertEqual(set(web), set(port))
+        self.assertEqual(web["v"], port["v"])
+        self.assertGreater(len(web.get("ifs", web.get("interfaces", []))), 0)
+
+
+class HeapAlignmentTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c_misalign"], stdout=subprocess.DEVNULL)
+        cls.binary = os.path.join(HOST, "dataserver_c_misalign")
+
+    def serve(self, args, root, client):
+        proc = subprocess.Popen([self.binary] + args, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertTrue(proc.stdout.readline().startswith("READY"))
+            time.sleep(0.5)
+            client()
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+        err = proc.stderr.read()
+        proc.stdout.close()
+        proc.stderr.close()
+        self.assertNotIn("misaligned", err)
+        self.assertNotIn("runtime error", err)
+
+    def test_relay_mode_on_a_heap_aligned_to_four_bytes(self):
+        base = tempfile.mkdtemp(prefix="dsa_")
+        hp, sp = free_port(), free_port()
+
+        def client():
+            for path in ("/", "/api/stats", "/api/netmon"):
+                c = http.client.HTTPConnection("127.0.0.1", hp, timeout=10)
+                c.request("GET", path)
+                self.assertEqual(c.getresponse().status, 200, path)
+                c.close()
+
+        try:
+            self.serve(["-p", str(free_port()), "-r", base, "-H", str(hp), "-S", str(sp), "-L", "-R"],
+                       base, client)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+    def test_file_server_on_a_heap_aligned_to_four_bytes(self):
+        base = tempfile.mkdtemp(prefix="dsa_")
+        os.makedirs(os.path.join(base, "sub"))
+        for rel, n in (("a.bin", 70000), ("sub/b.bin", 5000)):
+            with open(os.path.join(base, *rel.split("/")), "wb") as f:
+                f.write(os.urandom(n))
+        port, hp = free_port(), free_port()
+
+        def client():
+            out = tempfile.mkdtemp(prefix="dsa_out_")
+            try:
+                remote_client.fetch("127.0.0.1", port, "", out, verbose=False)
+                self.assertEqual(tree_files(out), ["a.bin", "sub/b.bin"])
+            finally:
+                shutil.rmtree(out, ignore_errors=True)
+            c = http.client.HTTPConnection("127.0.0.1", hp, timeout=10)
+            c.request("GET", "/files/a.bin")
+            r = c.getresponse()
+            self.assertEqual((r.status, len(r.read())), (200, 70000))
+            c.close()
+
+        try:
+            self.serve(["-p", str(port), "-r", base, "-H", str(hp)], base, client)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,146 @@
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "dataserver.h"
+#include "dsstat.h"
+
+static int proc_snapshot(netmon_if_t *out, int max)
+{
+    FILE *f = fopen("/proc/net/dev", "r");
+    char line[512];
+    int n = 0;
+
+    if (f == NULL)
+        return 0;
+    while (n < max && fgets(line, sizeof(line), f)) {
+        char *colon = strchr(line, ':'), *name = line;
+        unsigned long long v[16];
+        if (colon == NULL)
+            continue;
+        *colon = '\0';
+        while (*name == ' ')
+            name++;
+        if (sscanf(colon + 1, "%llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu",
+                   &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11]) != 12)
+            continue;
+        memset(&out[n], 0, sizeof(out[n]));
+        {
+            size_t k;
+            for (k = 0; k + 1 < sizeof(out[n].name) && name[k]; k++)
+                out[n].name[k] = name[k];
+        }
+        if (strcmp(name, "lo") == 0) {
+            out[n].ip[0] = 127; out[n].ip[3] = 1;
+        }
+        out[n].up = 1;
+        out[n].rx_bytes = (uint32_t)v[0];
+        out[n].rx_pkts  = (uint32_t)v[1];
+        out[n].tx_bytes = (uint32_t)v[8];
+        out[n].tx_pkts  = (uint32_t)v[9];
+        out[n].rx_dropped = (uint32_t)v[3];
+        out[n].tx_errors  = (uint32_t)(v[10] + v[11]);
+        n++;
+    }
+    fclose(f);
+    return n;
+}
+
+static void sim_lwip(netmon_lwip_t *o)
+{
+    memset(o, 0, sizeof(*o));
+    o->stats = 1;
+    o->ip_drop = 11; o->ip_rterr = 12; o->ip_chkerr = 13; o->ip_lenerr = 14; o->ip_memerr = 15;
+    o->link_drop = 21; o->link_memerr = 22; o->link_chkerr = 23; o->link_lenerr = 24;
+    o->pbuf_err = 31; o->pbuf_used = 32; o->pbuf_max = 33;
+    o->inpkt_err = 41; o->inpkt_used = 42; o->inpkt_max = 43;
+    o->pbuf_pool_size = 64; o->inpkt_pool_size = 128; o->mbox_size = 8;
+}
+
+#ifdef HEAP4
+void *__real_malloc(size_t n);
+void __real_free(void *p);
+
+void *__wrap_malloc(size_t n)
+{
+    unsigned char *r = (unsigned char *)__real_malloc(n + 16);
+
+    if (r == NULL)
+        return NULL;
+    *(size_t *)r = n;
+    return r + 12;
+}
+
+void __wrap_free(void *p)
+{
+    if (p != NULL)
+        __real_free((unsigned char *)p - 12);
+}
+
+void *__wrap_calloc(size_t a, size_t b)
+{
+    void *p = __wrap_malloc(a * b);
+
+    if (p != NULL)
+        memset(p, 0, a * b);
+    return p;
+}
+
+void *__wrap_realloc(void *p, size_t n)
+{
+    void *q;
+    size_t old;
+
+    if (p == NULL)
+        return __wrap_malloc(n);
+    old = *(size_t *)((unsigned char *)p - 12);
+    q = __wrap_malloc(n);
+    if (q != NULL) {
+        memcpy(q, p, old < n ? old : n);
+        __wrap_free(p);
+    }
+    return q;
+}
+#endif
+
+int main(int argc, char **argv)
+{
+    int sim = 0, relay = 0;
+    dataserver_config_t cfg;
+    int i, stat_port = 0;
+
+    dataserver_default_config(&cfg);
+    cfg.root = ".";
+    for (i = 1; i < argc; i += 2) {
+        if (strcmp(argv[i], "-L") == 0) { sim = 1; i--; continue; }
+        if (strcmp(argv[i], "-R") == 0) { relay = 1; i--; continue; }
+        if (i + 1 >= argc) { fprintf(stderr, "missing value for %s\n", argv[i]); return 2; }
+        if (strcmp(argv[i], "-p") == 0)      cfg.port = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-s") == 0) cfg.thread_pool_size = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-q") == 0) cfg.queue_size = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-b") == 0) cfg.block_size = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-r") == 0) cfg.root = argv[i + 1];
+        else if (strcmp(argv[i], "-S") == 0) stat_port = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-H") == 0) cfg.http_port = atoi(argv[i + 1]);
+        else {
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-L] [-R]\n", argv[0]);
+            return 2;
+        }
+    }
+    signal(SIGPIPE, SIG_IGN);
+    if (relay) {
+        if (cfg.http_port <= 0 || dataserver_http_start(&cfg, 0) != 0)
+            return 1;
+    } else if (dataserver_start(&cfg) != 0) {
+        return 1;
+    }
+    if (stat_port > 0 && dsstat_start(stat_port, proc_snapshot, NULL, sim ? sim_lwip : NULL) != 0)
+        return 1;
+    printf("READY %d\n", cfg.port);
+    fflush(stdout);
+    for (;;)
+        pause();
+    return 0;
+}

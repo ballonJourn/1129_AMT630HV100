@@ -1,0 +1,55 @@
+################################################################################
+#
+# d211adasweb
+#
+################################################################################
+
+D211ADASWEB_VERSION = 1.12
+D211ADASWEB_SITE = http://github.com/d211adasweb/d211adasweb/tarball/v$(D211ADASWEB_VERSION)
+D211ADASWEB_LICENSE = MIT
+D211ADASWEB_LICENSE_FILES = LICENSE.md
+
+D211ADASWEB_CONF_OPT = TARGET_OS=LINUX
+D211ADASWEB_COPT = $(TARGET_CFLAGS) -DHAVE_POSIX_FALLOCATE=0
+D211ADASWEB_LDFLAGS = $(TARGET_LDFLAGS)
+D211ADASWEB_SYSCONFDIR = /etc
+D211ADASWEB_HTMLDIR = /var/www
+
+ifneq ($(BR2_LARGEFILE),y)
+	D211ADASWEB_COPT += -DSQLITE_DISABLE_LFS
+endif
+
+ifeq ($(BR2_INET_IPV6),y)
+	D211ADASWEB_CONF_OPT += WITH_IPV6=1
+endif
+
+ifeq ($(BR2_D211ADASWEB_WITH_LUA),y)
+	D211ADASWEB_CONF_OPT += WITH_LUA=1
+endif
+
+ifeq ($(BR2_PACKAGE_OPENSSL),y)
+	D211ADASWEB_COPT += -DNO_SSL_DL -lcrypt -lssl
+	D211ADASWEB_DEPENDENCIES += openssl
+else
+	D211ADASWEB_COPT += -DNO_SSL
+endif
+
+define D211ADASWEB_BUILD_CMDS
+	$(MAKE) CC="$(TARGET_CC)" -C $(@D) build \
+		$(D211ADASWEB_CONF_OPT) \
+		COPT="$(D211ADASWEB_COPT)"
+endef
+
+define D211ADASWEB_INSTALL_TARGET_CMDS
+	$(MAKE) CC="$(TARGET_CC)" -C $(@D) install \
+		DOCUMENT_ROOT="$(D211ADASWEB_HTMLDIR)" \
+		CONFIG_FILE2="$(D211ADASWEB_SYSCONFDIR)/d211adasweb.conf" \
+		HTMLDIR="$(TARGET_DIR)$(D211ADASWEB_HTMLDIR)" \
+		SYSCONFDIR="$(TARGET_DIR)$(D211ADASWEB_SYSCONFDIR)" \
+		PREFIX="$(TARGET_DIR)/usr" \
+		$(D211ADASWEB_CONF_OPT) \
+		COPT='$(D211ADASWEB_COPT)'
+endef
+
+$(eval $(generic-package))
+

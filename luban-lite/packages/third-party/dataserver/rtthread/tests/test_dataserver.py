@@ -1723,5 +1723,287 @@ class HttpScriptTest(unittest.TestCase):
         self.assertEqual(self.req(port, "GET", "/api/config")[0], 200)
 
 
+import http.server
+import urllib.parse
+import random
+
+
+class FakePc1(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass
+
+    def __init__(self):
+        self.seen = []
+        rnd = random.Random(7)
+        self.song = bytes(rnd.getrandbits(8) for _ in range(3 * 1024 * 1024))
+        self.small = b"A" * 1000 + b"B" * 1000
+        super().__init__(("127.0.0.1", 0), Pc1Handler)
+
+
+class Pc1Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+    server_version = "SECRETPC1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body=b"", ctype="application/octet-stream", extra=()):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Set-Cookie", "sid=SECRETCOOKIE")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        raw = self.path
+        self.server.seen.append((self.command, raw, self.headers.get("Host"), self.headers.get("Range")))
+        path = urllib.parse.unquote(raw)
+        if path in ("/", "/dir/"):
+            body = ('<html><body><a href="song.bin">song.bin</a> <a href="%E6%AD%8C.mp3">歌.mp3</a> '
+                    '<a href="small.txt">small.txt</a></body></html>').encode()
+            return self._send(200, body, "text/html; charset=utf-8")
+        if path == "/dir":
+            return self._send(301, b"", extra=[("Location", "/dir/")])
+        if path in ("/song.bin", "/small.txt", "/歌.mp3"):
+            data = self.server.song if path == "/song.bin" else self.server.small
+            rng = self.headers.get("Range")
+            if rng:
+                a, b = rng[len("bytes="):].split("-")
+                a = int(a)
+                b = int(b) if b else len(data) - 1
+                if a >= len(data):
+                    return self._send(416, b"", extra=[("Content-Range", "bytes */%d" % len(data))])
+                part = data[a:b + 1]
+                return self._send(206, part, "audio/mpeg",
+                                  [("Content-Range", "bytes %d-%d/%d" % (a, a + len(part) - 1, len(data))),
+                                   ("Accept-Ranges", "bytes")])
+            return self._send(200, data, "audio/mpeg", [("Accept-Ranges", "bytes"), ("Last-Modified", "Mon, 01 Jan 2024 00:00:00 GMT")])
+        if path == "/boom":
+            return self._send(500, b"boom")
+        if path == "/bighead":
+            return self._send(200, b"x", extra=[("X-Big", "a" * 8000)])
+        if path == "/slow":
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            try:
+                for _ in range(100):
+                    self.wfile.write(b"z")
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+            return
+        return self._send(404, b"not here", "text/plain")
+
+
+class MusicRelayTest(unittest.TestCase):
+    """The hotspot side reaches PC1's music through the board, and nothing else of PC1."""
+    AP = "10.99.0.0/24"   # a "hotspot" subnet no test client is in
+    LOOP = "127.0.0.0/8"
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+
+    def setUp(self):
+        self.pc1 = FakePc1()
+        t = threading.Thread(target=self.pc1.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(self.pc1.server_close)
+        self.addCleanup(self.pc1.shutdown)
+
+    def start(self, zones, pc1=True):
+        base = tempfile.mkdtemp(prefix="dsmusic_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port = free_port()
+        args = [os.path.join(HOST, "dataserver_c"), "-p", str(free_port()), "-r", base, "-H", str(port), "-R",
+                "-T", "4", "-C", os.path.join(base, "relay.json"), "-S", str(free_port()), "-L",
+                "-P", os.path.join(base, "login"), "-W", "Passw0rdTest1"]
+        if zones is not None:
+            args += ["-Z", zones]
+        if pc1:
+            args += ["-O", "127.0.0.1:%d" % self.pc1.server_address[1]]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+
+        def stop():
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)
+                proc.stdout.close()
+                proc.stderr.close()
+        self.addCleanup(stop)
+        return port
+
+    def get(self, port, path, method="GET", headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        c.request(method, path, headers=headers or {})
+        r = c.getresponse()
+        body = r.read()
+        hdrs = {k.lower(): v for k, v in r.getheaders()}
+        c.close()
+        return r.status, hdrs, body
+
+    def hotspot(self, **kw):
+        """loopback is the hotspot side: the Ethernet subnet is somewhere else"""
+        return self.start(self.AP + "," + self.LOOP, **kw)
+
+    def test_the_list_and_a_file_come_through_unchanged(self):
+        port = self.hotspot()
+        status, h, body = self.get(port, "/music/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"song.bin", body)
+        self.assertTrue(h["content-type"].startswith("text/html"))
+        status, h, body = self.get(port, "/music/song.bin")
+        self.assertEqual(status, 200)
+        self.assertEqual(hashlib.sha256(body).digest(), hashlib.sha256(self.pc1.song).digest())
+        self.assertEqual(int(h["content-length"]), len(self.pc1.song))
+        self.assertEqual(h["content-type"], "audio/mpeg")
+        self.assertEqual(h["accept-ranges"], "bytes")
+
+    def test_a_range_is_answered_with_206_and_head_has_no_body(self):
+        port = self.hotspot()
+        status, h, body = self.get(port, "/music/small.txt", headers={"Range": "bytes=995-1004"})
+        self.assertEqual(status, 206)
+        self.assertEqual(body, b"AAAAABBBBB")
+        self.assertEqual(h["content-range"], "bytes 995-1004/2000")
+        self.assertEqual(self.get(port, "/music/small.txt", headers={"Range": "bytes=5000-"})[0], 416)
+        status, h, body = self.get(port, "/music/small.txt", method="HEAD")
+        self.assertEqual((status, body, int(h["content-length"])), (200, b"", 2000))
+        self.assertEqual(self.get(port, "/music/small.txt", headers={"Range": "bytes=0-1;evil"})[0], 200)
+        self.assertIsNone(self.pc1.seen[-1][3])
+
+    def test_what_pc1_adds_is_not_passed_on_and_the_page_is_sandboxed(self):
+        port = self.hotspot()
+        status, h, body = self.get(port, "/music/")
+        text = repr(h)
+        self.assertNotIn("SECRETCOOKIE", text)
+        self.assertNotIn("SECRETPC1", text)
+        self.assertNotIn("set-cookie", h)
+        self.assertNotIn("server", h)
+        self.assertIn("sandbox", h["content-security-policy"])
+        self.assertEqual(h["x-content-type-options"], "nosniff")
+
+    def test_names_with_unicode_and_a_directory_without_slash(self):
+        port = self.hotspot()
+        status, _, body = self.get(port, "/music/" + urllib.parse.quote("歌.mp3"))
+        self.assertEqual((status, body), (200, self.pc1.small))
+        status, h, _ = self.get(port, "/music/dir")
+        self.assertEqual((status, h["location"]), (301, "/music/dir/"))
+        self.assertEqual(self.get(port, "/music")[0], 301)
+        self.assertEqual(self.get(port, "/music/nothing.mp3")[0], 404)
+
+    def test_only_get_and_head_and_only_clean_paths_reach_pc1(self):
+        port = self.hotspot()
+        for method in ("POST", "PUT", "DELETE", "PATCH"):
+            self.assertEqual(self.get(port, "/music/song.bin", method=method)[0], 405, method)
+        before = len(self.pc1.seen)
+        for bad in ("/music/a%5Cb", "/music/a%01b", "/music/%2e%2e/x", "/music/a/../../x",
+                    "/music/" + "a" * 500, "/music/x%00y"):
+            status = self.get(port, bad)[0]
+            self.assertIn(status, (400, 403, 404), bad)
+        for _, raw, host, _ in self.pc1.seen[before:]:
+            # what civetweb cleaned up may still reach PC1, but never anything unclean
+            self.assertTrue(raw.startswith("/"), raw)
+            self.assertNotIn("..", raw)
+            self.assertNotIn("//", raw)
+            self.assertNotIn("\\", raw)
+            self.assertNotIn("%5C", raw.upper())
+            self.assertFalse(any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in raw), raw)
+            self.assertLess(len(raw), 700)
+        self.assertEqual(self.get(port, "/music//song.bin")[0], 200)
+        self.assertEqual(self.pc1.seen[-1][1], "/song.bin")
+
+    def test_pc1_is_reached_at_the_one_configured_address_and_only_asked_for_the_path(self):
+        port = self.hotspot()
+        self.get(port, "/music/song.bin", headers={"Host": "evil.example", "X-Forwarded-For": "1.2.3.4",
+                                                    "Authorization": "Basic eDp5", "Cookie": "a=b"})
+        self.assertEqual(self.pc1.seen[-1][0:3], ("GET", "/song.bin", "pc1"))
+
+    def test_a_bad_answer_from_pc1_is_a_502(self):
+        port = self.hotspot()
+        self.assertEqual(self.get(port, "/music/boom")[0], 502)
+        self.assertEqual(self.get(port, "/music/bighead")[0], 502)
+        self.assertEqual(self.get(port, "/music/song.bin", headers={"Range": "bytes=0-9"})[0], 206)
+
+    def test_pc1_off_is_a_502_and_not_configured_is_a_404(self):
+        port = self.hotspot()
+        self.pc1.shutdown()
+        self.pc1.socket.close()
+        self.assertEqual(self.get(port, "/music/song.bin")[0], 502)
+        port2 = self.hotspot(pc1=False)
+        self.assertEqual(self.get(port2, "/music/")[0], 404)
+
+    def test_at_most_two_files_at_a_time(self):
+        port = self.hotspot()
+        socks = []
+        for _ in range(2):
+            s = socket.create_connection(("127.0.0.1", port), timeout=10)
+            s.sendall(b"GET /music/slow HTTP/1.1\r\nHost: x\r\n\r\n")
+            socks.append(s)
+        time.sleep(0.6)
+        status = self.get(port, "/music/small.txt")[0]
+        for s in socks:
+            s.close()
+        self.assertEqual(status, 503)
+        time.sleep(1.5)
+        self.assertEqual(self.get(port, "/music/small.txt")[0], 200)
+
+    def test_the_hotspot_side_gets_the_music_and_nothing_of_the_management(self):
+        port = self.hotspot()
+        status, h, _ = self.get(port, "/")
+        self.assertEqual((status, h["location"]), (302, "/music/"))
+        for path in ("/api", "/api/stats", "/api/netmon", "/api/config", "/api/auth", "/api/script", "/api/list",
+                     "/files/x", "/x/a.lua"):
+            self.assertIn(self.get(port, path)[0], (403, 404), path)
+        for method, path in (("POST", "/api/password"), ("POST", "/api/config"), ("POST", "/api/reboot"),
+                             ("PUT", "/api/script/a.lua")):
+            self.assertIn(self.get(port, path, method=method)[0], (403, 404, 405), path)
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        key = base64.b64encode(os.urandom(16)).decode()
+        s.sendall(("GET /ws/netmon HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % key).encode())
+        s.settimeout(3)
+        try:
+            head = s.recv(300)
+        except OSError:
+            head = b""
+        s.close()
+        self.assertNotIn(b" 101 ", head)
+
+    def test_the_ethernet_side_keeps_the_management_and_may_use_the_music_too(self):
+        port = self.start(self.LOOP + "," + self.AP)
+        self.assertEqual(self.get(port, "/")[0], 200)
+        self.assertEqual(self.get(port, "/api/stats")[0], 200)
+        self.assertEqual(self.get(port, "/api/config")[0], 401)
+        self.assertEqual(self.get(port, "/music/small.txt")[2], self.pc1.small)
+
+    def test_a_client_in_neither_zone_gets_nothing(self):
+        port = self.start("10.1.0.0/24,10.2.0.0/24")
+        for path in ("/", "/api/stats", "/api/config", "/music/", "/music/song.bin", "/music"):
+            self.assertEqual(self.get(port, path)[0], 403, path)
+
+    def test_zones_that_cannot_be_read_leave_everything_closed(self):
+        port = self.start("garbage")
+        for path in ("/", "/api/stats", "/api/config", "/music/"):
+            self.assertEqual(self.get(port, path)[0], 403, path)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

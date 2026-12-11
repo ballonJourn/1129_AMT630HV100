@@ -233,12 +233,16 @@ static unsigned __stdcall timer_thread(void *thread_func_param)
 static void *
 timer_thread(void *thread_func_param)
 {
+#if !defined(DATASERVER_RTTHREAD)
 	struct sigaction sa;
 
 	/* Ignore SIGPIPE */
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = SIG_IGN;
 	sigaction(SIGPIPE, &sa, NULL);
+#endif
+	/* d211adas change: RT-Thread has no signals and no sigaction(), and the
+	 * rest of the server does not touch SIGPIPE either. */
 
 	timer_thread_run(thread_func_param);
 	return NULL;

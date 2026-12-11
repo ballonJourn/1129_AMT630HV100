@@ -120,14 +120,32 @@ if LPKG_USING_DATASERVER
 
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"
-        default "-0.0.0.0/0,+192.168.1.0/24"
+        default "-0.0.0.0/0,+192.168.1.0/24,+192.168.169.0/24"
         depends on DATASERVER_HTTP
         help
           Clients allowed to connect to the HTTP port. The rules are checked
-          in order and the last match wins: "-0.0.0.0/0,+192.168.1.0/24"
-          admits only the Ethernet side and keeps the hotspot side out, so a
-          client on the hotspot cannot reach the management port. An empty
-          string admits every client.
+          in order and the last match wins. The default admits the Ethernet
+          side (PC1) and the hotspot side (the phones). What each side may do
+          is decided per request: the management routes answer 403 to anyone
+          who is not on the Ethernet subnet, and the hotspot side gets /music/
+          only. An empty string admits every client.
+
+    config DATASERVER_PC1_ADDR
+        string "PC1 address (music relay)"
+        default "192.168.1.2"
+        depends on DATASERVER_HTTP
+        help
+          The board hands /music/ requests from the hotspot to this address,
+          and to nothing else. PC1 serves its music folder over plain HTTP,
+          for instance "python -m http.server 8000" in that folder.
+
+    config DATASERVER_PC1_PORT
+        int "PC1 HTTP port (music relay, 0 = off)"
+        range 0 65535
+        default 8000
+        depends on DATASERVER_HTTP
+        help
+          The port of the HTTP server on PC1. 0 switches the relay off.
 
     config DATASERVER_HTTP_LOG_LEVEL
         int "HTTP log level (0 off, 1 errors, 2 errors and access lines)"

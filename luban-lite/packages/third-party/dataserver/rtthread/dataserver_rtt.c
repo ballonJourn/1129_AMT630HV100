@@ -36,6 +36,12 @@
 #ifndef DATASERVER_HTTP_PORT
 #define DATASERVER_HTTP_PORT     8080
 #endif
+#ifndef DATASERVER_PC1_ADDR
+#define DATASERVER_PC1_ADDR "192.168.1.2"
+#endif
+#ifndef DATASERVER_PC1_PORT
+#define DATASERVER_PC1_PORT 8000
+#endif
 #ifndef DATASERVER_AP_PASSWORD
 #define DATASERVER_AP_PASSWORD ""
 #endif
@@ -65,6 +71,9 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->http_auth_realm = DATASERVER_AUTH_REALM;
     c->http_auth_password = DATASERVER_AUTH_PASSWORD;
     c->http_config_file = DATASERVER_CONFIG_FILE;
+    c->http_zones = "auto";
+    c->pc1_addr = DATASERVER_PC1_ADDR;
+    c->pc1_port = DATASERVER_PC1_PORT;
     c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;
     c->http_reboot = relay_reboot;
     c->relay_ap_mask = "255.255.255.0";

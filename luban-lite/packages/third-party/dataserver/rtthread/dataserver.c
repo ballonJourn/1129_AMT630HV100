@@ -1,6 +1,7 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/select.h>
 #include <sys/time.h>
 #include <netinet/in.h>
 #include <dirent.h>
@@ -699,6 +700,9 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->http_port = 0;
     cfg->http_threads = 2;
     cfg->http_log_level = 1;
+    cfg->http_zones = NULL;
+    cfg->pc1_addr = NULL;
+    cfg->pc1_port = 0;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -1017,6 +1021,42 @@ static int http_is_get(const struct mg_request_info *ri)
     return !strcmp(ri->request_method, "GET");
 }
 
+/* ---- zones ------------------------------------------------------------------
+ * A client is in the LAN zone (the Ethernet subnet: PC1), in the AP zone (the
+ * hotspot subnet: PC2) or in neither. The management routes are for the LAN
+ * zone only; the AP zone gets /music/ and nothing else. With http_zones unset
+ * (the host tests) everybody counts as LAN. */
+enum { ZONE_OTHER = 0, ZONE_LAN = 1, ZONE_AP = 2 };
+
+static int ip4_parse(const char *s, uint32_t *out);
+static int g_zones_on;
+static uint32_t g_lan_net, g_lan_mask, g_ap_net, g_ap_msk;
+static char g_pc1_addr[16];
+static int g_pc1_port;
+
+static int http_zone(const struct mg_request_info *ri)
+{
+    uint32_t a;
+
+    if (!g_zones_on)
+        return ZONE_LAN;
+    if (ri == NULL || ip4_parse(ri->remote_addr, &a) != 0)
+        return ZONE_OTHER;
+    if ((a & g_lan_mask) == g_lan_net)
+        return ZONE_LAN;
+    if ((a & g_ap_msk) == g_ap_net)
+        return ZONE_AP;
+    return ZONE_OTHER;
+}
+
+static int http_lan_only(struct mg_connection *conn)
+{
+    if (http_zone(mg_get_request_info(conn)) == ZONE_LAN)
+        return 1;
+    http_reply(conn, 403, "reachable from the Ethernet side only");
+    return 0;
+}
+
 static const char g_page[] =
     "<!doctype html>\n"
     "<html lang=\"zh\"><head><meta charset=\"utf-8\">\n"
@@ -1139,6 +1179,12 @@ static int http_h_page(struct mg_connection *conn, void *cbdata)
     size_t n = sizeof(g_page) - 1;
 
     (void)cbdata;
+    if (g_pc1_port > 0 && http_zone(mg_get_request_info(conn)) == ZONE_AP) {
+        mg_printf(conn, "HTTP/1.1 302 Found\r\nLocation: /music/\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n");
+        return 302;
+    }
+    if (!http_lan_only(conn))
+        return 403;
     mg_printf(conn,
               "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
               "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
@@ -1152,6 +1198,8 @@ static int http_h_page(struct mg_connection *conn, void *cbdata)
 
 static int http_h_index(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     static const char with_files[] =
         "{\"service\":\"dataserver\",\"mode\":\"files\",\"list\":\"/api/list?dir=\","
         "\"files\":\"/files/\",\"stats\":\"/api/stats\",\"netmon\":\"/api/netmon\",\"auth\":\"/api/auth\",\"password\":\"/api/password\",\"config\":\"/api/config\",\"reboot\":\"/api/reboot\",\"live\":\"/ws/netmon\"}";
@@ -1171,6 +1219,8 @@ static int http_h_index(struct mg_connection *conn, void *cbdata)
 
 static int http_h_list(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     char dir[DSH_PATH_MAX], path[DSH_PATH_MAX];
     struct stat st;
@@ -1298,6 +1348,8 @@ static int http_span(struct mg_connection *conn, const char *path, long long s, 
 
 static int http_h_files(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     static const char prefix[] = "/files/";
     char path[DSH_PATH_MAX];
@@ -1335,6 +1387,8 @@ static int http_h_files(struct mg_connection *conn, void *cbdata)
 
 static int http_h_stats(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     char web[1536], out[1920];
     dataserver_stats_t st;
     int n, m;
@@ -1362,6 +1416,8 @@ static int http_h_stats(struct mg_connection *conn, void *cbdata)
 
 static int http_h_netmon(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     char json[DSSTAT_JSON_MAX];
     int n;
 
@@ -1971,6 +2027,8 @@ int dataserver_set_ap_password(const char *pass)
 
 static int http_h_config(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     dataserver_relay_config_t c, boot;
     char body[512], out[512];
@@ -2020,6 +2078,8 @@ static int http_h_config(struct mg_connection *conn, void *cbdata)
 
 static int http_h_reboot(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
 
     (void)cbdata;
@@ -2036,6 +2096,8 @@ static int http_h_reboot(struct mg_connection *conn, void *cbdata)
 
 static int http_h_auth(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     char out[64];
 
     (void)cbdata;
@@ -2047,6 +2109,8 @@ static int http_h_auth(struct mg_connection *conn, void *cbdata)
 
 static int http_h_password(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     char body[256];
     jkv_t kv[JKV_MAX];
@@ -2126,6 +2190,8 @@ static int ws_origin_ok(const struct mg_connection *conn)
 
 static int ws_connect(const struct mg_connection *conn, void *cbdata)
 {
+    if (http_zone(mg_get_request_info(conn)) != ZONE_LAN)
+        return 1;
     int i, used = 0;
 
     (void)cbdata;
@@ -2306,6 +2372,8 @@ static int script_find(const char *name)
 /* GET /api/script: what is stored, never the text */
 static int http_h_script_list(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     char out[SCRIPT_MAX_COUNT * (SCRIPT_NAME_MAX + 48) + 96];
     size_t n;
@@ -2334,6 +2402,8 @@ static int http_h_script_list(struct mg_connection *conn, void *cbdata)
 /* PUT stores, DELETE removes, GET says no: a script cannot be read back */
 static int http_h_script(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     const char *name = ri->local_uri + strlen(SCRIPT_API);
     long long len;
@@ -2410,6 +2480,8 @@ static int http_h_script(struct mg_connection *conn, void *cbdata)
  * the script while it runs cannot pull it away. */
 static int http_h_script_run(struct mg_connection *conn, void *cbdata)
 {
+    if (!http_lan_only(conn))
+        return 403;
     const struct mg_request_info *ri = mg_get_request_info(conn);
     const char *name = ri->local_uri + strlen(SCRIPT_RUN);
     char *copy = NULL;
@@ -2445,6 +2517,456 @@ static int http_h_script_run(struct mg_connection *conn, void *cbdata)
     return 200;
 }
 
+/* ---- /music/: PC1's music for the phones on the hotspot ------------------------
+ * A phone cannot reach PC1: the board does not route between the two subnets.
+ * It asks the board for /music/PATH, the board opens a TCP connection to PC1
+ * (one fixed address and port, plain HTTP, only GET with an optional Range),
+ * and hands the answer on while it arrives. Nothing is stored on the board. */
+#define MUSIC_PREFIX "/music/"
+#define MUSIC_MAX_STREAMS 2
+#define MUSIC_HEAD_MAX 4096
+#define MUSIC_CHUNK 4096
+#define MUSIC_ENC 1300
+#define MUSIC_REQ 1800
+#define MUSIC_OUT 1600
+
+static pthread_mutex_t g_music_lock;
+static int g_music_ready;
+static int g_music_active;
+
+static void music_init(const dataserver_config_t *cfg)
+{
+    uint32_t a;
+
+    if (!g_music_ready) {
+        pthread_mutex_init(&g_music_lock, NULL);
+        g_music_ready = 1;
+    }
+    g_music_active = 0;
+    g_pc1_port = 0;
+    if (cfg->pc1_addr != NULL && strlen(cfg->pc1_addr) < sizeof(g_pc1_addr) && ip4_parse(cfg->pc1_addr, &a) == 0 &&
+        cfg->pc1_port > 0 && cfg->pc1_port < 65536) {
+        strcpy(g_pc1_addr, cfg->pc1_addr);
+        g_pc1_port = cfg->pc1_port;
+    }
+}
+
+static int cidr_parse(const char *s, uint32_t *net, uint32_t *mask)
+{
+    char ip[16];
+    const char *slash = strchr(s, '/');
+    size_t n;
+    uint32_t a;
+    int len;
+
+    if (slash == NULL || slash[1] < '0' || slash[1] > '9')
+        return -1;
+    n = (size_t)(slash - s);
+    if (n == 0 || n >= sizeof(ip))
+        return -1;
+    memcpy(ip, s, n);
+    ip[n] = '\0';
+    len = atoi(slash + 1);
+    if (ip4_parse(ip, &a) != 0 || len < 0 || len > 32)
+        return -1;
+    *mask = len == 0 ? 0u : 0xFFFFFFFFu << (32 - len);
+    *net = a & *mask;
+    return 0;
+}
+
+/* spec: "auto" = the Ethernet subnet of the boot settings and the hotspot
+ * subnet; or "LAN_CIDR,AP_CIDR" (the host tests). If it cannot be read nothing
+ * is in a zone, so the management routes stay closed. */
+static void zones_init(const char *spec)
+{
+    uint32_t ia, im, pa, pm;
+    char lan[24];
+    const char *comma;
+    int ok = 0;
+
+    g_zones_on = 0;
+    if (spec == NULL || spec[0] == '\0')
+        return;
+    g_lan_net = 0;
+    g_lan_mask = 0xFFFFFFFFu;
+    g_ap_net = 0;
+    g_ap_msk = 0xFFFFFFFFu;
+    if (strcmp(spec, "auto") == 0) {
+        const char *ip = "192.168.1.1", *mask = "255.255.255.0";
+
+        if (g_rcfg_valid) {
+            ip = g_rcfg_boot.eth_ip;
+            mask = g_rcfg_boot.eth_mask;
+        }
+        if (ip4_parse(ip, &ia) == 0 && ip4_parse(mask, &im) == 0 && ip4_parse(g_ap_ip, &pa) == 0 &&
+            ip4_parse(g_ap_mask, &pm) == 0) {
+            g_lan_mask = im;
+            g_lan_net = ia & im;
+            g_ap_msk = pm;
+            g_ap_net = pa & pm;
+            ok = 1;
+        }
+    } else if ((comma = strchr(spec, ',')) != NULL && (size_t)(comma - spec) < sizeof(lan)) {
+        memcpy(lan, spec, (size_t)(comma - spec));
+        lan[comma - spec] = '\0';
+        ok = cidr_parse(lan, &g_lan_net, &g_lan_mask) == 0 && cidr_parse(comma + 1, &g_ap_net, &g_ap_msk) == 0;
+    }
+    if (!ok) {
+        ds_log("zones: cannot read '%s', the management routes stay closed", spec);
+        g_lan_net = 0;
+        g_lan_mask = 0xFFFFFFFFu;
+        g_ap_net = 0;
+        g_ap_msk = 0xFFFFFFFFu;
+    }
+    g_zones_on = 1;
+}
+
+/* NAME as the client sent it (already decoded): no control characters, no
+ * backslash, no empty or ".." segment, and no leading '/'. */
+static int music_path_ok(const char *p)
+{
+    const char *s = p;
+    size_t i, n = strlen(p);
+
+    if (n > 400 || p[0] == '/')
+        return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+
+        if (c < 0x20 || c == 0x7f || c == '\\')
+            return 0;
+    }
+    while (*s != '\0') {
+        const char *e = strchr(s, '/');
+        size_t l = e != NULL ? (size_t)(e - s) : strlen(s);
+
+        if (l == 2 && s[0] == '.' && s[1] == '.')
+            return 0;
+        if (l == 0 && e != NULL)
+            return 0;
+        s = e != NULL ? e + 1 : s + l;
+    }
+    return 1;
+}
+
+static int music_encode(const char *in, char *out, size_t cap)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    size_t o = 0;
+
+    for (; *in != '\0'; in++) {
+        unsigned char c = (unsigned char)*in;
+
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+            c == '.' || c == '~' || c == '/') {
+            if (o + 2 > cap)
+                return -1;
+            out[o++] = (char)c;
+        } else {
+            if (o + 4 > cap)
+                return -1;
+            out[o++] = '%';
+            out[o++] = hex[c >> 4];
+            out[o++] = hex[c & 15];
+        }
+    }
+    out[o] = '\0';
+    return (int)o;
+}
+
+/* TCP connect to PC1 with a time limit, then 15 s for every read and write */
+static int music_connect(void)
+{
+    struct sockaddr_in sa;
+    struct timeval tv;
+    fd_set wf;
+    uint32_t a;
+    int fd, fl, err = 0;
+    socklen_t el = sizeof(err);
+
+    if (g_pc1_port <= 0 || ip4_parse(g_pc1_addr, &a) != 0)
+        return -1;
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) {
+        close(fd);
+        return -1;
+    }
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((uint16_t)g_pc1_port);
+    sa.sin_addr.s_addr = htonl(a);
+    if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        if (errno != EINPROGRESS) {
+            close(fd);
+            return -1;
+        }
+        FD_ZERO(&wf);
+        FD_SET(fd, &wf);
+        tv.tv_sec = 4;
+        tv.tv_usec = 0;
+        if (select(fd + 1, NULL, &wf, NULL, &tv) <= 0 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) < 0 ||
+            err != 0) {
+            close(fd);
+            return -1;
+        }
+    }
+    (void)fcntl(fd, F_SETFL, fl);
+    tv.tv_sec = 15;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    return fd;
+}
+
+static int music_send_all(int fd, const char *buf, size_t n)
+{
+    while (n > 0) {
+        int k = (int)send(fd, buf, n, 0);
+
+        if (k <= 0)
+            return -1;
+        buf += k;
+        n -= (size_t)k;
+    }
+    return 0;
+}
+
+static int ci_prefix(const char *line, const char *name)
+{
+    for (; *name != '\0'; name++, line++) {
+        char c = *line;
+
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c + 32);
+        if (c != *name)
+            return 0;
+    }
+    return 1;
+}
+
+static const char *music_reason(int code)
+{
+    switch (code) {
+    case 200: return "OK";
+    case 206: return "Partial Content";
+    case 301: return "Moved Permanently";
+    case 304: return "Not Modified";
+    case 404: return "Not Found";
+    case 416: return "Range Not Satisfiable";
+    default: return "Error";
+    }
+}
+
+static int music_range_ok(const char *r)
+{
+    size_t n = strlen(r), i;
+
+    if (n < 7 || n > 100 || strncmp(r, "bytes=", 6) != 0)
+        return 0;
+    for (i = 6; i < n; i++) {
+        if (!((r[i] >= '0' && r[i] <= '9') || r[i] == '-' || r[i] == ',' || r[i] == ' '))
+            return 0;
+    }
+    return 1;
+}
+
+static int http_h_music_redirect(struct mg_connection *conn, void *cbdata)
+{
+    (void)cbdata;
+    if (http_zone(mg_get_request_info(conn)) == ZONE_OTHER)
+        return http_reply(conn, 403, "not for this network");
+    mg_printf(conn, "HTTP/1.1 301 Moved Permanently\r\nLocation: /music/\r\nContent-Length: 0\r\n\r\n");
+    return 301;
+}
+
+static int http_h_music(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    const char *path = ri->local_uri + strlen(MUSIC_PREFIX);
+    const char *range;
+    char *mem = NULL, *mem2 = NULL, *enc = NULL, *req = NULL, *out = NULL, *hb = NULL, *cb = NULL;
+    int head_only, fd = -1, code = 502, n, got_cl = 0, active = 0;
+    long long cl = -1, sent = 0;
+    size_t have = 0, head_len = 0, off, pos, i;
+
+    (void)cbdata;
+    if (http_zone(ri) == ZONE_OTHER)
+        return http_reply(conn, 403, "not for this network");
+    if (strcmp(ri->request_method, "GET") != 0 && strcmp(ri->request_method, "HEAD") != 0)
+        return http_reply(conn, 405, "GET or HEAD");
+    if (g_pc1_port <= 0)
+        return http_reply(conn, 404, "the music relay is not configured");
+    if (!music_path_ok(path))
+        return http_reply(conn, 400, "bad path");
+    head_only = strcmp(ri->request_method, "HEAD") == 0;
+    pthread_mutex_lock(&g_music_lock);
+    if (g_music_active < MUSIC_MAX_STREAMS) {
+        g_music_active++;
+        active = 1;
+    }
+    pthread_mutex_unlock(&g_music_lock);
+    if (!active)
+        return http_reply(conn, 503, "busy, try again in a moment");
+
+    /* the buffers are on the heap: a worker thread has 64 KB of stack, and
+     * handle_request and an error reply already use about 25 KB of it */
+    mem = (char *)malloc(MUSIC_ENC + MUSIC_OUT);
+    mem2 = (char *)malloc(MUSIC_REQ + MUSIC_HEAD_MAX + 1 + MUSIC_CHUNK);
+    if (mem != NULL && mem2 != NULL) {
+        enc = mem;
+        out = enc + MUSIC_ENC;
+        req = mem2;
+        hb = req + MUSIC_REQ;
+        cb = hb + MUSIC_HEAD_MAX + 1;
+    }
+    if (mem == NULL || mem2 == NULL) {
+        code = http_reply(conn, 503, "out of memory");
+        goto done;
+    }
+    enc[0] = '/';
+    if (music_encode(path, enc + 1, MUSIC_ENC - 1) < 0) {
+        code = http_reply(conn, 400, "path too long");
+        goto done;
+    }
+    range = mg_get_header(conn, "Range");
+    n = snprintf(req, MUSIC_REQ, "%s %s HTTP/1.0\r\nHost: pc1\r\nConnection: close\r\n%s%s%s\r\n",
+                 head_only ? "HEAD" : "GET", enc, range != NULL && music_range_ok(range) ? "Range: " : "",
+                 range != NULL && music_range_ok(range) ? range : "",
+                 range != NULL && music_range_ok(range) ? "\r\n" : "");
+    fd = music_connect();
+    if (fd < 0 || n <= 0 || n >= MUSIC_REQ || music_send_all(fd, req, (size_t)n) != 0) {
+        code = http_reply(conn, 502, "PC1 is not reachable");
+        goto done;
+    }
+    for (;;) {
+        int k;
+
+        if (have + 1 >= MUSIC_HEAD_MAX) {
+            code = http_reply(conn, 502, "bad answer from PC1");
+            goto done;
+        }
+        k = (int)recv(fd, hb + have, MUSIC_HEAD_MAX - 1 - have, 0);
+        if (k <= 0) {
+            code = http_reply(conn, 502, "PC1 closed the connection");
+            goto done;
+        }
+        have += (size_t)k;
+        hb[have] = '\0';
+        {
+            char *e = strstr(hb, "\r\n\r\n");
+
+            if (e != NULL) {
+                head_len = (size_t)(e - hb) + 4;
+                break;
+            }
+        }
+    }
+    if (strncmp(hb, "HTTP/1.", 7) != 0 || hb[8] != ' ') {
+        code = http_reply(conn, 502, "bad answer from PC1");
+        goto done;
+    }
+    code = atoi(hb + 9);
+    if (code != 200 && code != 206 && code != 301 && code != 304 && code != 404 && code != 416) {
+        code = http_reply(conn, 502, "PC1 refused");
+        goto done;
+    }
+    /* our own header: only what a player needs, taken from PC1's */
+    off = (size_t)snprintf(out, MUSIC_OUT, "HTTP/1.1 %d %s\r\n", code, music_reason(code));
+    pos = 0;
+    while (hb[pos] != '\0' && hb[pos] != '\r')
+        pos++;
+    pos += 2;
+    while (pos < head_len - 2) {
+        char *line = hb + pos, *eol = strstr(line, "\r\n"), *val;
+        int keep = 0;
+
+        if (eol == NULL)
+            break;
+        *eol = '\0';
+        pos = (size_t)(eol - hb) + 2;
+        val = strchr(line, ':');
+        if (val == NULL)
+            continue;
+        val++;
+        while (*val == ' ' || *val == '\t')
+            val++;
+        for (i = 0; val[i] != '\0'; i++) {
+            if ((unsigned char)val[i] < 0x20 && val[i] != '\t') {
+                val = NULL;
+                break;
+            }
+        }
+        if (val == NULL)
+            continue;
+        if (ci_prefix(line, "content-length:")) {
+            cl = atoll(val);
+            got_cl = 1;
+            keep = 1;
+        } else if (ci_prefix(line, "content-type:") || ci_prefix(line, "content-range:") ||
+                   ci_prefix(line, "accept-ranges:") || ci_prefix(line, "last-modified:") || ci_prefix(line, "etag:")) {
+            keep = 1;
+        } else if (code == 301 && ci_prefix(line, "location:") && val[0] == '/') {
+            int w = snprintf(out + off, MUSIC_OUT - off, "Location: /music%s\r\n", val);
+
+            if (w > 0 && off + (size_t)w < MUSIC_OUT - 200)
+                off += (size_t)w;
+            continue;
+        }
+        if (keep) {
+            size_t l = strlen(line);
+
+            if (off + l + 2 < MUSIC_OUT - 200) {
+                memcpy(out + off, line, l);
+                off += l;
+                out[off++] = '\r';
+                out[off++] = '\n';
+            }
+        }
+    }
+    off += (size_t)snprintf(out + off, MUSIC_OUT - off,
+                            "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+                            "Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; "
+                            "img-src 'self'; media-src 'self'\r\n\r\n");
+    if (mg_write(conn, out, off) <= 0)
+        goto done;
+    if (!head_only && code != 304) {
+        size_t body = have - head_len;
+
+        if (body > 0) {
+            if (got_cl && (long long)body > cl)
+                body = (size_t)cl;
+            if (mg_write(conn, hb + head_len, body) <= 0)
+                goto done;
+            sent = (long long)body;
+        }
+        while (!got_cl || sent < cl) {
+            size_t want = MUSIC_CHUNK;
+            int k;
+
+            if (got_cl && cl - sent < (long long)want)
+                want = (size_t)(cl - sent);
+            k = (int)recv(fd, cb, want, 0);
+            if (k <= 0)
+                break;
+            if (mg_write(conn, cb, (size_t)k) <= 0)
+                break;
+            sent += k;
+        }
+    }
+done:
+    if (fd >= 0)
+        close(fd);
+    free(mem);
+    free(mem2);
+    pthread_mutex_lock(&g_music_lock);
+    g_music_active--;
+    pthread_mutex_unlock(&g_music_lock);
+    return code;
+}
+
 static int http_start(const dataserver_config_t *cfg, int files)
 {
     char port[16], thr[16];
@@ -2464,6 +2986,7 @@ static int http_start(const dataserver_config_t *cfg, int files)
         g_script_lock_ready = 1;
     }
     scripts_clear();
+    music_init(cfg);
     if (!g_hlog_ready) {
         pthread_mutex_init(&g_hlog_lock, NULL);
         g_hlog_ready = 1;
@@ -2495,6 +3018,7 @@ static int http_start(const dataserver_config_t *cfg, int files)
     }
     (void)ds_auth_setup(cfg);
     (void)dataserver_relay_config_init(cfg);
+    zones_init(cfg->http_zones);
     if (g_auth_ready) {
         opts[n++] = "authentication_domain";
         opts[n++] = g_auth_realm;
@@ -2533,6 +3057,10 @@ static int http_start(const dataserver_config_t *cfg, int files)
     if (files) {
         mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
         mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
+    }
+    if (g_pc1_port > 0) {
+        mg_set_request_handler(g_http, "/music$", http_h_music_redirect, NULL);
+        mg_set_request_handler(g_http, MUSIC_PREFIX, http_h_music, NULL);
     }
     if (mg_script_engine_available(MG_SCRIPT_LUA) || mg_script_engine_available(MG_SCRIPT_JS)) {
         mg_set_request_handler(g_http, "/api/script$", http_h_script_list, NULL);

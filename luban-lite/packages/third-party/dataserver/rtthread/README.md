@@ -145,30 +145,44 @@ inside `snprintf` and the socket calls is not known: after a few polls, `list_th
 The stream measurements built on these counters (loss per segment, calibration) are described in
 `dashboard/strata-host/D133-STREAM.md`; `cli.mjs calibrate` checks the counters against a known packet count.
 
-## PC1 <-> PC2 through the board
+## PC2 (phones) get PC1's music through the board
 
-The defconfig already routes between the Ethernet interface (`e01`, 192.168.1.1) and the WiFi AP
-(`w03`, 192.168.169.1) with `RT_LWIP_IP_FORWARD`; no NAT is needed. The SDK's
-`lwip-nat` component only hooks into lwIP 1.4.1 (`ip_nat_input/ip_nat_out`
-are called from `lwip-1.4.1/src/core/ipv4/ip.c` only), and no Kconfig symbol
-`LWIP_USING_NAT` exists in this SDK, so it cannot be switched on with the default
-lwIP 2.1.2.
+```
+phone (hotspot) --> board :8080/music/ --> (Ethernet) --> PC1 :8000 (its music folder)
+```
 
-* WiFi PC: takes 192.168.169.x and the gateway from the board's DHCP server.
-* Ethernet PC: static 192.168.1.x and **a route to the AP subnet only**:
-  `route add 192.168.169.0 mask 255.255.255.0 192.168.1.1` (Windows) or
-  `ip route add 192.168.169.0/24 via 192.168.1.1` (Linux). **Do not make the board its default
-  gateway**: all of that PC's internet traffic (browser, updates, sync) would then go into the board,
-  which has no uplink and drops it, and the board's Ethernet counters fill with traffic that is not
-  the stream. (First calibration on the board: 1000 packets sent, 465 extra packets of about 141 bytes
-  arrived on `e01` that were not forwarded.)
-* Allow ping / the test port in both PCs' firewalls.
+The board does **not** route between the two subnets (`RT_LWIP_IP_FORWARD` is off in the defconfig), so a
+phone on the hotspot has no IP path to PC1: it can reach the board and nothing behind it. PC1 needs no
+route, no gateway and no open port for the hotspot. What the phone gets is `/music/`:
 
-Verified on the real board: ping across works with TTL 127 (one hop), and `cli.mjs calibrate` sent
-1000 datagrams at 500 packets/s of which all 1000 left `w03`, none was refused, and lwIP's `ip.fw`
-counted 1000; the `w03` counter averaged exactly 1074.0 bytes per packet = IP packet 1060 + the
-14 byte Ethernet header, so the counters include it. Not yet measured: the rate at which loss begins,
-and long-running stability.
+* **PC1** serves its music folder over plain HTTP, for instance `python -m http.server 8000` run inside
+  that folder (not in the whole Downloads folder), and its firewall lets in the board's address only:
+  `New-NetFirewallRule -DisplayName "music from D211" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress 192.168.1.1 -Action Allow`.
+  PC1's address is `CONFIG_DATASERVER_PC1_ADDR` (default 192.168.1.2), the port `CONFIG_DATASERVER_PC1_PORT`
+  (default 8000, 0 switches the relay off).
+* **The phone** opens `http://192.168.169.1:8080/` (it is sent on to `/music/`), picks a file and plays or
+  saves it; a player can seek, `Range` is passed on. Mobile data should be off: the hotspot has no internet,
+  and some phones then send the page request over mobile data.
+* **The board** opens a TCP connection to PC1 for every request, with a 4 s limit to connect and 15 s for
+  every read, and hands the answer on while it arrives: nothing is stored. Only `GET` and `HEAD`, only the
+  path after `/music/` (no `..`, no backslash, no control character, no empty segment, at most 400
+  characters; it is percent-encoded again on the way), only the one address and port, and of the request
+  only `Range` goes on. Of the answer only 200, 206, 301 (a path-only `Location` is moved under `/music`),
+  304, 404 and 416 pass, with `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`,
+  `Last-Modified` and `ETag`; cookies and `Server` do not. An HTML page from PC1 gets
+  `Content-Security-Policy: sandbox`. At most 2 files at the same time (the other 2 of the 4 worker threads
+  stay free for the management page); a third gets 503. PC1 not reachable or answering wrongly is a 502.
+* **Zones.** A client on the Ethernet subnet (PC1) may use the management routes and `/music/`; a client on
+  the hotspot subnet gets `/music/` and a redirect from `/` to it, and 403 on everything else, the
+  WebSocket included; a client in neither gets 403. The subnets are the Ethernet address and mask of the
+  boot settings and the fixed hotspot subnet. If they cannot be read, every route is closed.
+* The management routes still need the login, and `/music/` needs none: the hotspot password is the only
+  gate for the music.
+
+PC1's own setup stays small: a static address 192.168.1.2/24 on the cable, **no gateway**.
+
+Before this, the board forwarded IP between the two subnets (`ip.fw` counters, `RT_LWIP_IP_FORWARD`);
+that measurement is in the git history. The forwarded-packet counter stays at 0 now.
 
 ## WiFi access point: channel and band
 

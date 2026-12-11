@@ -118,6 +118,20 @@ if LPKG_USING_DATASERVER
           The same as for Lua, with names ending in .js. About 206 KB of code
           (measured on x86-64).
 
+    config DATASERVER_TRNG
+        bool "Hardware random numbers (crypto engine TRNG) and the console command \"dataserver rng\""
+        default y
+        depends on DATASERVER_HTTP && AIC_USING_CE
+        help
+          Reads true random bytes from the crypto engine, the way the vendor's
+          aic-authorization package does. The SDK's mbedtls takes its random
+          numbers from the C library's rand() (ports/src/tls_hardware.c), which
+          gives the same sequence after every boot, so nothing that needs
+          unpredictable bytes (keys, TLS) may use it. "dataserver rng" prints
+          32 bytes from the engine and, to compare, 16 from that rand(): the
+          first must differ every time and after every reboot, the second
+          does not.
+
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"
         default "-0.0.0.0/0,+192.168.1.0/24,+192.168.169.0/24"

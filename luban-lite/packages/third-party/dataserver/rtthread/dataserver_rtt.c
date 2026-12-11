@@ -11,6 +11,11 @@
 #endif
 #include "dsstat.h"
 #include "netmon.h"
+#ifdef DATASERVER_TRNG
+#include "trng.h"
+/* the SDK's entropy source for mbedtls (ports/src/tls_hardware.c); only for "dataserver rng" to show it */
+extern int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, size_t *olen) __attribute__((weak));
+#endif
 
 #ifndef DATASERVER_PORT
 #define DATASERVER_PORT          9000
@@ -297,6 +302,28 @@ static int dataserver(int argc, char **argv)
         return 0;
     }
 #endif
+#ifdef DATASERVER_TRNG
+    if (argc >= 2 && strcmp(argv[1], "rng") == 0) {
+        unsigned char b[32], w[16];
+        size_t i, wl = 0;
+
+        if (ds_trng_read(b, sizeof(b)) != 0) {
+            rt_kprintf("dataserver: the hardware random number generator gave no usable bytes\n");
+        } else {
+            rt_kprintf("hardware TRNG : ");
+            for (i = 0; i < sizeof(b); i++)
+                rt_kprintf("%02x", b[i]);
+            rt_kprintf("\n");
+        }
+        if (mbedtls_hardware_poll != NULL && mbedtls_hardware_poll(NULL, w, sizeof(w), &wl) == 0) {
+            rt_kprintf("mbedtls source: ");
+            for (i = 0; i < wl && i < sizeof(w); i++)
+                rt_kprintf("%02x", w[i]);
+            rt_kprintf("  (rand(): the same after every reboot, not for keys)\n");
+        }
+        return 0;
+    }
+#endif
     if (argc >= 3 && strcmp(argv[1], "wifipasswd") == 0) {
         int r = dataserver_set_ap_password(argv[2]);
 
@@ -309,7 +336,7 @@ static int dataserver(int argc, char **argv)
         return 0;
     }
     if (argc >= 2 && strcmp(argv[1], "status") != 0) {
-        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW]\n");
+        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW|rng]\n");
         return 0;
     }
 #ifdef DATASERVER_HTTP

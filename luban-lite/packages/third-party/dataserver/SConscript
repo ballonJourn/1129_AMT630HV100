@@ -7,6 +7,10 @@ CPPPATH = [cwd + '/rtthread']
 
 defines = ['DATASERVER_RTTHREAD']
 
+if GetDepend('DATASERVER_HTTP') and GetDepend('DATASERVER_TRNG'):
+    src     += [cwd + '/rtthread/trng.c']
+    defines += ['DATASERVER_TRNG']
+
 if GetDepend('DATASERVER_HTTP'):
     src     += [cwd + '/src/d211adasweb.c']
     CPPPATH += [cwd + '/include']

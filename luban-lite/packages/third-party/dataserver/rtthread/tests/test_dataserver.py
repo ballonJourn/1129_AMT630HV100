@@ -2150,5 +2150,30 @@ class MusicServerNodeTest(unittest.TestCase):
         self.assertEqual(self.get("/music/" + urllib.parse.quote("歌 1.mp3"), port=port)[2], b"unicode")
 
 
+class TrngTest(unittest.TestCase):
+    """ds_trng_read() against a stand-in for the crypto engine (tests/test_trng.c)"""
+
+    def build(self, *extra):
+        exe = os.path.join(tempfile.mkdtemp(prefix="dstrng_"), "test_trng")
+        self.addCleanup(shutil.rmtree, os.path.dirname(exe), True)
+        rt = os.path.dirname(HOST)
+        hal = os.path.join(rt, "..", "..", "..", "..", "bsp", "artinchip", "include", "hal")
+        subprocess.check_call(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", *extra,
+                               "-I" + os.path.join(rt, "tests", "fake_ce"), "-I" + hal, "-I" + rt, "-pthread",
+                               "-o", exe, os.path.join(rt, "tests", "test_trng.c"), os.path.join(rt, "trng.c")])
+        return exe
+
+    def test_tasks_errors_and_the_health_check(self):
+        out = subprocess.run([self.build()], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("ALL OK", out.stdout)
+
+    def test_the_same_under_the_sanitizers(self):
+        env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
+        out = subprocess.run([self.build("-fsanitize=address,undefined")], capture_output=True, text=True, timeout=120, env=env)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("ALL OK", out.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

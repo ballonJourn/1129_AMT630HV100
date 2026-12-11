@@ -255,34 +255,42 @@ python ../dashboard/client_web.py          # http://localhost:5002
 The protocol does not announce how many files a request contains, so file
 counters grow as files arrive.
 
-## Scripts on the HTTP port (Lua, Duktape)
+## Scripts in memory (Lua, Duktape)
 
-Off by default. `CONFIG_DATASERVER_HTTP_LUA` serves `*.lua` scripts and `*.lp` / `*.lsp`
-pages, `CONFIG_DATASERVER_HTTP_DUKTAPE` serves `*.ssjs` scripts, both from
-`CONFIG_DATASERVER_SCRIPT_ROOT` (default `/data/www`, created at start). Engines: Lua 5.4.3 and
-Duktape 1.8.0 in `src/third_party/`; the code they add is about 175 KB and 206 KB (x86-64, `-Os`,
-measured; the RISC-V figures are not known).
+Off by default (`CONFIG_DATASERVER_HTTP_LUA`, `CONFIG_DATASERVER_HTTP_DUKTAPE`). The board is a relay:
+no files live on it, and so no script does either. PC1 pushes the script, the board keeps it in RAM,
+a reboot forgets it and PC1 pushes it again.
 
-* **Login.** Every URL that no built-in route handles needs the web login (digest, same user as
-  `/api/config`); the built-in routes keep their own rules. The login is an authorization handler
-  (`http_script_auth`), not `global_auth_file`: that one would also cover the built-in routes, and a
-  browser cannot answer a digest challenge on the WebSocket handshake. Without a password file the
-  directory is not served at all. There is no directory listing.
-* **Lua sandbox.** A script gets the base, coroutine, table, string, math and utf8 libraries, and of
-  `debug` only `traceback` (the server's own error handler calls it; without it a syntax error would
-  be an unprotected Lua error and the server, which has no panic function, would abort). No `io`, `os`,
-  `package`, `dofile`, `loadfile`. `liolib.c`, `loslib.c` and `loadlib.c` are not compiled. Changes to
-  upstream: `linit.c`, `mod_lua.inl` (no `mmap` on RT-Thread: a server page is read into memory).
+| Request (all need the web login) | What it does |
+|---|---|
+| `PUT /api/script/NAME.lua` or `NAME.js`, body = the script | stores it (at most 8, 16384 bytes each; replaces a script of the same name) |
+| `GET /api/script` | names and sizes, never the text |
+| `DELETE /api/script/NAME.lua` | removes it |
+| `GET` or `POST /x/NAME.lua` | runs it |
+
+NAME is 1..32 of `A-Z a-z 0-9 _ -`. A script cannot be read back (`GET /api/script/NAME` is a 405), there is
+no directory, no `document_root` and no static file, and the only way to run one is `/x/`. Examples from PC1:
+
+```
+curl --digest -u admin:PASSWORD -T hello.lua http://192.168.1.1:8080/api/script/hello.lua
+curl --digest -u admin:PASSWORD http://192.168.1.1:8080/x/hello.lua
+```
+
+* **Response.** A script writes its own response header, as in CivetWeb
+  (`mg.write("HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\n")` in Lua, `conn.write(...)` in
+  JavaScript). If it fails before it has written anything the answer is a 500.
+* **Lua sandbox.** The base, coroutine, table, string, math and utf8 libraries, and of `debug` only
+  `traceback` (the server's error handler calls it; without it a syntax error would be an unprotected Lua
+  error and the server, which has no panic function, would abort). No `io`, `os`, `package`, `dofile`,
+  `loadfile`; only text is loaded (`luaL_loadbufferx` with mode `"t"`), pre-compiled bytecode is refused.
+  `liolib.c`, `loslib.c` and `loadlib.c` are not compiled.
 * **Stack.** With scripting on, the worker threads get 256 KB instead of 64 KB (`USE_STACK_SIZE`):
   `handle_request` alone has a 17 KB frame. The engines' recursion limits are lowered to fit
   (`LUAI_MAXCCALLS=100`, and in `duk_config.h` the compiler, native call, regexp and JSON limits).
-  Scripts that nest or recurse too deep are tested: they answer 500 and the server goes on.
-* **Not limited:** the memory a script allocates and the time it runs. Whoever can put a script in the
-  directory can use up the RAM of the board; keep the directory writable only for people you trust.
-* **A script writes its own response header**, as in CivetWeb (`mg.write("HTTP/1.0 200 OK\r\n...")`;
-  `*.lp` pages get it automatically). A Duktape script that fails before it writes anything gets a 500.
-* **Not done from the CivetWeb list:** CGI (RT-Thread has no `fork`/`exec`) and HTTP/2 (the source
-  requires TLS with ALPN, which this build does not have: `NO_SSL`).
+* **Not limited:** the memory a script allocates and the time it runs. Whoever has the web login can run a
+  loop that never ends or use up the RAM of the board; the login is the protection.
+* **Not done from the CivetWeb list:** CGI (RT-Thread has no `fork`/`exec`), HTTP/2 (needs TLS with ALPN,
+  and the build has `NO_SSL`), Lua server pages and anything that reads a script from a file.
 * Host builds for the tests: `make dataserver_c_script` (maps server pages with `mmap`) and
   `make dataserver_c_script_nommap` (reads them, like the board).
 

@@ -699,7 +699,6 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->http_port = 0;
     cfg->http_threads = 2;
     cfg->http_log_level = 1;
-    cfg->http_script_root = NULL;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -2232,48 +2231,218 @@ static void ws_start(int threads)
     pthread_attr_destroy(&attr);
 }
 
-#define HTTP_ROUTES_MAX 16
-static const char *g_routes[HTTP_ROUTES_MAX];
-static int g_nroutes;
-static int g_script_root_on;
+/* ---- scripts held in memory ---------------------------------------------
+ * PC1 pushes a script with PUT /api/script/NAME.lua (or .js) after the login; it
+ * lives in RAM only, so a reboot forgets it and PC1 pushes it again. It runs
+ * with GET or POST /x/NAME.lua, after the login too. A script cannot be read
+ * back, and there is no directory and no file: nothing is written to the
+ * board's storage. */
+#define SCRIPT_MAX_COUNT 8
+#define SCRIPT_MAX_BYTES 16384
+#define SCRIPT_BASE_MAX 32
+#define SCRIPT_NAME_MAX (SCRIPT_BASE_MAX + 5)
+#define SCRIPT_API "/api/script/"
+#define SCRIPT_RUN "/x/"
 
-static void http_route(const char *pat, mg_request_handler handler)
-{
-    if (g_nroutes < HTTP_ROUTES_MAX)
-        g_routes[g_nroutes++] = pat;
-    mg_set_request_handler(g_http, pat, handler, NULL);
-}
+typedef struct {
+    char name[SCRIPT_NAME_MAX + 1];
+    int lang;
+    char *src;
+    size_t len;
+} ds_script_t;
 
-/* The patterns are exact paths ending in '$', or a prefix. */
-static int http_is_route(const char *uri)
+static ds_script_t g_scripts[SCRIPT_MAX_COUNT];
+static pthread_mutex_t g_script_lock;
+static int g_script_lock_ready;
+
+static void scripts_clear(void)
 {
     int i;
 
-    for (i = 0; i < g_nroutes; i++) {
-        size_t n = strlen(g_routes[i]);
-
-        if (n > 0 && g_routes[i][n - 1] == '$') {
-            if (strlen(uri) == n - 1 && strncmp(uri, g_routes[i], n - 1) == 0)
-                return 1;
-        } else if (strncmp(uri, g_routes[i], n) == 0) {
-            return 1;
-        }
+    pthread_mutex_lock(&g_script_lock);
+    for (i = 0; i < SCRIPT_MAX_COUNT; i++) {
+        free(g_scripts[i].src);
+        memset(&g_scripts[i], 0, sizeof(g_scripts[i]));
     }
-    return 0;
+    pthread_mutex_unlock(&g_script_lock);
 }
 
-/* Built-in routes check the login themselves; any other URL is a file or
- * script of the script directory and needs it here. */
-static int http_script_auth(struct mg_connection *conn, void *cbdata)
+/* NAME is 1..32 of A-Z a-z 0-9 _ - followed by .lua or .js */
+static int script_name_ok(const char *n, int *lang)
+{
+    size_t len = strlen(n), base, i;
+
+    if (len > 4 && strcmp(n + len - 4, ".lua") == 0) {
+        *lang = MG_SCRIPT_LUA;
+        base = len - 4;
+    } else if (len > 3 && strcmp(n + len - 3, ".js") == 0) {
+        *lang = MG_SCRIPT_JS;
+        base = len - 3;
+    } else {
+        return 0;
+    }
+    if (base < 1 || base > SCRIPT_BASE_MAX)
+        return 0;
+    for (i = 0; i < base; i++) {
+        char c = n[i];
+
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+            return 0;
+    }
+    return 1;
+}
+
+static int script_find(const char *name)
+{
+    int i;
+
+    for (i = 0; i < SCRIPT_MAX_COUNT; i++) {
+        if (g_scripts[i].src != NULL && strcmp(g_scripts[i].name, name) == 0)
+            return i;
+    }
+    return -1;
+}
+
+/* GET /api/script: what is stored, never the text */
+static int http_h_script_list(struct mg_connection *conn, void *cbdata)
 {
     const struct mg_request_info *ri = mg_get_request_info(conn);
+    char out[SCRIPT_MAX_COUNT * (SCRIPT_NAME_MAX + 48) + 96];
+    size_t n;
+    int i, first = 1;
 
     (void)cbdata;
-    if (ri == NULL || ri->local_uri == NULL)
-        return http_require_auth(conn);
-    if (http_is_route(ri->local_uri))
-        return 1;
-    return http_require_auth(conn);
+    if (!http_require_auth(conn))
+        return 401;
+    if (!http_is_get(ri))
+        return http_reply(conn, 405, "GET only");
+    n = (size_t)snprintf(out, sizeof(out), "{\"max_count\":%d,\"max_bytes\":%d,\"scripts\":[",
+                         SCRIPT_MAX_COUNT, SCRIPT_MAX_BYTES);
+    pthread_mutex_lock(&g_script_lock);
+    for (i = 0; i < SCRIPT_MAX_COUNT; i++) {
+        if (g_scripts[i].src == NULL)
+            continue;
+        n += (size_t)snprintf(out + n, sizeof(out) - n, "%s{\"name\":\"%s\",\"bytes\":%u}",
+                              first ? "" : ",", g_scripts[i].name, (unsigned)g_scripts[i].len);
+        first = 0;
+    }
+    pthread_mutex_unlock(&g_script_lock);
+    snprintf(out + n, sizeof(out) - n, "]}");
+    return http_send_json(conn, out);
+}
+
+/* PUT stores, DELETE removes, GET says no: a script cannot be read back */
+static int http_h_script(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    const char *name = ri->local_uri + strlen(SCRIPT_API);
+    long long len;
+    size_t got = 0;
+    char *buf;
+    int lang, slot, i;
+
+    (void)cbdata;
+    if (!http_require_auth(conn))
+        return 401;
+    if (!script_name_ok(name, &lang))
+        return http_reply(conn, 400, "name: 1..32 of A-Z a-z 0-9 _ - followed by .lua or .js");
+    if (strcmp(ri->request_method, "DELETE") == 0) {
+        pthread_mutex_lock(&g_script_lock);
+        slot = script_find(name);
+        if (slot >= 0) {
+            free(g_scripts[slot].src);
+            memset(&g_scripts[slot], 0, sizeof(g_scripts[slot]));
+        }
+        pthread_mutex_unlock(&g_script_lock);
+        return slot < 0 ? http_reply(conn, 404, "no such script") : http_send_json(conn, "{\"ok\":true}");
+    }
+    if (strcmp(ri->request_method, "PUT") != 0)
+        return http_reply(conn, 405, "PUT or DELETE; a script cannot be read back");
+    if (!mg_script_engine_available(lang))
+        return http_reply(conn, 501, "this firmware has no such script engine");
+    len = ri->content_length;
+    if (len < 0)
+        return http_reply(conn, 411, "Content-Length is needed");
+    if (len == 0 || len > SCRIPT_MAX_BYTES)
+        return http_reply(conn, 413, "a script is 1..16384 bytes");
+    buf = (char *)malloc((size_t)len + 1);
+    if (buf == NULL)
+        return http_reply(conn, 503, "out of memory");
+    while (got < (size_t)len) {
+        int k = mg_read(conn, buf + got, (size_t)len - got);
+
+        if (k <= 0) {
+            free(buf);
+            return http_reply(conn, 400, "body incomplete");
+        }
+        got += (size_t)k;
+    }
+    buf[got] = '\0';
+    if (memchr(buf, 0, got) != NULL) {
+        free(buf);
+        return http_reply(conn, 400, "a script is text, no NUL bytes");
+    }
+    pthread_mutex_lock(&g_script_lock);
+    slot = script_find(name);
+    if (slot < 0) {
+        for (i = 0; i < SCRIPT_MAX_COUNT; i++) {
+            if (g_scripts[i].src == NULL) {
+                slot = i;
+                break;
+            }
+        }
+    }
+    if (slot < 0) {
+        pthread_mutex_unlock(&g_script_lock);
+        free(buf);
+        return http_reply(conn, 507, "8 scripts are stored, delete one first");
+    }
+    free(g_scripts[slot].src);
+    strcpy(g_scripts[slot].name, name);
+    g_scripts[slot].lang = lang;
+    g_scripts[slot].src = buf;
+    g_scripts[slot].len = got;
+    pthread_mutex_unlock(&g_script_lock);
+    return http_send_json(conn, "{\"ok\":true}");
+}
+
+/* GET or POST /x/NAME: run it. The text is copied first, so a PUT that replaces
+ * the script while it runs cannot pull it away. */
+static int http_h_script_run(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    const char *name = ri->local_uri + strlen(SCRIPT_RUN);
+    char *copy = NULL;
+    size_t len = 0;
+    int lang = 0, slot;
+
+    (void)cbdata;
+    if (!http_require_auth(conn))
+        return 401;
+    if (strcmp(ri->request_method, "GET") != 0 && strcmp(ri->request_method, "POST") != 0)
+        return http_reply(conn, 405, "GET or POST");
+    if (!script_name_ok(name, &lang))
+        return http_reply(conn, 404, "no such script");
+    pthread_mutex_lock(&g_script_lock);
+    slot = script_find(name);
+    if (slot >= 0) {
+        copy = (char *)malloc(g_scripts[slot].len + 1);
+        if (copy != NULL) {
+            memcpy(copy, g_scripts[slot].src, g_scripts[slot].len);
+            len = g_scripts[slot].len;
+            lang = g_scripts[slot].lang;
+        }
+    }
+    pthread_mutex_unlock(&g_script_lock);
+    if (slot < 0)
+        return http_reply(conn, 404, "no such script");
+    if (copy == NULL)
+        return http_reply(conn, 503, "out of memory");
+    slot = mg_exec_script_memory(conn, lang, name, copy, len);
+    free(copy);
+    if (slot != 0)
+        return http_reply(conn, 501, "this firmware has no such script engine");
+    return 200;
 }
 
 static int http_start(const dataserver_config_t *cfg, int files)
@@ -2283,15 +2452,18 @@ static int http_start(const dataserver_config_t *cfg, int files)
     struct mg_init_data init;
     struct mg_error_data err;
     char errtext[96];
-    const char *opts[40];
-    struct stat st_root;
+    const char *opts[24];
     struct mg_callbacks cb;
     int n = 0;
 
     if (g_http)
         return 0;
     g_hlog_level = cfg->http_log_level;
-    g_script_root_on = 0;
+    if (!g_script_lock_ready) {
+        pthread_mutex_init(&g_script_lock, NULL);
+        g_script_lock_ready = 1;
+    }
+    scripts_clear();
     if (!g_hlog_ready) {
         pthread_mutex_init(&g_hlog_lock, NULL);
         g_hlog_ready = 1;
@@ -2327,28 +2499,6 @@ static int http_start(const dataserver_config_t *cfg, int files)
         opts[n++] = "authentication_domain";
         opts[n++] = g_auth_realm;
     }
-    /* Script directory (Lua, Duktape). Everything in it needs the web login:
-     * an authorization handler (http_script_auth) asks for it for every URL that
-     * no built-in route handles, before a script runs. It cannot be
-     * global_auth_file: that covers the built-in routes as well, and a browser
-     * cannot answer a digest challenge on the WebSocket handshake. Without a
-     * password file nothing is served. */
-    if (cfg->http_script_root != NULL && cfg->http_script_root[0] != '\0') {
-        if (!g_auth_ready) {
-            ds_log("script directory %s is not served: no web password file", cfg->http_script_root);
-        } else {
-            mkdir(cfg->http_script_root, 0755);
-            if (stat(cfg->http_script_root, &st_root) == 0 && S_ISDIR(st_root.st_mode)) {
-                opts[n++] = "document_root";
-                opts[n++] = cfg->http_script_root;
-                opts[n++] = "enable_directory_listing";
-                opts[n++] = "no";
-                g_script_root_on = 1;
-            } else {
-                ds_log("script directory %s cannot be used, not served", cfg->http_script_root);
-            }
-        }
-    }
     opts[n] = NULL;
     memset(&init, 0, sizeof(init));
     memset(&err, 0, sizeof(err));
@@ -2369,27 +2519,26 @@ static int http_start(const dataserver_config_t *cfg, int files)
         return -1;
     }
     g_http_files = files;
-    g_nroutes = 0;
-    http_route("/$", http_h_page);
-    http_route("/api$", http_h_index);
-    http_route("/api/stats$", http_h_stats);
-    http_route("/api/netmon$", http_h_netmon);
-    http_route("/api/auth$", http_h_auth);
-    http_route("/api/password$", http_h_password);
-    http_route("/api/config$", http_h_config);
-    http_route("/api/reboot$", http_h_reboot);
+    mg_set_request_handler(g_http, "/$", http_h_page, NULL);
+    mg_set_request_handler(g_http, "/api$", http_h_index, NULL);
+    mg_set_request_handler(g_http, "/api/stats$", http_h_stats, NULL);
+    mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
+    mg_set_request_handler(g_http, "/api/auth$", http_h_auth, NULL);
+    mg_set_request_handler(g_http, "/api/password$", http_h_password, NULL);
+    mg_set_request_handler(g_http, "/api/config$", http_h_config, NULL);
+    mg_set_request_handler(g_http, "/api/reboot$", http_h_reboot, NULL);
     ws_start(threads);
-    if (g_ws_max > 0) {
-        if (g_nroutes < HTTP_ROUTES_MAX)
-            g_routes[g_nroutes++] = "/ws/netmon$";
+    if (g_ws_max > 0)
         mg_set_websocket_handler(g_http, "/ws/netmon$", ws_connect, ws_ready, ws_data, ws_close, NULL);
-    }
     if (files) {
-        http_route("/api/list$", http_h_list);
-        http_route("/files/", http_h_files);
+        mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
+        mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
     }
-    if (g_script_root_on)
-        mg_set_auth_handler(g_http, "/", http_script_auth, NULL);
+    if (mg_script_engine_available(MG_SCRIPT_LUA) || mg_script_engine_available(MG_SCRIPT_JS)) {
+        mg_set_request_handler(g_http, "/api/script$", http_h_script_list, NULL);
+        mg_set_request_handler(g_http, SCRIPT_API, http_h_script, NULL);
+        mg_set_request_handler(g_http, SCRIPT_RUN, http_h_script_run, NULL);
+    }
     ds_log("http port %d, %d threads, %s", cfg->http_port, threads,
            files ? "files and counters" : "counters only");
     return 0;

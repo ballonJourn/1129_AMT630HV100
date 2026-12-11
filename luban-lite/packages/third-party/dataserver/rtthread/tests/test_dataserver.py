@@ -1483,51 +1483,31 @@ class HotspotPasswordTest(unittest.TestCase):
 
 
 class HttpScriptTest(unittest.TestCase):
-    """Lua and Duktape scripts from the script directory. Run against both host
-    builds: the one that maps a server page and the one that reads it into
+    """Scripts held in memory (Lua, Duktape): pushed by PUT after the login, run
+    from /x/, never written to disk and never read back. Run against both host
+    builds: the one that maps server pages and the one that reads them into
     memory, which is what the board does."""
     BINARIES = ("dataserver_c_script", "dataserver_c_script_nommap")
     HDR = 'mg.write("HTTP/1.0 200 OK\\r\\nContent-Type: text/plain\\r\\nConnection: close\\r\\n\\r\\n")\n'
-    FILES = {
-        "hello.lua": HDR + 'mg.write("lua says " .. (1 + 2))\n',
-        "page.lp": "<html><body>Sum: <? mg.write(2 + 3) ?></body></html>\n",
-        "x.ssjs": 'conn.write("HTTP/1.0 200 OK\\r\\nContent-Type: text/plain\\r\\nConnection: close\\r\\n\\r\\n");\n'
-                  'conn.write("duk says " + (6 * 7));\n',
-        "sandbox.lua": HDR + 'for _, n in ipairs({"os","io","package","dofile","loadfile","require",'
-                             '"string","table","math","utf8","coroutine","debug"}) do mg.write(n .. "=" .. type(_G[n]) .. "\\n") end\n'
-                             'for _, n in ipairs({"getinfo","sethook","getlocal","setmetatable","getregistry","traceback"}) do '
-                             'mg.write("debug." .. n .. "=" .. type(debug[n]) .. "\\n") end\n',
-        "bad.lua": "this is not lua\n",
-        "bad.ssjs": "this is not javascript\n",
-        "deep_parse.lua": "local x = " + "(" * 1000 + "1" + ")" * 1000 + "\n",
-        "deep_call.lua": "local function f() return f() + 1 end\nf()\n",
-        "deep_call.ssjs": "function f() { return f() + 1; }\nf();\n",
-        "deep_json.ssjs": 'JSON.parse(new Array(5001).join("[") + new Array(5001).join("]"));\n',
-        "deep_regexp.ssjs": 'new RegExp(new Array(2001).join("(") + "a" + new Array(2001).join(")"));\n',
-        "deep_nesting.ssjs": "var s = '1'; for (var i = 0; i < 3000; i++) { s = '(' + s + ')'; }\neval(s);\n",
-        "secret.txt": "static ok\n",
-    }
+    JHDR = 'conn.write("HTTP/1.0 200 OK\\r\\nContent-Type: text/plain\\r\\nConnection: close\\r\\n\\r\\n");\n'
+    HELLO = HDR + 'mg.write("lua says " .. (1 + 2))\n'
+    SANDBOX = (HDR + 'for _, n in ipairs({"os","io","package","dofile","loadfile","require",'
+               '"string","table","math","utf8","coroutine","debug"}) do mg.write(n .. "=" .. type(_G[n]) .. "\\n") end\n'
+               'for _, n in ipairs({"getinfo","sethook","getlocal","setmetatable","getregistry","traceback"}) do '
+               'mg.write("debug." .. n .. "=" .. type(debug[n]) .. "\\n") end\n')
 
     @classmethod
     def setUpClass(cls):
         subprocess.check_call(["make", "-C", HOST, "dataserver_c", "dataserver_c_script",
                                "dataserver_c_script_nommap"], stdout=subprocess.DEVNULL)
 
-    def start(self, binary, files=True, script_dir="www", login=None):
-        base = tempfile.mkdtemp(prefix="dsscr_")
+    def start(self, binary, base=None):
+        base = base or tempfile.mkdtemp(prefix="dsscr_")
         self.addCleanup(shutil.rmtree, base, True)
-        root = os.path.join(base, script_dir) if script_dir else None
-        if files and root:
-            os.makedirs(os.path.join(root, "sub"))
-            for name, text in self.FILES.items():
-                with open(os.path.join(root, name), "w") as f:
-                    f.write(text)
         port = free_port()
         args = [os.path.join(HOST, binary), "-p", str(free_port()), "-r", base, "-H", str(port), "-R",
                 "-C", os.path.join(base, "relay.json"), "-S", str(free_port()), "-L",
-                "-P", login or os.path.join(base, "login"), "-W", "Passw0rdTest1"]
-        if root:
-            args += ["-J", root]
+                "-P", os.path.join(base, "login"), "-W", "Passw0rdTest1"]
         proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.assertTrue(proc.stdout.readline().startswith("READY"))
         for _ in range(50):
@@ -1536,61 +1516,139 @@ class HttpScriptTest(unittest.TestCase):
                 break
             except OSError:
                 time.sleep(0.1)
-        self.errs = getattr(self, "errs", [])
 
         def stop():
-            proc.terminate()
-            proc.wait(timeout=10)
-            self.errs.append(proc.stderr.read())
-            proc.stdout.close()
-            proc.stderr.close()
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)
+                proc.stdout.close()
+                proc.stderr.close()
         self.addCleanup(stop)
-        return port, root
+        return port, base, stop
 
     @staticmethod
-    def fetch(port, path, auth=True):
+    def req(port, method, path, body=None, auth=True):
         url = "http://127.0.0.1:%d%s" % (port, path)
         handlers = []
         if auth:
             mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
             mgr.add_password(None, url, "admin", "Passw0rdTest1")
             handlers.append(urllib.request.HTTPDigestAuthHandler(mgr))
+        data = body.encode() if isinstance(body, str) else body
+        r = urllib.request.Request(url, data=data, method=method)
         try:
-            with urllib.request.build_opener(*handlers).open(url, timeout=10) as r:
-                return r.status, r.read().decode("utf-8", "replace")
+            with urllib.request.build_opener(*handlers).open(r, timeout=15) as resp:
+                return resp.status, resp.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode("utf-8", "replace")
+
+    def put(self, port, name, text, auth=True):
+        return self.req(port, "PUT", "/api/script/" + name, text, auth)[0]
+
+    def exe(self, port, name):
+        return self.req(port, "GET", "/x/" + name)
 
     def each(self, fn):
         for b in self.BINARIES:
             with self.subTest(binary=b):
                 fn(b)
 
-    def test_scripts_run_after_the_login(self):
+    def test_push_run_replace_and_delete(self):
         def run(b):
-            port, _ = self.start(b)
-            self.assertEqual(self.fetch(port, "/hello.lua"), (200, "lua says 3"))
-            self.assertEqual(self.fetch(port, "/x.ssjs"), (200, "duk says 42"))
-            status, body = self.fetch(port, "/page.lp")
+            port, _, _ = self.start(b)
+            self.assertEqual(self.put(port, "hello.lua", self.HELLO), 200)
+            self.assertEqual(self.exe(port, "hello.lua"), (200, "lua says 3"))
+            self.assertEqual(self.req(port, "POST", "/x/hello.lua", b"ignored")[0], 200)
+            self.assertEqual(self.put(port, "hello.lua", self.HELLO.replace("1 + 2", "2 + 2")), 200)
+            self.assertEqual(self.exe(port, "hello.lua"), (200, "lua says 4"))
+            self.assertEqual(self.put(port, "x.js", self.JHDR + 'conn.write("duk says " + (6 * 7));\n'), 200)
+            self.assertEqual(self.exe(port, "x.js"), (200, "duk says 42"))
+            self.assertEqual(self.req(port, "DELETE", "/api/script/hello.lua")[0], 200)
+            self.assertEqual(self.exe(port, "hello.lua")[0], 404)
+            self.assertEqual(self.req(port, "DELETE", "/api/script/hello.lua")[0], 404)
+        self.each(run)
+
+    def test_nothing_can_be_done_without_the_login(self):
+        def run(b):
+            port, _, _ = self.start(b)
+            self.assertEqual(self.put(port, "hello.lua", self.HELLO, auth=False), 401)
+            self.assertEqual(self.put(port, "hello.lua", self.HELLO), 200)
+            self.assertEqual(self.req(port, "GET", "/api/script", auth=False)[0], 401)
+            self.assertEqual(self.req(port, "GET", "/x/hello.lua", auth=False)[0], 401)
+            self.assertEqual(self.req(port, "POST", "/x/hello.lua", b"x", auth=False)[0], 401)
+            self.assertEqual(self.req(port, "DELETE", "/api/script/hello.lua", auth=False)[0], 401)
+            self.assertEqual(self.exe(port, "hello.lua"), (200, "lua says 3"))
+        self.each(run)
+
+    def test_the_list_has_names_and_sizes_and_never_the_text(self):
+        def run(b):
+            port, _, _ = self.start(b)
+            text = self.HELLO + "-- SECRETMARK\n"
+            self.assertEqual(self.put(port, "hello.lua", text), 200)
+            status, body = self.req(port, "GET", "/api/script")
             self.assertEqual(status, 200)
-            self.assertIn("Sum: 5", body)
-            self.assertEqual(self.fetch(port, "/secret.txt"), (200, "static ok\n"))
+            data = json.loads(body)
+            self.assertEqual(data["scripts"], [{"name": "hello.lua", "bytes": len(text)}])
+            self.assertEqual((data["max_count"], data["max_bytes"]), (8, 16384))
+            self.assertNotIn("SECRETMARK", body)
+            self.assertNotIn("SECRETMARK", self.exe(port, "hello.lua")[1])
         self.each(run)
 
-    def test_nothing_in_the_script_directory_is_served_without_the_login(self):
+    def test_a_script_cannot_be_read_back_and_nothing_else_is_served(self):
         def run(b):
-            port, _ = self.start(b)
-            for name in ("/hello.lua", "/page.lp", "/x.ssjs", "/secret.txt", "/sandbox.lua", "/sub/"):
-                status, body = self.fetch(port, name, auth=False)
-                self.assertEqual(status, 401, name)
-                self.assertNotIn("lua says", body)
-                self.assertNotIn("static ok", body)
+            port, _, _ = self.start(b)
+            self.assertEqual(self.put(port, "hello.lua", self.HELLO + "-- SECRETMARK\n"), 200)
+            for method in ("GET", "HEAD", "POST"):
+                status, body = self.req(port, method, "/api/script/hello.lua")
+                self.assertEqual(status, 405, method)
+                self.assertNotIn("SECRETMARK", body)
+            self.assertEqual(self.req(port, "GET", "/api/script/")[0], 400)
+            for path in ("/hello.lua", "/x/", "/x", "/x/hello", "/x/hello.txt", "/www/hello.lua"):
+                status, body = self.req(port, "GET", path)
+                self.assertEqual(status, 404, path)
+                self.assertNotIn("SECRETMARK", body)
         self.each(run)
 
-    def test_a_script_has_no_io_os_package_dofile_loadfile_and_only_debug_traceback(self):
+    def test_a_script_is_kept_in_memory_only(self):
         def run(b):
-            port, _ = self.start(b)
-            status, body = self.fetch(port, "/sandbox.lua")
+            port, base, stop = self.start(b)
+            self.assertEqual(self.put(port, "hello.lua", self.HELLO + "-- SECRETMARK\n"), 200)
+            self.assertEqual(self.put(port, "x.js", self.JHDR + "// SECRETMARK\n"), 200)
+            stop()
+            for dirpath, _, names in os.walk(base):
+                for n in names:
+                    with open(os.path.join(dirpath, n), "rb") as f:
+                        self.assertNotIn(b"SECRETMARK", f.read(), os.path.join(dirpath, n))
+            port, _, _ = self.start(b, base)
+            self.assertEqual(json.loads(self.req(port, "GET", "/api/script")[1])["scripts"], [])
+            self.assertEqual(self.exe(port, "hello.lua")[0], 404)
+        self.each(run)
+
+    def test_limits_and_names(self):
+        def run(b):
+            port, _, _ = self.start(b)
+            pad = lambda n: "--" + "x" * (n - 3) + "\n"
+            self.assertEqual(self.put(port, "big.lua", pad(16384)), 200)
+            self.assertEqual(self.put(port, "big.lua", pad(16385)), 413)
+            self.assertEqual(self.put(port, "empty.lua", ""), 413)
+            self.assertEqual(self.put(port, "nul.lua", b"a\x00b"), 400)
+            for bad in ("x.txt", ".lua", "a%20b.lua", ("a" * 33) + ".lua", "a.b.lua", "x.LUA", "%C3%A9.lua", "x",
+                        "a%2Fb.lua", "a%00b.lua"):
+                self.assertEqual(self.put(port, bad, "x"), 400, bad)
+            for i in range(7):
+                self.assertEqual(self.put(port, "s%d.lua" % i, "--"), 200)
+            self.assertEqual(self.put(port, "ninth.lua", "--"), 507)
+            self.assertEqual(self.put(port, "s3.lua", "-- replaced"), 200)
+            self.assertEqual(self.req(port, "DELETE", "/api/script/s0.lua")[0], 200)
+            self.assertEqual(self.put(port, "ninth.lua", "--"), 200)
+            self.assertEqual(len(json.loads(self.req(port, "GET", "/api/script")[1])["scripts"]), 8)
+        self.each(run)
+
+    def test_a_lua_script_has_no_io_os_package_dofile_loadfile_and_only_debug_traceback(self):
+        def run(b):
+            port, _, _ = self.start(b)
+            self.assertEqual(self.put(port, "sandbox.lua", self.SANDBOX), 200)
+            status, body = self.exe(port, "sandbox.lua")
             self.assertEqual(status, 200)
             got = dict(l.split("=") for l in body.split())
             for gone in ("os", "io", "package", "dofile", "loadfile", "require", "debug.getinfo", "debug.sethook",
@@ -1602,38 +1660,44 @@ class HttpScriptTest(unittest.TestCase):
                 self.assertEqual(got[kept], "table", kept)
         self.each(run)
 
-    def test_a_broken_script_is_a_500_and_the_server_goes_on(self):
+    def test_broken_scripts_are_a_500_and_the_server_goes_on(self):
         def run(b):
-            port, _ = self.start(b)
-            self.assertEqual(self.fetch(port, "/bad.lua")[0], 500)
-            self.assertEqual(self.fetch(port, "/bad.ssjs")[0], 500)
-            self.assertEqual(self.fetch(port, "/hello.lua"), (200, "lua says 3"))
+            port, _, _ = self.start(b)
+            self.assertEqual(self.put(port, "ok.lua", self.HELLO), 200)
+            self.assertEqual(self.put(port, "bad.lua", "this is not lua\n"), 200)
+            self.assertEqual(self.put(port, "bad.js", "this is not javascript\n"), 200)
+            self.assertEqual(self.put(port, "bytecode.lua", b"\x1bLuaT"), 200)
+            for name in ("bad.lua", "bad.js", "bytecode.lua"):
+                self.assertEqual(self.exe(port, name)[0], 500, name)
+                self.assertEqual(self.exe(port, "ok.lua"), (200, "lua says 3"), name)
+            self.assertEqual(self.put(port, "real.lua", b"\x1bLua\x54\x00\x19\x93\r\n\x1a\n"), 400)
         self.each(run)
 
     def test_a_script_that_nests_or_recurses_too_deep_fails_and_the_server_goes_on(self):
-        def run(b):
-            port, _ = self.start(b)
-            for name in ("deep_parse.lua", "deep_call.lua", "deep_call.ssjs", "deep_json.ssjs",
-                         "deep_regexp.ssjs", "deep_nesting.ssjs"):
-                status, body = self.fetch(port, "/" + name)
-                self.assertEqual(status, 500, name)
-                self.assertEqual(self.fetch(port, "/hello.lua"), (200, "lua says 3"), name)
-        self.each(run)
+        scripts = {
+            "deep_parse.lua": "local x = " + "(" * 1000 + "1" + ")" * 1000 + "\n",
+            "deep_call.lua": "local function f() return f() + 1 end\nf()\n",
+            "deep_call.js": "function f() { return f() + 1; }\nf();\n",
+            "deep_json.js": 'JSON.parse(new Array(5001).join("[") + new Array(5001).join("]"));\n',
+            "deep_regexp.js": 'new RegExp(new Array(2001).join("(") + "a" + new Array(2001).join(")"));\n',
+            "deep_nesting.js": "var s = '1'; for (var i = 0; i < 3000; i++) { s = '(' + s + ')'; }\neval(s);\n",
+        }
 
-    def test_no_directory_listing(self):
         def run(b):
-            port, _ = self.start(b)
-            status, body = self.fetch(port, "/sub/")
-            self.assertIn(status, (403, 404))
-            self.assertNotIn("Index of", body)
+            port, _, _ = self.start(b)
+            self.assertEqual(self.put(port, "ok.lua", self.HELLO), 200)
+            for name, text in scripts.items():
+                self.assertEqual(self.put(port, name, text), 200, name)
+                self.assertEqual(self.exe(port, name)[0], 500, name)
+                self.assertEqual(self.exe(port, "ok.lua"), (200, "lua says 3"), name)
         self.each(run)
 
     def test_the_management_routes_and_the_websocket_work_as_before(self):
         def run(b):
-            port, _ = self.start(b)
-            self.assertEqual(self.fetch(port, "/api/stats", auth=False)[0], 200)
-            self.assertEqual(self.fetch(port, "/api/config", auth=False)[0], 401)
-            status, body = self.fetch(port, "/api/config")
+            port, _, _ = self.start(b)
+            self.assertEqual(self.req(port, "GET", "/api/stats", auth=False)[0], 200)
+            self.assertEqual(self.req(port, "GET", "/api/config", auth=False)[0], 401)
+            status, body = self.req(port, "GET", "/api/config")
             self.assertEqual(status, 200)
             self.assertIn("ssid", body)
             s = socket.create_connection(("127.0.0.1", port), timeout=5)
@@ -1651,27 +1715,12 @@ class HttpScriptTest(unittest.TestCase):
             s.close()
         self.each(run)
 
-    def test_the_directory_is_created_when_it_is_missing(self):
-        def run(b):
-            port, root = self.start(b, files=False)
-            self.assertTrue(os.path.isdir(root))
-            self.assertEqual(self.fetch(port, "/hello.lua")[0], 404)
-        self.each(run)
-
-    def test_without_a_password_file_the_directory_is_not_served(self):
-        def run(b):
-            port, _ = self.start(b, login="/nonexistent_dir_for_dstest/login")
-            self.assertEqual(self.fetch(port, "/hello.lua", auth=False)[0], 404)
-            self.assertEqual(self.fetch(port, "/secret.txt", auth=False)[0], 404)
-        self.each(run)
-        self.doCleanups()
-        self.assertTrue(any("not served" in e for e in self.errs), self.errs)
-
-    def test_a_build_without_the_engines_never_runs_a_script(self):
-        port, _ = self.start("dataserver_c")
-        status, body = self.fetch(port, "/hello.lua")
-        self.assertEqual(status, 200)
-        self.assertNotEqual(body, "lua says 3")
+    def test_a_build_without_the_engines_has_no_script_routes(self):
+        port, _, _ = self.start("dataserver_c")
+        self.assertIn(self.put(port, "hello.lua", self.HELLO), (404, 405))
+        self.assertEqual(self.req(port, "GET", "/x/hello.lua")[0], 404)
+        self.assertEqual(self.req(port, "GET", "/api/script")[0], 404)
+        self.assertEqual(self.req(port, "GET", "/api/config")[0], 200)
 
 
 if __name__ == "__main__":

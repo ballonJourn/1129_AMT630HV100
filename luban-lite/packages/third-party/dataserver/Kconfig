@@ -96,35 +96,27 @@ if LPKG_USING_DATASERVER
           ordinary requests.
 
     config DATASERVER_HTTP_LUA
-        bool "Lua server pages and scripts on the HTTP port (Lua 5.4)"
+        bool "Lua scripts held in memory (Lua 5.4)"
         default n
         depends on DATASERVER_HTTP
         help
-          Serves *.lua scripts and *.lp / *.lsp pages from the script
-          directory. The scripts get the base, coroutine, table, string, math
-          and utf8 libraries only: no io, os, package or debug library, so a
-          script cannot read files, run programs or load C modules. Costs
-          about 175 KB of code (measured on x86-64) and some RAM per request.
-          Everything under the script directory needs the web login.
+          PC1 pushes a script with PUT /api/script/NAME.lua after the web login
+          and runs it with GET or POST /x/NAME.lua. The scripts live in RAM only
+          (at most 8, 16 KB each), nothing is written to the board's storage,
+          and a script cannot be read back. A script gets the base, coroutine,
+          table, string, math and utf8 libraries and debug.traceback: no io, os,
+          package, dofile or loadfile, and only text, no pre-compiled bytecode.
+          Costs about 175 KB of code (measured on x86-64) and, as every worker
+          thread gets a 256 KB stack, about 1.5 MB of RAM. The memory a script
+          allocates and the time it runs are not limited.
 
     config DATASERVER_HTTP_DUKTAPE
-        bool "Duktape JavaScript (*.ssjs) scripts on the HTTP port"
+        bool "Duktape JavaScript scripts held in memory"
         default n
         depends on DATASERVER_HTTP
         help
-          Serves *.ssjs scripts from the script directory, with the same
-          login rule as Lua. About 206 KB of code (measured on x86-64).
-
-    config DATASERVER_SCRIPT_ROOT
-        string "Script directory"
-        default "/data/www"
-        depends on DATASERVER_HTTP_LUA || DATASERVER_HTTP_DUKTAPE
-        help
-          Created at start if it does not exist. Requests that no built-in
-          route handles are looked up here, and every one of them needs the
-          web login (digest, the same user as the management routes). If the
-          web password file cannot be set up, the directory is not served
-          at all.
+          The same as for Lua, with names ending in .js. About 206 KB of code
+          (measured on x86-64).
 
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"

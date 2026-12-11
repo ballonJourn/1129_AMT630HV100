@@ -31,7 +31,6 @@ typedef struct {
     const char *http_auth_realm;
     const char *http_auth_password;
     const char *http_config_file;
-    const char *http_script_root;
     int         http_log_level;
     const char *relay_ap_ip;
     const char *relay_ap_mask;

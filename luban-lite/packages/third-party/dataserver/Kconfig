@@ -136,8 +136,8 @@ if LPKG_USING_DATASERVER
         depends on DATASERVER_HTTP
         help
           The board hands /music/ requests from the hotspot to this address,
-          and to nothing else. PC1 serves its music folder over plain HTTP,
-          for instance "python -m http.server 8000" in that folder.
+          and to nothing else. PC1 serves its music folder over plain HTTP
+          with rtthread/music-server.js (Node.js, no dependencies).
 
     config DATASERVER_PC1_PORT
         int "PC1 HTTP port (music relay, 0 = off)"

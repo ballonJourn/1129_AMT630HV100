@@ -2033,5 +2033,122 @@ class MusicRelayTest(unittest.TestCase):
             self.assertEqual(self.get(port, path)[0], 403, path)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class MusicServerNodeTest(unittest.TestCase):
+    """music-server.js, the PC1 side of the music relay, alone and behind the board."""
+    SCRIPT = os.path.join(os.path.dirname(HOST), "music-server.js")
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="dsnode_")
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.music = os.path.join(self.base, "m")
+        outside = os.path.join(self.base, "out")
+        os.makedirs(os.path.join(self.music, "sub"))
+        os.makedirs(outside)
+        rnd = random.Random(3)
+        self.song = bytes(rnd.getrandbits(8) for _ in range(300000))
+        files = {"a.mp3": self.song, "sub/b.flac": b"FLAC" * 100, "notes.txt": b"secret notes", "setup.exe": b"MZ",
+                 ".secret.mp3": b"dot", "sub/c.txt": b"txt", "歌 1.mp3": b"unicode"}
+        for name, data in files.items():
+            with open(os.path.join(self.music, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(outside, "outside.mp3"), "wb") as f:
+            f.write(b"outside")
+        os.symlink(outside, os.path.join(self.music, "link"))
+        os.symlink(os.path.join(outside, "outside.mp3"), os.path.join(self.music, "linkfile.mp3"))
+        self.port = free_port()
+
+    def node(self, *extra):
+        proc = subprocess.Popen(["node", self.SCRIPT, self.music, "--port", str(self.port), "--bind", "127.0.0.1",
+                                 *extra], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (proc.terminate(), proc.wait(timeout=10), proc.stdout.close(), proc.stderr.close()))
+        for _ in range(60):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
+                return proc
+            except OSError:
+                time.sleep(0.1)
+        self.fail("node did not start")
+
+    def get(self, path, method="GET", headers=None, port=None):
+        c = http.client.HTTPConnection("127.0.0.1", port or self.port, timeout=15)
+        c.request(method, path, headers=headers or {})
+        r = c.getresponse()
+        body = r.read()
+        hdrs = {k.lower(): v for k, v in r.getheaders()}
+        c.close()
+        return r.status, hdrs, body
+
+    def test_only_the_allowed_address_may_ask(self):
+        self.node()
+        self.assertEqual(self.get("/a.mp3")[0], 403)
+        self.assertEqual(self.get("/")[0], 403)
+
+    def test_the_list_shows_music_and_folders_only(self):
+        self.node("--allow", "127.0.0.1")
+        status, h, body = self.get("/")
+        text = body.decode()
+        self.assertEqual(status, 200)
+        self.assertIn("a.mp3", text)
+        self.assertIn('href="sub/"', text)
+        self.assertIn("%E6%AD%8C%201.mp3", text)
+        for hidden in ("notes.txt", "setup.exe", ".secret.mp3", "linkfile", "link/"):
+            self.assertNotIn(hidden, text)
+        self.assertIn("b.flac", self.get("/sub/")[2].decode())
+        self.assertNotIn("c.txt", self.get("/sub/")[2].decode())
+        self.assertEqual(self.get("/sub")[0:2][0], 301)
+
+    def test_files_ranges_and_head(self):
+        self.node("--allow", "127.0.0.1")
+        status, h, body = self.get("/a.mp3")
+        self.assertEqual((status, body, h["content-type"], h["accept-ranges"]), (200, self.song, "audio/mpeg", "bytes"))
+        status, h, body = self.get("/a.mp3", headers={"Range": "bytes=100-199"})
+        self.assertEqual((status, body, h["content-range"]), (206, self.song[100:200], "bytes 100-199/300000"))
+        self.assertEqual(self.get("/a.mp3", headers={"Range": "bytes=-50"})[2], self.song[-50:])
+        self.assertEqual(self.get("/a.mp3", headers={"Range": "bytes=299990-"})[2], self.song[-10:])
+        self.assertEqual(self.get("/a.mp3", headers={"Range": "bytes=999999-"})[0], 416)
+        status, h, body = self.get("/a.mp3", method="HEAD")
+        self.assertEqual((status, body, int(h["content-length"])), (200, b"", 300000))
+        self.assertEqual(self.get("/" + urllib.parse.quote("歌 1.mp3"))[2], b"unicode")
+        for method in ("POST", "PUT", "DELETE"):
+            self.assertEqual(self.get("/a.mp3", method=method)[0], 405)
+
+    def test_nothing_outside_the_music_files_of_the_folder_is_served(self):
+        self.node("--allow", "127.0.0.1")
+        for path in ("/notes.txt", "/setup.exe", "/.secret.mp3", "/sub/c.txt", "/link/outside.mp3", "/linkfile.mp3",
+                     "/../out/outside.mp3", "/%2e%2e/out/outside.mp3", "/sub/..%2f..%2fout/outside.mp3",
+                     "/sub/../../out/outside.mp3", "/a.mp3%00.txt", "/sub%5C..%5Cnotes.txt", "/a.mp3/", "/nothing.mp3"):
+            status, _, body = self.get(path)
+            self.assertIn(status, (400, 404), path)
+            self.assertNotIn(b"outside", body, path)
+            self.assertNotIn(b"secret notes", body, path)
+
+    def test_through_the_board(self):
+        self.node("--allow", "127.0.0.1")
+        base = tempfile.mkdtemp(prefix="dsboard_")
+        self.addCleanup(shutil.rmtree, base, True)
+        port = free_port()
+        subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
+        proc = subprocess.Popen([os.path.join(HOST, "dataserver_c"), "-p", str(free_port()), "-r", base, "-H", str(port),
+                                 "-R", "-T", "4", "-C", os.path.join(base, "r.json"), "-S", str(free_port()), "-L",
+                                 "-P", os.path.join(base, "l"), "-W", "Passw0rdTest1",
+                                 "-Z", "10.99.0.0/24,127.0.0.0/8", "-O", "127.0.0.1:%d" % self.port],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (proc.terminate(), proc.wait(timeout=10), proc.stdout.close(), proc.stderr.close()))
+        self.assertTrue(proc.stdout.readline().startswith("READY"))
+        time.sleep(0.5)
+        status, h, body = self.get("/music/", port=port)
+        self.assertEqual(status, 200)
+        self.assertIn(b"a.mp3", body)
+        self.assertNotIn(b"notes.txt", body)
+        status, h, body = self.get("/music/a.mp3", port=port)
+        self.assertEqual((status, hashlib.sha256(body).digest()), (200, hashlib.sha256(self.song).digest()))
+        status, h, body = self.get("/music/a.mp3", port=port, headers={"Range": "bytes=1000-1999"})
+        self.assertEqual((status, body), (206, self.song[1000:2000]))
+        self.assertEqual(self.get("/music/notes.txt", port=port)[0], 404)
+        self.assertEqual(self.get("/music/sub", port=port)[0:2][0], 301)
+        self.assertEqual(self.get("/music/" + urllib.parse.quote("歌 1.mp3"), port=port)[2], b"unicode")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

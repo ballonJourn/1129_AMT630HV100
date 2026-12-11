@@ -155,9 +155,15 @@ The board does **not** route between the two subnets (`RT_LWIP_IP_FORWARD` is of
 phone on the hotspot has no IP path to PC1: it can reach the board and nothing behind it. PC1 needs no
 route, no gateway and no open port for the hotspot. What the phone gets is `/music/`:
 
-* **PC1** serves its music folder over plain HTTP, for instance `python -m http.server 8000` run inside
-  that folder (not in the whole Downloads folder), and its firewall lets in the board's address only:
-  `New-NetFirewallRule -DisplayName "music from D211" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress 192.168.1.1 -Action Allow`.
+* **PC1** runs `rtthread/music-server.js` (Node.js 14 or newer, no packages to install):
+  `node music-server.js "C:\Users\hcn\Downloads"`. It is read only and serves the music files of that folder
+  and its subfolders and nothing else (`.mp3 .flac .wav .m4a .aac .ogg .opus .wma .ape .m3u .lrc`, covers
+  `.jpg .png`; change them with `--ext`), so pointing it at the Downloads folder does not expose installers
+  or documents. It refuses `..`, dot files, symbolic links and junctions that lead out of the folder, Windows
+  device names and alternate data streams, and it answers only the board's address (`--allow`, default
+  192.168.1.1; everybody else gets 403), with one `Range` so that players can seek. PC1's firewall should let
+  in the board only:
+  `New-NetFirewallRule -DisplayName "music from D211" -Direction Inbound -Program (Get-Command node).Source -Protocol TCP -LocalPort 8000 -RemoteAddress 192.168.1.1 -Action Allow`.
   PC1's address is `CONFIG_DATASERVER_PC1_ADDR` (default 192.168.1.2), the port `CONFIG_DATASERVER_PC1_PORT`
   (default 8000, 0 switches the relay off).
 * **The phone** opens `http://192.168.169.1:8080/` (it is sent on to `/music/`), picks a file and plays or

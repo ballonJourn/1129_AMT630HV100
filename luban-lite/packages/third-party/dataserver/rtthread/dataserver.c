@@ -699,6 +699,7 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->http_port = 0;
     cfg->http_threads = 2;
     cfg->http_log_level = 1;
+    cfg->http_script_root = NULL;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -2231,6 +2232,50 @@ static void ws_start(int threads)
     pthread_attr_destroy(&attr);
 }
 
+#define HTTP_ROUTES_MAX 16
+static const char *g_routes[HTTP_ROUTES_MAX];
+static int g_nroutes;
+static int g_script_root_on;
+
+static void http_route(const char *pat, mg_request_handler handler)
+{
+    if (g_nroutes < HTTP_ROUTES_MAX)
+        g_routes[g_nroutes++] = pat;
+    mg_set_request_handler(g_http, pat, handler, NULL);
+}
+
+/* The patterns are exact paths ending in '$', or a prefix. */
+static int http_is_route(const char *uri)
+{
+    int i;
+
+    for (i = 0; i < g_nroutes; i++) {
+        size_t n = strlen(g_routes[i]);
+
+        if (n > 0 && g_routes[i][n - 1] == '$') {
+            if (strlen(uri) == n - 1 && strncmp(uri, g_routes[i], n - 1) == 0)
+                return 1;
+        } else if (strncmp(uri, g_routes[i], n) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Built-in routes check the login themselves; any other URL is a file or
+ * script of the script directory and needs it here. */
+static int http_script_auth(struct mg_connection *conn, void *cbdata)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+
+    (void)cbdata;
+    if (ri == NULL || ri->local_uri == NULL)
+        return http_require_auth(conn);
+    if (http_is_route(ri->local_uri))
+        return 1;
+    return http_require_auth(conn);
+}
+
 static int http_start(const dataserver_config_t *cfg, int files)
 {
     char port[16], thr[16];
@@ -2238,13 +2283,15 @@ static int http_start(const dataserver_config_t *cfg, int files)
     struct mg_init_data init;
     struct mg_error_data err;
     char errtext[96];
-    const char *opts[24];
+    const char *opts[40];
+    struct stat st_root;
     struct mg_callbacks cb;
     int n = 0;
 
     if (g_http)
         return 0;
     g_hlog_level = cfg->http_log_level;
+    g_script_root_on = 0;
     if (!g_hlog_ready) {
         pthread_mutex_init(&g_hlog_lock, NULL);
         g_hlog_ready = 1;
@@ -2280,6 +2327,28 @@ static int http_start(const dataserver_config_t *cfg, int files)
         opts[n++] = "authentication_domain";
         opts[n++] = g_auth_realm;
     }
+    /* Script directory (Lua, Duktape). Everything in it needs the web login:
+     * an authorization handler (http_script_auth) asks for it for every URL that
+     * no built-in route handles, before a script runs. It cannot be
+     * global_auth_file: that covers the built-in routes as well, and a browser
+     * cannot answer a digest challenge on the WebSocket handshake. Without a
+     * password file nothing is served. */
+    if (cfg->http_script_root != NULL && cfg->http_script_root[0] != '\0') {
+        if (!g_auth_ready) {
+            ds_log("script directory %s is not served: no web password file", cfg->http_script_root);
+        } else {
+            mkdir(cfg->http_script_root, 0755);
+            if (stat(cfg->http_script_root, &st_root) == 0 && S_ISDIR(st_root.st_mode)) {
+                opts[n++] = "document_root";
+                opts[n++] = cfg->http_script_root;
+                opts[n++] = "enable_directory_listing";
+                opts[n++] = "no";
+                g_script_root_on = 1;
+            } else {
+                ds_log("script directory %s cannot be used, not served", cfg->http_script_root);
+            }
+        }
+    }
     opts[n] = NULL;
     memset(&init, 0, sizeof(init));
     memset(&err, 0, sizeof(err));
@@ -2300,21 +2369,27 @@ static int http_start(const dataserver_config_t *cfg, int files)
         return -1;
     }
     g_http_files = files;
-    mg_set_request_handler(g_http, "/$", http_h_page, NULL);
-    mg_set_request_handler(g_http, "/api$", http_h_index, NULL);
-    mg_set_request_handler(g_http, "/api/stats$", http_h_stats, NULL);
-    mg_set_request_handler(g_http, "/api/netmon$", http_h_netmon, NULL);
-    mg_set_request_handler(g_http, "/api/auth$", http_h_auth, NULL);
-    mg_set_request_handler(g_http, "/api/password$", http_h_password, NULL);
-    mg_set_request_handler(g_http, "/api/config$", http_h_config, NULL);
-    mg_set_request_handler(g_http, "/api/reboot$", http_h_reboot, NULL);
+    g_nroutes = 0;
+    http_route("/$", http_h_page);
+    http_route("/api$", http_h_index);
+    http_route("/api/stats$", http_h_stats);
+    http_route("/api/netmon$", http_h_netmon);
+    http_route("/api/auth$", http_h_auth);
+    http_route("/api/password$", http_h_password);
+    http_route("/api/config$", http_h_config);
+    http_route("/api/reboot$", http_h_reboot);
     ws_start(threads);
-    if (g_ws_max > 0)
+    if (g_ws_max > 0) {
+        if (g_nroutes < HTTP_ROUTES_MAX)
+            g_routes[g_nroutes++] = "/ws/netmon$";
         mg_set_websocket_handler(g_http, "/ws/netmon$", ws_connect, ws_ready, ws_data, ws_close, NULL);
-    if (files) {
-        mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
-        mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
     }
+    if (files) {
+        http_route("/api/list$", http_h_list);
+        http_route("/files/", http_h_files);
+    }
+    if (g_script_root_on)
+        mg_set_auth_handler(g_http, "/", http_script_auth, NULL);
     ds_log("http port %d, %d threads, %s", cfg->http_port, threads,
            files ? "files and counters" : "counters only");
     return 0;

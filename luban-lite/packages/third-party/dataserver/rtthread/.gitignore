@@ -3,3 +3,7 @@ host/remoteClient
 __pycache__/
 *.o
 host/dataserver_c_misalign
+host/dataserver_c_script
+host/dataserver_c_script_nommap
+host/dataserver_c_script.d/
+host/dataserver_c_script_nommap.d/

@@ -5,11 +5,36 @@ src     = [cwd + '/rtthread/dataserver.c', cwd + '/rtthread/dataserver_rtt.c',
            cwd + '/rtthread/dsstat.c', cwd + '/rtthread/netmon.c']
 CPPPATH = [cwd + '/rtthread']
 
+defines = ['DATASERVER_RTTHREAD']
+
 if GetDepend('DATASERVER_HTTP'):
     src     += [cwd + '/src/d211adasweb.c']
     CPPPATH += [cwd + '/include']
 
+tp = cwd + '/src/third_party'
+if GetDepend('DATASERVER_HTTP') and (GetDepend('DATASERVER_HTTP_LUA') or GetDepend('DATASERVER_HTTP_DUKTAPE')):
+    # the worker threads run the interpreters: 64 KB is enough for the server alone
+    # (handle_request has a 17 KB frame), not for a script; the interpreters' own
+    # recursion limits are lowered to fit (LUAI_MAXCCALLS here, duk_config.h)
+    defines += ['USE_STACK_SIZE=262144']
+
+if GetDepend('DATASERVER_HTTP') and GetDepend('DATASERVER_HTTP_LUA'):
+    defines += ['USE_LUA', 'NO_DLOPEN', 'LUAI_MAXCCALLS=100']
+    lua = tp + '/lua-5.4.3/src'
+    # no liolib, loslib, loadlib: see linit.c
+    for f in ['lapi', 'lcode', 'lctype', 'ldebug', 'ldo', 'ldump', 'lfunc', 'lgc', 'llex',
+              'lmem', 'lobject', 'lopcodes', 'lparser', 'lstate', 'lstring', 'ltable', 'ltm',
+              'lundump', 'lvm', 'lzio', 'lauxlib', 'lbaselib', 'lcorolib', 'ltablib', 'lstrlib',
+              'lmathlib', 'lutf8lib', 'ldblib', 'linit']:
+        src += [lua + '/' + f + '.c']
+    CPPPATH += [tp, lua]
+
+if GetDepend('DATASERVER_HTTP') and GetDepend('DATASERVER_HTTP_DUKTAPE'):
+    defines += ['USE_DUKTAPE']
+    src     += [tp + '/duktape-1.8.0/src/duktape.c']
+    CPPPATH += [tp + '/duktape-1.8.0/src']
+
 group = DefineGroup('dataserver', src, depend = ['LPKG_USING_DATASERVER'],
-                    CPPPATH = CPPPATH, CPPDEFINES = ['DATASERVER_RTTHREAD'])
+                    CPPPATH = CPPPATH, CPPDEFINES = defines)
 
 Return('group')

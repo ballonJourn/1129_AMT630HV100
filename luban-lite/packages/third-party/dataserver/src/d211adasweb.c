@@ -5,7 +5,9 @@
 #define NO_THREAD_NAME
 #define USE_SERVER_STATS
 #define USE_WEBSOCKET
+#if !defined(USE_STACK_SIZE)
 #define USE_STACK_SIZE 65536
+#endif
 #define MG_BUF_LEN 4096
 #if defined(__GNUC__) || defined(__MINGW32__)
 #ifndef GCC_VERSION

@@ -65,6 +65,9 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->http_auth_realm = DATASERVER_AUTH_REALM;
     c->http_auth_password = DATASERVER_AUTH_PASSWORD;
     c->http_config_file = DATASERVER_CONFIG_FILE;
+#if defined(DATASERVER_HTTP_LUA) || defined(DATASERVER_HTTP_DUKTAPE)
+    c->http_script_root = DATASERVER_SCRIPT_ROOT;
+#endif
     c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;
     c->http_reboot = relay_reboot;
     c->relay_ap_mask = "255.255.255.0";

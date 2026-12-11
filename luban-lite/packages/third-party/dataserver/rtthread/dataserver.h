@@ -59,6 +59,8 @@ int  dataserver_set_password(const char *pass);
 int  dataserver_relay_config_init(const dataserver_config_t *cfg);
 int  dataserver_relay_config_get(dataserver_relay_config_t *out);
 int  dataserver_set_ap_password(const char *pass);
+/* 1 if a client with this IPv4 address (host byte order) is on the Ethernet side, or if zones are off */
+int  dataserver_zone_is_lan(uint32_t ip);
 void dataserver_rate_set(unsigned mbit);
 int  dataserver_rate_allow(unsigned len);
 void dataserver_get_stats(dataserver_stats_t *out);

@@ -178,6 +178,8 @@ route, no gateway and no open port for the hotspot. What the phone gets is `/mus
   boot settings and the fixed hotspot subnet. If they cannot be read, every route is closed.
 * The management routes still need the login, and `/music/` needs none: the hotspot password is the only
   gate for the music.
+* The statistics port (9001, `dsstat`) follows the same rule: a client that is not on the Ethernet subnet
+  has the connection closed without a byte.
 
 PC1's own setup stays small: a static address 192.168.1.2/24 on the cable, **no gateway**.
 

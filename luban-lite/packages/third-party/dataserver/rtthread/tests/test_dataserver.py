@@ -1826,8 +1826,9 @@ class MusicRelayTest(unittest.TestCase):
         base = tempfile.mkdtemp(prefix="dsmusic_")
         self.addCleanup(shutil.rmtree, base, True)
         port = free_port()
+        self.stat_port = free_port()
         args = [os.path.join(HOST, "dataserver_c"), "-p", str(free_port()), "-r", base, "-H", str(port), "-R",
-                "-T", "4", "-C", os.path.join(base, "relay.json"), "-S", str(free_port()), "-L",
+                "-T", "4", "-C", os.path.join(base, "relay.json"), "-S", str(self.stat_port), "-L",
                 "-P", os.path.join(base, "login"), "-W", "Passw0rdTest1"]
         if zones is not None:
             args += ["-Z", zones]
@@ -1998,6 +1999,33 @@ class MusicRelayTest(unittest.TestCase):
         port = self.start("10.1.0.0/24,10.2.0.0/24")
         for path in ("/", "/api/stats", "/api/config", "/music/", "/music/song.bin", "/music"):
             self.assertEqual(self.get(port, path)[0], 403, path)
+
+    def stats_bytes(self):
+        s = socket.create_connection(("127.0.0.1", self.stat_port), timeout=5)
+        s.settimeout(3)
+        data = b""
+        try:
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        except OSError:
+            pass
+        s.close()
+        return data
+
+    def test_the_statistics_port_is_for_the_ethernet_side_only(self):
+        self.hotspot()
+        self.assertEqual(self.stats_bytes(), b"")
+        self.start(self.LOOP + "," + self.AP)
+        self.assertTrue(self.stats_bytes().startswith(b"{"))
+        self.start("10.1.0.0/24,10.2.0.0/24")
+        self.assertEqual(self.stats_bytes(), b"")
+        self.start("garbage")
+        self.assertEqual(self.stats_bytes(), b"")
+        self.start(None)
+        self.assertTrue(self.stats_bytes().startswith(b"{"))
 
     def test_zones_that_cannot_be_read_leave_everything_closed(self):
         port = self.start("garbage")

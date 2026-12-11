@@ -169,7 +169,12 @@ static void accept_loop(void)
         return;
     }
     while (S.running) {
-        int c = accept(S.fd, NULL, NULL);
+        struct sockaddr_in peer;
+        socklen_t plen = sizeof(peer);
+        int c;
+
+        memset(&peer, 0, sizeof(peer));
+        c = accept(S.fd, (struct sockaddr *)&peer, &plen);
         if (c < 0) {
             if (errno == EINTR)
                 continue;
@@ -178,6 +183,12 @@ static void accept_loop(void)
 #else
             usleep(100 * 1000);
 #endif
+            continue;
+        }
+        /* the counters are for the Ethernet side only: a client on the hotspot gets
+         * the connection closed without a byte */
+        if (peer.sin_family == AF_INET && !dataserver_zone_is_lan(ntohl(peer.sin_addr.s_addr))) {
+            close(c);
             continue;
         }
         serve_one(c, json);

@@ -1049,6 +1049,12 @@ static int http_zone(const struct mg_request_info *ri)
     return ZONE_OTHER;
 }
 
+/* for the statistics port, which has no HTTP in front of it */
+int dataserver_zone_is_lan(uint32_t ip)
+{
+    return !g_zones_on || (ip & g_lan_mask) == g_lan_net;
+}
+
 static int http_lan_only(struct mg_connection *conn)
 {
     if (http_zone(mg_get_request_info(conn)) == ZONE_LAN)
@@ -3116,6 +3122,12 @@ int dataserver_http_running(void)
 }
 
 #ifndef DATASERVER_HTTP
+int dataserver_zone_is_lan(uint32_t ip)
+{
+    (void)ip;
+    return 1;
+}
+
 int dataserver_set_password(const char *pass)
 {
     (void)pass;

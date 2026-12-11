@@ -3,8 +3,12 @@
  */
 
 #if !defined(_WIN32)
+#if !defined(NO_DLOPEN)
 #include <dlfcn.h>
+#endif
+#if !defined(DATASERVER_RTTHREAD) && !defined(DS_LSP_NO_MMAP)
 #include <sys/mman.h>
+#endif
 #endif
 
 #include "d211adasweb_lua.h"
@@ -50,6 +54,45 @@ munmap(void *addr, int64_t length)
 
 #define MAP_PRIVATE (0)
 #define PROT_READ (0)
+#endif
+
+/* Read-only view of a Lua server page. RT-Thread has no mmap: the file is read
+ * into memory instead. Returns NULL on failure. */
+#if defined(DATASERVER_RTTHREAD) || defined(DS_LSP_NO_MMAP)
+static void *
+lsp_map_file(FILE *fp, size_t size)
+{
+	char *buf = (char *)mg_malloc(size + 1);
+
+	if (buf == NULL) {
+		return NULL;
+	}
+	if ((fseek(fp, 0, SEEK_SET) != 0) || (fread(buf, 1, size, fp) != size)) {
+		mg_free(buf);
+		return NULL;
+	}
+	buf[size] = 0;
+	return buf;
+}
+
+static void
+lsp_unmap(void *p, size_t size)
+{
+	(void)size;
+	mg_free(p);
+}
+#else
+static void *
+lsp_map_file(FILE *fp, size_t size)
+{
+	return mmap(NULL, size, PROT_READ, MAP_PRIVATE, fileno(fp), 0);
+}
+
+static void
+lsp_unmap(void *p, size_t size)
+{
+	munmap(p, size);
+}
 #endif
 
 
@@ -3180,12 +3223,7 @@ handle_lsp_request(struct mg_connection *conn,
 	}
 
 	/* Map file in memory (size is known). */
-	if ((p = mmap(NULL,
-	              (size_t)filep->stat.size,
-	              PROT_READ,
-	              MAP_PRIVATE,
-	              fileno(filep->access.fp),
-	              0))
+	if ((p = lsp_map_file(filep->access.fp, (size_t)filep->stat.size))
 	    == NULL) {
 
 		/* File was not already in memory, and mmap failed now.
@@ -3200,10 +3238,9 @@ handle_lsp_request(struct mg_connection *conn,
 		} else {
 			/* Lua state exists - use Lua error function */
 			luaL_error(ls,
-			           "mmap(%s, %zu, %d): %s",
+			           "cannot map %s (%zu bytes): %s",
 			           path,
 			           (size_t)filep->stat.size,
-			           fileno(filep->access.fp),
 			           strerror(errno));
 		}
 
@@ -3304,7 +3341,7 @@ cleanup_handle_lsp_request:
 		lua_close(L);
 	}
 	if (p != NULL) {
-		munmap(p, filep->stat.size);
+		lsp_unmap(p, (size_t)filep->stat.size);
 	}
 	(void)mg_fclose(&filep->access);
 

@@ -310,6 +310,12 @@ mg_exec_duktape_script(struct mg_connection *conn, const char *script_name)
 
 	if (duk_peval_file(duk_ctx, script_name) != 0) {
 		mg_cry_internal(conn, "%s", duk_safe_to_string(duk_ctx, -1));
+		/* d211adas change: answer with a 500 when the script has sent nothing yet,
+		 * instead of closing the connection without a word. The error text stays
+		 * in the log, not in the response. */
+		if (conn->num_bytes_sent == 0) {
+			mg_send_http_error(conn, 500, "%s", "Script error");
+		}
 		goto exec_duktape_finished;
 	}
 	duk_pop(duk_ctx); /* ignore result */

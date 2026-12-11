@@ -3188,6 +3188,41 @@ mg_exec_lua_script(struct mg_connection *conn,
 }
 
 
+/* d211adas: run a plain Lua script that is held in memory, not in a file.
+ * name is only used for the script_name of the environment and in messages.
+ * Only text is accepted ("t"): pre-compiled bytecode can step around the
+ * sandbox and crash the virtual machine. */
+static void
+mg_exec_lua_buffer(struct mg_connection *conn,
+                   const char *name,
+                   const char *src,
+                   size_t len)
+{
+	lua_State *L;
+	char chunk[64];
+
+	conn->must_close = 1;
+	L = mg_lua_newstate(lua_allocator, (void *)(conn->phys_ctx));
+	if (L == NULL) {
+		mg_send_http_error(conn, 500, "%s", "Cannot create a Lua state");
+		return;
+	}
+	prepare_lua_environment(
+	    conn->phys_ctx, conn, NULL, L, name, LUA_ENV_TYPE_PLAIN_LUA_PAGE);
+	lua_pushcclosure(L, &lua_error_handler, 0);
+	mg_snprintf(conn, NULL, chunk, sizeof(chunk), "=%s", name);
+
+	if (luaL_loadbufferx(L, src, len, chunk, "t") != 0) {
+		mg_send_http_error(conn, 500, "Lua error:\r\n");
+		lua_error_handler(L);
+	} else if (lua_pcall(L, 0, 0, 0) != 0) {
+		mg_send_http_error(conn, 500, "Lua error:\r\n");
+		lua_error_handler(L);
+	}
+	lua_close(L);
+}
+
+
 static int
 handle_lsp_request(struct mg_connection *conn,
                    const char *path,

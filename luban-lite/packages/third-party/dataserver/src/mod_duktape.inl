@@ -198,8 +198,13 @@ duk_itf_getoption(duk_context *duk_ctx)
 }
 
 
+/* d211adas: src == NULL runs the file script_name, otherwise the text in src
+ * (script_name is then only a name). */
 static void
-mg_exec_duktape_script(struct mg_connection *conn, const char *script_name)
+mg_exec_duktape_any(struct mg_connection *conn,
+                    const char *script_name,
+                    const char *src,
+                    size_t src_len)
 {
 	int i;
 	duk_context *duk_ctx = NULL;
@@ -308,6 +313,23 @@ mg_exec_duktape_script(struct mg_connection *conn, const char *script_name)
 	duk_push_pointer(duk_ctx, (void *)conn);
 	duk_put_prop_string(duk_ctx, -2, d211adasweb_conn_id);
 
+	if (src != NULL) {
+		int rc;
+
+		duk_push_lstring(duk_ctx, src, (duk_size_t)src_len);
+		duk_push_string(duk_ctx, script_name);
+		rc = duk_pcompile(duk_ctx, DUK_COMPILE_EVAL);
+		if (rc == 0) {
+			rc = duk_pcall(duk_ctx, 0);
+		}
+		if (rc != 0) {
+			mg_cry_internal(conn, "%s", duk_safe_to_string(duk_ctx, -1));
+			if (conn->num_bytes_sent == 0) {
+				mg_send_http_error(conn, 500, "%s", "Script error");
+			}
+		}
+		goto exec_duktape_finished;
+	}
 	if (duk_peval_file(duk_ctx, script_name) != 0) {
 		mg_cry_internal(conn, "%s", duk_safe_to_string(duk_ctx, -1));
 		/* d211adas change: answer with a 500 when the script has sent nothing yet,
@@ -322,6 +344,23 @@ mg_exec_duktape_script(struct mg_connection *conn, const char *script_name)
 
 exec_duktape_finished:
 	duk_destroy_heap(duk_ctx);
+}
+
+
+static void
+mg_exec_duktape_script(struct mg_connection *conn, const char *script_name)
+{
+	mg_exec_duktape_any(conn, script_name, NULL, 0);
+}
+
+
+static void
+mg_exec_duktape_buffer(struct mg_connection *conn,
+                       const char *name,
+                       const char *src,
+                       size_t len)
+{
+	mg_exec_duktape_any(conn, name, src, len);
 }
 
 

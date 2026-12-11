@@ -13387,6 +13387,51 @@ mg_unlock_context(struct mg_context *ctx)
 #include "mod_duktape.inl"
 #endif /* USE_DUKTAPE */
 
+int
+mg_script_engine_available(int lang)
+{
+#if defined(USE_LUA)
+	if (lang == MG_SCRIPT_LUA) {
+		return 1;
+	}
+#endif
+#if defined(USE_DUKTAPE)
+	if (lang == MG_SCRIPT_JS) {
+		return 1;
+	}
+#endif
+	(void)lang;
+	return 0;
+}
+
+
+int
+mg_exec_script_memory(struct mg_connection *conn,
+                      int lang,
+                      const char *name,
+                      const char *src,
+                      size_t len)
+{
+	if ((conn == NULL) || (name == NULL) || (src == NULL)) {
+		return -1;
+	}
+#if defined(USE_LUA)
+	if (lang == MG_SCRIPT_LUA) {
+		mg_exec_lua_buffer(conn, name, src, len);
+		return 0;
+	}
+#endif
+#if defined(USE_DUKTAPE)
+	if (lang == MG_SCRIPT_JS) {
+		mg_exec_duktape_buffer(conn, name, src, len);
+		return 0;
+	}
+#endif
+	(void)lang;
+	(void)len;
+	return -1;
+}
+
 #if defined(USE_WEBSOCKET)
 
 #if defined(NO_SSL) || !defined(NO_SSL_DL)

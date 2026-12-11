@@ -598,6 +598,25 @@ D211ADASWEB_API void mg_set_auth_handler(struct mg_context *ctx,
                                       void *cbdata);
 
 
+/* d211adas: scripts that are held in memory, not in files.
+
+   lang is MG_SCRIPT_LUA (Lua, text only) or MG_SCRIPT_JS (Duktape). The script
+   writes its own response header, like a script file does; if it fails before
+   it has sent anything, a 500 is sent.
+
+   mg_script_engine_available: 1 if this build has the engine, else 0.
+   mg_exec_script_memory: runs the script on conn. Returns 0 if it ran (even if
+   it failed), -1 if the engine is not built in or an argument is NULL. */
+#define MG_SCRIPT_LUA 1
+#define MG_SCRIPT_JS 2
+D211ADASWEB_API int mg_script_engine_available(int lang);
+D211ADASWEB_API int mg_exec_script_memory(struct mg_connection *conn,
+                                          int lang,
+                                          const char *name,
+                                          const char *src,
+                                          size_t len);
+
+
 /* Get the value of particular configuration parameter.
    The value returned is read-only. D211adasweb does not allow changing
    configuration at run time.

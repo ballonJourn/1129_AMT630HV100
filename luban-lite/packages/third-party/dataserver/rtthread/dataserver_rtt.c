@@ -329,7 +329,7 @@ static int dataserver(int argc, char **argv)
             rt_kprintf("mbedtls source: ");
             for (i = 0; i < wl && i < sizeof(w); i++)
                 rt_kprintf("%02x", w[i]);
-            rt_kprintf("  (rand(): the same after every reboot, not for keys)\n");
+            rt_kprintf("  (C library rand(): a predictable generator, not for keys)\n");
         }
         return 0;
     }

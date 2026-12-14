@@ -12,7 +12,7 @@ relays it, in the local network, with nothing stored and no internet.**
 | Upload through `/adas/` (PUT, POST, streamed, login, size limit, one at a time) | SR-008, FR-040 | done on the board side; the module's side is not defined yet |
 | Hotspot; the phone reaches `/adas/` and nothing else (zones, no IP forwarding, statistics port closed to it) | FR-035 | done |
 | Management from the Ethernet side: settings, password, reboot, statistics, live monitor, digest login with lockout | - | done |
-| Hardware random numbers from the crypto engine, console check `dataserver rng` | - | written, **to be verified on the board** |
+| Hardware random numbers from the crypto engine, console check `dataserver rng` | - | works on the board: three reads in two boots, all different, all passed the health check. Not yet used by any function; a statistical test of a larger sample is for when keys or tokens use it |
 | Log with levels and a limit on lines per second | - | done |
 | Build for the board: `lunch d21x_d211-evb-nand_rt-thread_helloworld_defconfig` then `mc` | - | builds |
 

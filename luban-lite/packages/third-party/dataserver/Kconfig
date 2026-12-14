@@ -102,12 +102,15 @@ if LPKG_USING_DATASERVER
         help
           Reads true random bytes from the crypto engine, the way the vendor's
           aic-authorization package does. The SDK's mbedtls takes its random
-          numbers from the C library's rand() (ports/src/tls_hardware.c), which
-          gives the same sequence after every boot, so nothing that needs
-          unpredictable bytes (keys, TLS) may use it. "dataserver rng" prints
-          32 bytes from the engine and, to compare, 16 from that rand(): the
-          first must differ every time and after every reboot, the second
-          does not.
+          numbers from the C library's rand() (ports/src/tls_hardware.c), a
+          deterministic generator: its output depends only on its seed and on
+          how often it was called, and the seed is at best a time value, so
+          nothing that needs unpredictable bytes (keys, TLS) may use it.
+          "dataserver rng" prints 32 bytes from the engine and, to compare, 16
+          from that rand(). Measured on the board: the engine gave a different
+          value at every call and after a reboot; whether rand() repeats after a
+          reboot was not established (its first value differed), which changes
+          nothing about it being unfit for keys.
 
     config DATASERVER_RELAY_AUTH
         bool "The /adas/ relay needs the web login"

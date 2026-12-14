@@ -182,8 +182,18 @@ route, no gateway and no open port for the hotspot. What the phone gets is `/mus
   the hotspot subnet gets `/music/` and a redirect from `/` to it, and 403 on everything else, the
   WebSocket included; a client in neither gets 403. The subnets are the Ethernet address and mask of the
   boot settings and the fixed hotspot subnet. If they cannot be read, every route is closed.
-* The management routes still need the login, and `/music/` needs none: the hotspot password is the only
-  gate for the music.
+* The management routes still need the login. `/music/` needs none unless `CONFIG_DATASERVER_RELAY_AUTH` is
+  on (then every relay request does, downloads too): the hotspot password is the only gate otherwise. Anything
+  that carries a rider's data should have it on.
+* **Uploads** (`PUT`, `POST`) go the other way, for instance a firmware file for the ADAS module. They are off
+  (`CONFIG_DATASERVER_RELAY_UPLOAD_MAX_KB` = 0) until a limit is set. An upload **always** needs the login,
+  whatever `RELAY_AUTH` says, must carry `Content-Length` (411 without, 413 above the limit; both answered
+  before the body is read), is passed on while it arrives with nothing kept on the board, and only one runs at
+  a time (the next gets 503). Each read and write toward PC1 may take 60 s, an upload being followed by PC1
+  checking and writing it. PC1's answer comes back as it is (200, 201, 202, 204, 400, 404, 409, 413, 415, 422;
+  anything else is a 502). **The signature of a firmware file is for PC1 to check: the board is no trust anchor.**
+  An app must log in with a small request first and send the body with the answer to the challenge (as the tests
+  do): a server that says 401 and closes cannot be sent a large body before it knows who sends it.
 * The statistics port (9001, `dsstat`) follows the same rule: a client that is not on the Ethernet subnet
   has the connection closed without a byte.
 

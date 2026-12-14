@@ -163,6 +163,8 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-V") == 0) cfg.http_log_level = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-K") == 0) ap_pass = argv[i + 1];
         else if (strcmp(argv[i], "-Z") == 0) cfg.http_zones = argv[i + 1];
+        else if (strcmp(argv[i], "-N") == 0) cfg.relay_upload_max = atoll(argv[i + 1]);
+        else if (strcmp(argv[i], "-Y") == 0) cfg.relay_auth = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-O") == 0) {
             char *colon = strchr(argv[i + 1], ':');
 
@@ -173,7 +175,7 @@ int main(int argc, char **argv)
             }
         }
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-Z lan_cidr,ap_cidr] [-O pc1_addr:port] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-Z lan_cidr,ap_cidr] [-O pc1_addr:port] [-N upload_max_bytes] [-Y 1] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }

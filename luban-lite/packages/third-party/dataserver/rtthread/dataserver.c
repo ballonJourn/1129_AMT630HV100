@@ -703,6 +703,8 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->http_zones = NULL;
     cfg->pc1_addr = NULL;
     cfg->pc1_port = 0;
+    cfg->relay_upload_max = 0;
+    cfg->relay_auth = 0;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -1033,6 +1035,8 @@ static int g_zones_on;
 static uint32_t g_lan_net, g_lan_mask, g_ap_net, g_ap_msk;
 static char g_pc1_addr[16];
 static int g_pc1_port;
+static long long g_relay_upload_max;
+static int g_relay_auth;
 
 static int http_zone(const struct mg_request_info *ri)
 {
@@ -2539,6 +2543,7 @@ static int http_h_script_run(struct mg_connection *conn, void *cbdata)
 static pthread_mutex_t g_music_lock;
 static int g_music_ready;
 static int g_music_active;
+static int g_music_uploading;
 
 static void music_init(const dataserver_config_t *cfg)
 {
@@ -2549,7 +2554,10 @@ static void music_init(const dataserver_config_t *cfg)
         g_music_ready = 1;
     }
     g_music_active = 0;
+    g_music_uploading = 0;
     g_pc1_port = 0;
+    g_relay_upload_max = cfg->relay_upload_max > 0 ? cfg->relay_upload_max : 0;
+    g_relay_auth = cfg->relay_auth != 0;
     if (cfg->pc1_addr != NULL && strlen(cfg->pc1_addr) < sizeof(g_pc1_addr) && ip4_parse(cfg->pc1_addr, &a) == 0 &&
         cfg->pc1_port > 0 && cfg->pc1_port < 65536) {
         strcpy(g_pc1_addr, cfg->pc1_addr);
@@ -2681,7 +2689,8 @@ static int music_encode(const char *in, char *out, size_t cap)
 }
 
 /* TCP connect to PC1 with a time limit, then 15 s for every read and write */
-static int music_connect(void)
+/* io_tmo_s: seconds every read and write on the PC1 connection may take */
+static int music_connect(int io_tmo_s)
 {
     struct sockaddr_in sa;
     struct timeval tv;
@@ -2720,7 +2729,7 @@ static int music_connect(void)
         }
     }
     (void)fcntl(fd, F_SETFL, fl);
-    tv.tv_sec = 15;
+    tv.tv_sec = io_tmo_s;
     tv.tv_usec = 0;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -2757,11 +2766,19 @@ static const char *music_reason(int code)
 {
     switch (code) {
     case 200: return "OK";
+    case 201: return "Created";
+    case 202: return "Accepted";
+    case 204: return "No Content";
     case 206: return "Partial Content";
     case 301: return "Moved Permanently";
     case 304: return "Not Modified";
+    case 400: return "Bad Request";
     case 404: return "Not Found";
+    case 409: return "Conflict";
+    case 413: return "Payload Too Large";
+    case 415: return "Unsupported Media Type";
     case 416: return "Range Not Satisfiable";
+    case 422: return "Unprocessable Entity";
     default: return "Error";
     }
 }
@@ -2774,6 +2791,28 @@ static int music_range_ok(const char *r)
         return 0;
     for (i = 6; i < n; i++) {
         if (!((r[i] >= '0' && r[i] <= '9') || r[i] == '-' || r[i] == ',' || r[i] == ' '))
+            return 0;
+    }
+    return 1;
+}
+
+static int music_code_ok(int c)
+{
+    return c == 200 || c == 201 || c == 202 || c == 204 || c == 206 || c == 301 || c == 304 || c == 400 || c == 404 ||
+           c == 409 || c == 413 || c == 415 || c == 416 || c == 422;
+}
+
+static int music_ct_ok(const char *v)
+{
+    size_t i, n;
+
+    if (v == NULL)
+        return 0;
+    n = strlen(v);
+    if (n == 0 || n > 100)
+        return 0;
+    for (i = 0; i < n; i++) {
+        if ((unsigned char)v[i] < 0x20 || (unsigned char)v[i] > 0x7e)
             return 0;
     }
     return 1;
@@ -2794,23 +2833,39 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
     const char *path = ri->local_uri + strlen(MUSIC_PREFIX);
     const char *range;
     char *mem = NULL, *mem2 = NULL, *enc = NULL, *req = NULL, *out = NULL, *hb = NULL, *cb = NULL;
-    int head_only, fd = -1, code = 502, n, got_cl = 0, active = 0;
+    int head_only, fd = -1, code = 502, n, got_cl = 0, active = 0, upload = 0, uploading = 0;
     long long cl = -1, sent = 0;
     size_t have = 0, head_len = 0, off, pos, i;
 
     (void)cbdata;
     if (http_zone(ri) == ZONE_OTHER)
         return http_reply(conn, 403, "not for this network");
-    if (strcmp(ri->request_method, "GET") != 0 && strcmp(ri->request_method, "HEAD") != 0)
+    upload = strcmp(ri->request_method, "PUT") == 0 || strcmp(ri->request_method, "POST") == 0;
+    if (!upload && strcmp(ri->request_method, "GET") != 0 && strcmp(ri->request_method, "HEAD") != 0)
+        return http_reply(conn, 405, "GET or HEAD");
+    if (upload && g_relay_upload_max <= 0)
         return http_reply(conn, 405, "GET or HEAD");
     if (g_pc1_port <= 0)
         return http_reply(conn, 404, "the music relay is not configured");
+    /* an upload can change what PC1 (the ADAS module) runs: it always needs the login */
+    if ((g_relay_auth || upload) && !http_require_auth(conn))
+        return 401;
     if (!music_path_ok(path))
         return http_reply(conn, 400, "bad path");
+    if (upload) {
+        if (ri->content_length < 0)
+            return http_reply(conn, 411, "Content-Length is needed");
+        if (ri->content_length > g_relay_upload_max)
+            return http_reply(conn, 413, "larger than the upload limit");
+    }
     head_only = strcmp(ri->request_method, "HEAD") == 0;
     pthread_mutex_lock(&g_music_lock);
-    if (g_music_active < MUSIC_MAX_STREAMS) {
+    if (g_music_active < MUSIC_MAX_STREAMS && !(upload && g_music_uploading)) {
         g_music_active++;
+        if (upload) {
+            g_music_uploading = 1;
+            uploading = 1;
+        }
         active = 1;
     }
     pthread_mutex_unlock(&g_music_lock);
@@ -2838,14 +2893,42 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
         goto done;
     }
     range = mg_get_header(conn, "Range");
-    n = snprintf(req, MUSIC_REQ, "%s %s HTTP/1.0\r\nHost: pc1\r\nConnection: close\r\n%s%s%s\r\n",
-                 head_only ? "HEAD" : "GET", enc, range != NULL && music_range_ok(range) ? "Range: " : "",
-                 range != NULL && music_range_ok(range) ? range : "",
-                 range != NULL && music_range_ok(range) ? "\r\n" : "");
-    fd = music_connect();
+    if (upload) {
+        const char *ct = mg_get_header(conn, "Content-Type");
+        int ct_ok = music_ct_ok(ct);
+
+        n = snprintf(req, MUSIC_REQ, "%s %s HTTP/1.0\r\nHost: pc1\r\nConnection: close\r\nContent-Length: %lld\r\n%s%s%s\r\n",
+                     ri->request_method, enc, (long long)ri->content_length, ct_ok ? "Content-Type: " : "",
+                     ct_ok ? ct : "", ct_ok ? "\r\n" : "");
+    } else {
+        n = snprintf(req, MUSIC_REQ, "%s %s HTTP/1.0\r\nHost: pc1\r\nConnection: close\r\n%s%s%s\r\n",
+                     head_only ? "HEAD" : "GET", enc, range != NULL && music_range_ok(range) ? "Range: " : "",
+                     range != NULL && music_range_ok(range) ? range : "",
+                     range != NULL && music_range_ok(range) ? "\r\n" : "");
+    }
+    fd = music_connect(upload ? 60 : 15);
     if (fd < 0 || n <= 0 || n >= MUSIC_REQ || music_send_all(fd, req, (size_t)n) != 0) {
         code = http_reply(conn, 502, "PC1 is not reachable");
         goto done;
+    }
+    if (upload) {
+        /* the body goes on while it arrives; nothing of it is kept here */
+        long long left = ri->content_length;
+
+        while (left > 0) {
+            int want = left > MUSIC_CHUNK ? MUSIC_CHUNK : (int)left;
+            int k = mg_read(conn, cb, (size_t)want);
+
+            if (k <= 0) {
+                code = http_reply(conn, 400, "upload interrupted");
+                goto done;
+            }
+            if (music_send_all(fd, cb, (size_t)k) != 0) {
+                code = http_reply(conn, 502, "PC1 stopped reading");
+                goto done;
+            }
+            left -= k;
+        }
     }
     for (;;) {
         int k;
@@ -2875,7 +2958,7 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
         goto done;
     }
     code = atoi(hb + 9);
-    if (code != 200 && code != 206 && code != 301 && code != 304 && code != 404 && code != 416) {
+    if (!music_code_ok(code)) {
         code = http_reply(conn, 502, "PC1 refused");
         goto done;
     }
@@ -2938,7 +3021,7 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
                             "img-src 'self'; media-src 'self'\r\n\r\n");
     if (mg_write(conn, out, off) <= 0)
         goto done;
-    if (!head_only && code != 304) {
+    if (!head_only && code != 304 && code != 204) {
         size_t body = have - head_len;
 
         if (body > 0) {
@@ -2969,6 +3052,8 @@ done:
     free(mem2);
     pthread_mutex_lock(&g_music_lock);
     g_music_active--;
+    if (uploading)
+        g_music_uploading = 0;
     pthread_mutex_unlock(&g_music_lock);
     return code;
 }

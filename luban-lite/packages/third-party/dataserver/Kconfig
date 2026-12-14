@@ -132,6 +132,28 @@ if LPKG_USING_DATASERVER
           first must differ every time and after every reboot, the second
           does not.
 
+    config DATASERVER_RELAY_AUTH
+        bool "The relay needs the web login"
+        default n
+        depends on DATASERVER_HTTP
+        help
+          Without it the relay is open to everybody on the hotspot, as for a
+          music demo. With it every relay request, downloads included, needs
+          the same digest login as the management routes. For anything that
+          carries data of the rider, say yes.
+
+    config DATASERVER_RELAY_UPLOAD_MAX_KB
+        int "Largest upload the relay passes to PC1, in KB (0 = downloads only)"
+        default 0
+        range 0 1048576
+        depends on DATASERVER_HTTP
+        help
+          PUT and POST through the relay, for instance a firmware file for the
+          ADAS module. The body is passed on while it arrives, nothing is
+          stored on the board, it needs the Content-Length header, and an
+          upload always needs the web login, whatever DATASERVER_RELAY_AUTH
+          says. One upload at a time, 60 s for each read and write.
+
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"
         default "-0.0.0.0/0,+192.168.1.0/24,+192.168.169.0/24"

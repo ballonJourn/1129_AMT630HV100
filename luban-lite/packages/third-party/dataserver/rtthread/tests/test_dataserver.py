@@ -1736,6 +1736,7 @@ class FakePc1(http.server.ThreadingHTTPServer):
 
     def __init__(self):
         self.seen = []
+        self.uploads = []
         rnd = random.Random(7)
         self.song = bytes(rnd.getrandbits(8) for _ in range(3 * 1024 * 1024))
         self.small = b"A" * 1000 + b"B" * 1000
@@ -1762,6 +1763,24 @@ class Pc1Handler(http.server.BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         self.do_GET()
+
+    def do_PUT(self):
+        n = int(self.headers.get("Content-Length", "-1"))
+        raw = self.path
+        path = urllib.parse.unquote(raw)
+        self.server.seen.append((self.command, raw, self.headers.get("Host"), self.headers.get("Range")))
+        if path == "/slowup":
+            time.sleep(2.0)
+        data = self.rfile.read(n) if n >= 0 else b""
+        self.server.uploads.append((self.command, path, n, hashlib.sha256(data).hexdigest(),
+                                    self.headers.get("Content-Type"), len(data)))
+        if path == "/upload-boom":
+            return self._send(500, b"boom")
+        if path == "/upload-conflict":
+            return self._send(409, b'{"error":"busy"}', "application/json")
+        return self._send(201, json.dumps({"ok": True, "bytes": len(data)}).encode(), "application/json")
+
+    do_POST = do_PUT
 
     def do_GET(self):
         raw = self.path
@@ -1822,7 +1841,7 @@ class MusicRelayTest(unittest.TestCase):
         self.addCleanup(self.pc1.server_close)
         self.addCleanup(self.pc1.shutdown)
 
-    def start(self, zones, pc1=True):
+    def start(self, zones, pc1=True, extra=()):
         base = tempfile.mkdtemp(prefix="dsmusic_")
         self.addCleanup(shutil.rmtree, base, True)
         port = free_port()
@@ -1834,6 +1853,7 @@ class MusicRelayTest(unittest.TestCase):
             args += ["-Z", zones]
         if pc1:
             args += ["-O", "127.0.0.1:%d" % self.pc1.server_address[1]]
+        args += list(extra)
         proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.assertTrue(proc.stdout.readline().startswith("READY"))
         for _ in range(50):
@@ -1851,6 +1871,26 @@ class MusicRelayTest(unittest.TestCase):
                 proc.stderr.close()
         self.addCleanup(stop)
         return port
+
+    def login(self, port, method, path, body=None, headers=None):
+        """The same request with the digest login of the management routes. The login is asked for
+        with a small request first and the one with the body carries the answer: a server that
+        says 401 and closes cannot be sent a firmware file before it knows who sends it."""
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.request(method, path)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        if r.status != 401:
+            return r.status, data
+        hdrs = dict(headers or {})
+        hdrs["Authorization"] = self.digest_header(method, path, r.getheader("WWW-Authenticate"))
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.request(method, path, body=body, headers=hdrs)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, data
 
     def get(self, port, path, method="GET", headers=None):
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
@@ -1999,6 +2039,111 @@ class MusicRelayTest(unittest.TestCase):
         port = self.start("10.1.0.0/24,10.2.0.0/24")
         for path in ("/", "/api/stats", "/api/config", "/music/", "/music/song.bin", "/music"):
             self.assertEqual(self.get(port, path)[0], 403, path)
+
+    def test_uploads_are_refused_unless_they_are_switched_on(self):
+        port = self.hotspot()
+        for method in ("PUT", "POST"):
+            self.assertEqual(self.get(port, "/music/fw/app.bin", method=method)[0], 405)
+        self.assertEqual(self.pc1.uploads, [])
+
+    def test_an_upload_needs_the_login_and_reaches_pc1_unchanged(self):
+        port = self.hotspot(extra=["-N", "4194304"])
+        body = os.urandom(300000)
+        self.assertEqual(self.get(port, "/music/fw/app.bin", method="PUT")[0], 401)
+        self.assertEqual(self.pc1.uploads, [])
+        status, answer = self.login(port, "PUT", "/music/fw/app.bin", body, {"Content-Type": "application/octet-stream"})
+        self.assertEqual(status, 201)
+        self.assertEqual(json.loads(answer), {"ok": True, "bytes": 300000})
+        self.assertEqual(self.pc1.uploads[-1], ("PUT", "/fw/app.bin", 300000, hashlib.sha256(body).hexdigest(),
+                                               "application/octet-stream", 300000))
+        status, answer = self.login(port, "POST", "/music/fw/meta", b'{"v":1}', {"Content-Type": "application/json"})
+        self.assertEqual(status, 201)
+        self.assertEqual(self.pc1.uploads[-1][0:3], ("POST", "/fw/meta", 7))
+        self.assertEqual(self.pc1.seen[-1][2], "pc1")
+
+    def test_an_upload_has_a_size_limit_and_needs_a_length(self):
+        port = self.hotspot(extra=["-N", "1000"])
+        self.assertEqual(self.login(port, "PUT", "/music/a.bin", b"x" * 1000)[0], 201)
+        before = len(self.pc1.uploads)
+        # too large: the answer comes before the body, so the body is not even sent
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("PUT", "/music/a.bin")
+        challenge = c.getresponse()
+        challenge.read()
+        c.close()
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.putrequest("PUT", "/music/a.bin")
+        c.putheader("Content-Length", "1001")
+        c.putheader("Authorization", self.digest_header("PUT", "/music/a.bin", challenge.getheader("WWW-Authenticate")))
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 413)
+        c.close()
+        self.assertEqual(len(self.pc1.uploads), before)
+        # chunked: no Content-Length, so no way to know the size beforehand
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("PUT", "/music/a.bin")
+        challenge = c.getresponse()
+        challenge.read()
+        auth = self.digest_header("PUT", "/music/a.bin", challenge.getheader("WWW-Authenticate"))
+        c.close()
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            c.request("PUT", "/music/a.bin", body=iter([b"abc", b"def"]), encode_chunked=True,
+                      headers={"Authorization": auth, "Transfer-Encoding": "chunked"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the answer came before the body was sent, which is the point
+        self.assertEqual(c.getresponse().status, 411)
+        c.close()
+        self.assertEqual(len(self.pc1.uploads), before)
+
+    @staticmethod
+    def digest_header(method, uri, challenge):
+        f = dict(re.findall(r'(\w+)="?([^",]+)"?', challenge))
+        h = lambda x: hashlib.md5(x.encode()).hexdigest()
+        ha1 = h("admin:%s:Passw0rdTest1" % f["realm"])
+        ha2 = h("%s:%s" % (method, uri))
+        cn, nc = "0a4f113b", "00000001"
+        resp = h("%s:%s:%s:%s:auth:%s" % (ha1, f["nonce"], nc, cn, ha2))
+        return ('Digest username="admin", realm="%s", nonce="%s", uri="%s", qop=auth, nc=%s, cnonce="%s", '
+                'response="%s"' % (f["realm"], f["nonce"], uri, nc, cn, resp))
+
+    def test_what_pc1_answers_to_an_upload_is_passed_on(self):
+        port = self.hotspot(extra=["-N", "4194304"])
+        self.assertEqual(self.login(port, "PUT", "/music/upload-boom", b"x")[0], 502)
+        status, answer = self.login(port, "PUT", "/music/upload-conflict", b"x")
+        self.assertEqual((status, json.loads(answer)), (409, {"error": "busy"}))
+
+    def test_only_one_upload_at_a_time(self):
+        port = self.hotspot(extra=["-N", "8388608"])
+        first = []
+        t = threading.Thread(target=lambda: first.append(self.login(port, "PUT", "/music/slowup", os.urandom(1000000))[0]))
+        t.start()
+        time.sleep(0.7)
+        self.assertEqual(self.login(port, "PUT", "/music/other", b"x")[0], 503)
+        t.join(timeout=30)
+        self.assertEqual(first, [201])
+        self.assertEqual(self.login(port, "PUT", "/music/other", b"x")[0], 201)
+
+    def test_uploads_get_the_same_path_checks_as_downloads(self):
+        port = self.hotspot(extra=["-N", "4194304"])
+        before = len(self.pc1.uploads)
+        for bad in ("/music/a%5Cb", "/music/a%01b", "/music/" + "a" * 500, "/music/a%2e%2e/x", "/music/x%00y"):
+            self.assertIn(self.login(port, "PUT", bad, b"x")[0], (201, 400, 404), bad)
+        for _, raw, n, _, _, _ in self.pc1.uploads[before:]:
+            # civetweb may tidy a path up (a backslash becomes a slash); what reaches PC1 is always clean
+            self.assertTrue(raw.startswith("/"), raw)
+            self.assertNotIn("..", raw)
+            self.assertNotIn("//", raw)
+            self.assertNotIn("\\", raw)
+            self.assertFalse(any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in raw), raw)
+            self.assertLess(len(raw), 700)
+
+    def test_the_relay_login_can_be_demanded_for_downloads_too(self):
+        port = self.hotspot(extra=["-Y", "1"])
+        self.assertEqual(self.get(port, "/music/small.txt")[0], 401)
+        self.assertEqual(self.get(port, "/music/")[0], 401)
+        self.assertEqual(self.login(port, "GET", "/music/small.txt"), (200, self.pc1.small))
+        self.assertEqual(self.pc1.seen[-1][1], "/small.txt")
 
     def stats_bytes(self):
         s = socket.create_connection(("127.0.0.1", self.stat_port), timeout=5)

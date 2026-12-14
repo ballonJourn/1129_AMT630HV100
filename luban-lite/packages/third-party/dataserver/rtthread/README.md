@@ -1,4 +1,59 @@
-# dataServer on D133 (RT-Thread port)
+# D211 ADAS gateway, first version (v0.1)
+
+The instrument cluster (D211, RT-Thread, Luban-Lite) as a controlled gateway between the phone app (over the
+WiFi hotspot of the cluster) and the ADAS module (over the cable). **The data lives on the module; the board only
+relays it, in the local network, with nothing stored and no internet.**
+
+## What v0.1 contains
+
+| Function | Spec | State |
+|---|---|---|
+| Fetch recordings of the module through `/adas/` (GET, HEAD, Range, streamed) | FR-028, SR-008 | done, tested against a stand-in module |
+| Upload through `/adas/` (PUT, POST, streamed, login, size limit, one at a time) | SR-008, FR-040 | done on the board side; the module's side is not defined yet |
+| Hotspot; the phone reaches `/adas/` and nothing else (zones, no IP forwarding, statistics port closed to it) | FR-035 | done |
+| Management from the Ethernet side: settings, password, reboot, statistics, live monitor, digest login with lockout | - | done |
+| Hardware random numbers from the crypto engine, console check `dataserver rng` | - | written, **to be verified on the board** |
+| Log with levels and a limit on lines per second | - | done |
+| Build for the board: `lunch d21x_d211-evb-nand_rt-thread_helloworld_defconfig` then `mc` | - | builds |
+
+## What v0.1 does not contain
+
+* **A session token** for the app: the login is the digest login on every request, and the lockout (5 failures,
+  30 s) counts for all clients together, so one device on the hotspot can lock the others out.
+* **HTTPS.**
+* **The contract with the module vendor**: addresses, the list and download interface, the upload interface and
+  the signature check of a firmware file. The spec names it as a deliverable ("agreed communication protocol").
+* **An app API on the hotspot side** for the cluster's own functions in the spec (wallpaper, OTA of the cluster,
+  settings): today the hotspot side gets `/adas/` only.
+* **Hardware to settle**: the spec asks for T1 Ethernet and IEEE 1588, and the BOM has no T1 PHY; whether the
+  GMAC does 1588 is to be read in the data sheet. The evaluation board has a plain 100BASE-TX PHY.
+* **Licenses**: `Project2/` and the dataServer wire-protocol code derive from an upstream project with no license
+  (see below); `LICENSE.md` of the web server (CivetWeb, MIT) is empty. Neither may be shipped as it is.
+
+## Settings (Kconfig, menu of the dataserver package)
+
+| Option | Default | Meaning |
+|---|---|---|
+| `DATASERVER_ADAS_ADDR`, `DATASERVER_ADAS_PORT` | 192.168.1.2, 8000 | where the relay goes; port 0 = relay off |
+| `DATASERVER_RELAY_AUTH` | off | every relay request needs the login |
+| `DATASERVER_RELAY_UPLOAD_MAX_KB` | 0 | largest upload; 0 = no uploads |
+| `DATASERVER_HTTP_ACL` | Ethernet and hotspot subnets | who may connect to port 8080 at all |
+| `DATASERVER_HTTP_LOG_LEVEL` | 1 | 0 off, 1 errors, 2 plus access lines |
+| `DATASERVER_AP_*` | | hotspot name, initial password, channel |
+| `DATASERVER_TRNG` | on | hardware random numbers and `dataserver rng` |
+
+For a product build switch `DATASERVER_RELAY_AUTH` on and give `DATASERVER_RELAY_UPLOAD_MAX_KB` the size of the
+largest firmware file.
+
+## Tests
+
+`python3 tests/test_dataserver.py` (106 tests: the relay against a fake module and against `adas-sim.js`, zones,
+login, uploads, hotspot, log, statistics, hardware random number reader against a stand-in engine), and
+`tests/test_dashboard.py`, `tests/test_dsstat.py`, `tests/test_wlan_channel.py`. They need `gcc`, `make`, Python 3
+and Node.js. The code has also been run under AddressSanitizer and UBSan (with a 256 KB worker stack: with the
+production 64 KB the sanitizer's own stack frames overflow).
+
+## Background: the dataServer port
 
 A port of [NikosMav/System-Programming-3](https://github.com/NikosMav/System-Programming-3)
 (multi-threaded data server + remote client) to the D133 board, used to pull
@@ -145,62 +200,47 @@ inside `snprintf` and the socket calls is not known: after a few polls, `list_th
 The stream measurements built on these counters (loss per segment, calibration) are described in
 `dashboard/strata-host/D133-STREAM.md`; `cli.mjs calibrate` checks the counters against a known packet count.
 
-## PC2 (phones) get PC1's music through the board
+## The /adas/ relay
 
 ```
-phone (hotspot) --> board :8080/music/ --> (Ethernet) --> PC1 :8000 (its music folder)
+phone app (hotspot) --> board :8080/adas/ --> (cable) --> ADAS module (plain HTTP, fixed address and port)
 ```
 
-The board does **not** route between the two subnets (`RT_LWIP_IP_FORWARD` is off in the defconfig), so a
-phone on the hotspot has no IP path to PC1: it can reach the board and nothing behind it. PC1 needs no
-route, no gateway and no open port for the hotspot. What the phone gets is `/music/`:
+The board does **not** route between the two subnets (`RT_LWIP_IP_FORWARD` is off in the defconfig), so a phone
+on the hotspot has no IP path to the module: it can reach the board and nothing behind it. What it gets is
+`/adas/`. The address and port of the module are `CONFIG_DATASERVER_ADAS_ADDR` and `CONFIG_DATASERVER_ADAS_PORT`
+(0 switches the relay off).
 
-* **PC1** runs `rtthread/music-server.js` (Node.js 14 or newer, no packages to install):
-  `node music-server.js "C:\Users\hcn\Downloads"`. It is read only and serves the music files of that folder
-  and its subfolders and nothing else (`.mp3 .flac .wav .m4a .aac .ogg .opus .wma .ape .m3u .lrc`, covers
-  `.jpg .png`; change them with `--ext`), so pointing it at the Downloads folder does not expose installers
-  or documents. It refuses `..`, dot files, symbolic links and junctions that lead out of the folder, Windows
-  device names and alternate data streams, and it answers only the board's address (`--allow`, default
-  192.168.1.1; everybody else gets 403), with one `Range` so that players can seek. PC1's firewall should let
-  in the board only:
-  `New-NetFirewallRule -DisplayName "music from D211" -Direction Inbound -Program (Get-Command node).Source -Protocol TCP -LocalPort 8000 -RemoteAddress 192.168.1.1 -Action Allow`.
-  PC1's address is `CONFIG_DATASERVER_PC1_ADDR` (default 192.168.1.2), the port `CONFIG_DATASERVER_PC1_PORT`
-  (default 8000, 0 switches the relay off).
-* **The phone** opens `http://192.168.169.1:8080/` (it is sent on to `/music/`), picks a file and plays or
-  saves it; a player can seek, `Range` is passed on. Mobile data should be off: the hotspot has no internet,
-  and some phones then send the page request over mobile data.
-* **The board** opens a TCP connection to PC1 for every request, with a 4 s limit to connect and 15 s for
-  every read, and hands the answer on while it arrives: nothing is stored. Only `GET` and `HEAD`, only the
-  path after `/music/` (no `..`, no backslash, no control character, no empty segment, at most 400
-  characters; it is percent-encoded again on the way), only the one address and port, and of the request
-  only `Range` goes on. Of the answer only 200, 206, 301 (a path-only `Location` is moved under `/music`),
-  304, 404 and 416 pass, with `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`,
-  `Last-Modified` and `ETag`; cookies and `Server` do not. An HTML page from PC1 gets
-  `Content-Security-Policy: sandbox`. At most 2 files at the same time (the other 2 of the 4 worker threads
-  stay free for the management page); a third gets 503. PC1 not reachable or answering wrongly is a 502.
-* **Zones.** A client on the Ethernet subnet (PC1) may use the management routes and `/music/`; a client on
-  the hotspot subnet gets `/music/` and a redirect from `/` to it, and 403 on everything else, the
-  WebSocket included; a client in neither gets 403. The subnets are the Ethernet address and mask of the
-  boot settings and the fixed hotspot subnet. If they cannot be read, every route is closed.
-* The management routes still need the login. `/music/` needs none unless `CONFIG_DATASERVER_RELAY_AUTH` is
-  on (then every relay request does, downloads too): the hotspot password is the only gate otherwise. Anything
-  that carries a rider's data should have it on.
-* **Uploads** (`PUT`, `POST`) go the other way, for instance a firmware file for the ADAS module. They are off
-  (`CONFIG_DATASERVER_RELAY_UPLOAD_MAX_KB` = 0) until a limit is set. An upload **always** needs the login,
-  whatever `RELAY_AUTH` says, must carry `Content-Length` (411 without, 413 above the limit; both answered
-  before the body is read), is passed on while it arrives with nothing kept on the board, and only one runs at
-  a time (the next gets 503). Each read and write toward PC1 may take 60 s, an upload being followed by PC1
-  checking and writing it. PC1's answer comes back as it is (200, 201, 202, 204, 400, 404, 409, 413, 415, 422;
-  anything else is a 502). **The signature of a firmware file is for PC1 to check: the board is no trust anchor.**
+* **Fetch.** `GET` and `HEAD`, one `Range` is passed on. The board opens a TCP connection to the module for every
+  request, 4 s to connect and 15 s for every read, and hands the answer on while it arrives: nothing is stored.
+  Only the path after `/adas/` is used (no `..`, no backslash, no control character, no empty segment, at most 400
+  characters; it is percent-encoded again on the way), only the one address and port, and of the request only
+  `Range` goes on. Of the answer `Content-Type`, `Content-Length`, `Content-Range`, `Accept-Ranges`,
+  `Last-Modified` and `ETag` pass; cookies and `Server` do not, a path-only `Location` of a 301 is moved under
+  `/adas`, and an HTML page gets `Content-Security-Policy: sandbox`. At most 2 transfers at the same time (the
+  other 2 of the 4 worker threads stay free); a third gets 503. The module not reachable or answering wrongly is
+  a 502.
+* **Upload.** `PUT` and `POST`, for instance a firmware file. Off (`CONFIG_DATASERVER_RELAY_UPLOAD_MAX_KB` = 0)
+  until a limit is set. An upload **always** needs the login, must carry `Content-Length` (411 without, 413
+  above the limit, both answered before the body is read), is passed on while it arrives with nothing kept on
+  the board, and only one runs at a time (the next gets 503). Each read and write toward the module may take
+  60 s. The answer of the module comes back as it is (200, 201, 202, 204, 400, 404, 409, 413, 415, 422; anything
+  else is a 502). **The signature of a firmware file is for the module to check: the board is no trust anchor.**
   An app must log in with a small request first and send the body with the answer to the challenge (as the tests
   do): a server that says 401 and closes cannot be sent a large body before it knows who sends it.
-* The statistics port (9001, `dsstat`) follows the same rule: a client that is not on the Ethernet subnet
-  has the connection closed without a byte.
+* **Login.** The management routes need the digest login. The relay needs none unless
+  `CONFIG_DATASERVER_RELAY_AUTH` is on, then every relay request does, downloads too; uploads need it always.
+  For anything that carries data of the rider, switch it on.
+* **Zones.** A client on the Ethernet subnet may use the management routes and `/adas/`; a client on the hotspot
+  subnet gets `/adas/` and a redirect from `/` to it, and 403 on everything else, the WebSocket and the
+  statistics port (9001) included; a client in neither gets 403. The subnets are the Ethernet address and mask of
+  the boot settings and the fixed hotspot subnet. If they cannot be read, every route is closed.
 
-PC1's own setup stays small: a static address 192.168.1.2/24 on the cable, **no gateway**.
-
-Before this, the board forwarded IP between the two subnets (`ip.fw` counters, `RT_LWIP_IP_FORWARD`);
-that measurement is in the git history. The forwarded-packet counter stays at 0 now.
+**On the bench** without the module: `node rtthread/adas-sim.js FOLDER` on the PC behind the cable (Node.js 14 or
+newer, no packages) is a read-only stand-in that serves the whitelisted files of one folder and answers only the
+board's address (`--allow`, default 192.168.1.1). It refuses `..`, dot files, links that lead out of the folder,
+Windows device names and alternate data streams, and supports one `Range`. The PC takes a static address on the
+cable, no gateway: `netsh interface ip set address "Ethernet" static 192.168.1.2 255.255.255.0`.
 
 ## WiFi access point: channel and band
 
@@ -306,7 +346,7 @@ contain the Authorization header, so a password cannot end up on the serial port
 With `RT_USING_ULOG` the lines go through ulog (errors as `E`, the rest as `I`) and
 follow its level filter; without it they go to `rt_kprintf`.
 
-## Tests
+## Test details
 
 The board C code is also built for the host and tested against both clients:
 

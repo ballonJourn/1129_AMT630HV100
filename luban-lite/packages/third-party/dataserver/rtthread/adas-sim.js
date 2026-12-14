@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 'use strict';
-// PC1 side of the D211 music relay: a read-only server for one folder.
+// Bench stand-in for the ADAS module: what the D211 /adas/ relay talks to.
+// A read-only server for one folder.
 //
-//   node music-server.js "C:\Users\hcn\Downloads"
-//   node music-server.js D:\music --port 8000 --allow 192.168.1.1
+//   node adas-sim.js "C:\Users\hcn\Downloads"
+//   node adas-sim.js D:\music --port 8000 --allow 192.168.1.1
 //
-// The board (192.168.1.1) fetches from here for the phones on its hotspot.
+// The board (192.168.1.1) fetches from here for the phones on its hotspot. The real
+// module is a customer's device; this only lets the relay be tried without it.
 // No dependencies, Node 14 or newer. What it does and does not do:
 //  - GET and HEAD only, one folder, nothing outside it (no "..", no symlink
 //    or junction that leads out, no dot files);
-//  - only music files (and folders) are listed or served, so pointing it at
+//  - only whitelisted file types (and folders) are listed or served, so pointing it at
 //    the Downloads folder does not expose installers or documents;
 //  - only the address given with --allow may use it (default 192.168.1.1, the
 //    board); anyone else gets a 403, whatever the firewall says;
@@ -151,15 +153,15 @@ module.exports = { makeServer, parseArgs };
 if (require.main === module) {
   const o = parseArgs(process.argv.slice(2));
   if (o.help || !(o.port > 0 && o.port < 65536)) {
-    console.log('usage: node music-server.js [folder] [--port 8000] [--allow 192.168.1.1[,addr...]] [--bind addr] [--ext mp3,flac,...]');
+    console.log('usage: node adas-sim.js [folder] [--port 8000] [--allow 192.168.1.1[,addr...]] [--bind addr] [--ext mp3,flac,...]');
     process.exit(o.help ? 0 : 2);
   }
   let server;
   try { server = makeServer(o); } catch (e) { console.error('cannot use folder "' + o.folder + '": ' + e.message); process.exit(2); }
   server.on('error', (e) => { console.error('cannot listen on port ' + o.port + ': ' + e.message); process.exit(2); });
   server.listen(o.port, o.bind, () => {
-    console.log('music folder  : ' + fs.realpathSync(path.resolve(o.folder)));
-    console.log('listening on  : ' + o.bind + ':' + o.port + '   (read only, music files only)');
+    console.log('data folder   : ' + fs.realpathSync(path.resolve(o.folder)));
+    console.log('listening on  : ' + o.bind + ':' + o.port + '   (read only, whitelisted file types only)');
     console.log('served to     : ' + o.allow.join(', ') + '   (everybody else gets 403)');
   });
 }

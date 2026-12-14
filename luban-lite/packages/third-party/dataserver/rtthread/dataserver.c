@@ -701,8 +701,8 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->http_threads = 2;
     cfg->http_log_level = 1;
     cfg->http_zones = NULL;
-    cfg->pc1_addr = NULL;
-    cfg->pc1_port = 0;
+    cfg->adas_addr = NULL;
+    cfg->adas_port = 0;
     cfg->relay_upload_max = 0;
     cfg->relay_auth = 0;
     cfg->http_auth_user = "admin";
@@ -1024,17 +1024,17 @@ static int http_is_get(const struct mg_request_info *ri)
 }
 
 /* ---- zones ------------------------------------------------------------------
- * A client is in the LAN zone (the Ethernet subnet: PC1), in the AP zone (the
+ * A client is in the LAN zone (the Ethernet subnet), in the AP zone (the
  * hotspot subnet: PC2) or in neither. The management routes are for the LAN
- * zone only; the AP zone gets /music/ and nothing else. With http_zones unset
+ * zone only; the AP zone gets /adas/ and nothing else. With http_zones unset
  * (the host tests) everybody counts as LAN. */
 enum { ZONE_OTHER = 0, ZONE_LAN = 1, ZONE_AP = 2 };
 
 static int ip4_parse(const char *s, uint32_t *out);
 static int g_zones_on;
 static uint32_t g_lan_net, g_lan_mask, g_ap_net, g_ap_msk;
-static char g_pc1_addr[16];
-static int g_pc1_port;
+static char g_adas_addr[16];
+static int g_adas_port;
 static long long g_relay_upload_max;
 static int g_relay_auth;
 
@@ -1189,8 +1189,8 @@ static int http_h_page(struct mg_connection *conn, void *cbdata)
     size_t n = sizeof(g_page) - 1;
 
     (void)cbdata;
-    if (g_pc1_port > 0 && http_zone(mg_get_request_info(conn)) == ZONE_AP) {
-        mg_printf(conn, "HTTP/1.1 302 Found\r\nLocation: /music/\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n");
+    if (g_adas_port > 0 && http_zone(mg_get_request_info(conn)) == ZONE_AP) {
+        mg_printf(conn, "HTTP/1.1 302 Found\r\nLocation: /adas/\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n");
         return 302;
     }
     if (!http_lan_only(conn))
@@ -2307,41 +2307,42 @@ static void ws_start(int threads)
     pthread_attr_destroy(&attr);
 }
 
-/* ---- /music/: PC1's music for the phones on the hotspot ------------------------
- * A phone cannot reach PC1: the board does not route between the two subnets.
- * It asks the board for /music/PATH, the board opens a TCP connection to PC1
- * (one fixed address and port, plain HTTP, only GET with an optional Range),
- * and hands the answer on while it arrives. Nothing is stored on the board. */
-#define MUSIC_PREFIX "/music/"
-#define MUSIC_MAX_STREAMS 2
-#define MUSIC_HEAD_MAX 4096
-#define MUSIC_CHUNK 4096
-#define MUSIC_ENC 1300
-#define MUSIC_REQ 1800
-#define MUSIC_OUT 1600
+/* ---- /adas/: the relay between the phones on the hotspot and the ADAS module -----
+ * A phone cannot reach the ADAS module: the board does not route between the two
+ * subnets. It asks the board for /adas/PATH, the board opens a TCP connection to the
+ * module (one fixed address and port, plain HTTP), and hands the answer on while it
+ * arrives. GET and HEAD fetch, PUT and POST upload (a firmware file, for instance);
+ * nothing is stored on the board. */
+#define ADAS_PREFIX "/adas/"
+#define RELAY_MAX_STREAMS 2
+#define RELAY_HEAD_MAX 4096
+#define RELAY_CHUNK 4096
+#define RELAY_ENC 1300
+#define RELAY_REQ 1800
+#define RELAY_OUT 1600
 
-static pthread_mutex_t g_music_lock;
-static int g_music_ready;
-static int g_music_active;
-static int g_music_uploading;
+static pthread_mutex_t g_relay_lock;
+static int g_relay_ready;
+static int g_relay_active;
+static int g_relay_uploading;
 
-static void music_init(const dataserver_config_t *cfg)
+static void relay_init(const dataserver_config_t *cfg)
 {
     uint32_t a;
 
-    if (!g_music_ready) {
-        pthread_mutex_init(&g_music_lock, NULL);
-        g_music_ready = 1;
+    if (!g_relay_ready) {
+        pthread_mutex_init(&g_relay_lock, NULL);
+        g_relay_ready = 1;
     }
-    g_music_active = 0;
-    g_music_uploading = 0;
-    g_pc1_port = 0;
+    g_relay_active = 0;
+    g_relay_uploading = 0;
+    g_adas_port = 0;
     g_relay_upload_max = cfg->relay_upload_max > 0 ? cfg->relay_upload_max : 0;
     g_relay_auth = cfg->relay_auth != 0;
-    if (cfg->pc1_addr != NULL && strlen(cfg->pc1_addr) < sizeof(g_pc1_addr) && ip4_parse(cfg->pc1_addr, &a) == 0 &&
-        cfg->pc1_port > 0 && cfg->pc1_port < 65536) {
-        strcpy(g_pc1_addr, cfg->pc1_addr);
-        g_pc1_port = cfg->pc1_port;
+    if (cfg->adas_addr != NULL && strlen(cfg->adas_addr) < sizeof(g_adas_addr) && ip4_parse(cfg->adas_addr, &a) == 0 &&
+        cfg->adas_port > 0 && cfg->adas_port < 65536) {
+        strcpy(g_adas_addr, cfg->adas_addr);
+        g_adas_port = cfg->adas_port;
     }
 }
 
@@ -2417,7 +2418,7 @@ static void zones_init(const char *spec)
 
 /* NAME as the client sent it (already decoded): no control characters, no
  * backslash, no empty or ".." segment, and no leading '/'. */
-static int music_path_ok(const char *p)
+static int relay_path_ok(const char *p)
 {
     const char *s = p;
     size_t i, n = strlen(p);
@@ -2443,7 +2444,7 @@ static int music_path_ok(const char *p)
     return 1;
 }
 
-static int music_encode(const char *in, char *out, size_t cap)
+static int relay_encode(const char *in, char *out, size_t cap)
 {
     static const char hex[] = "0123456789ABCDEF";
     size_t o = 0;
@@ -2468,9 +2469,9 @@ static int music_encode(const char *in, char *out, size_t cap)
     return (int)o;
 }
 
-/* TCP connect to PC1 with a time limit, then 15 s for every read and write */
-/* io_tmo_s: seconds every read and write on the PC1 connection may take */
-static int music_connect(int io_tmo_s)
+/* TCP connect to the ADAS module with a time limit, then 15 s for every read and write */
+/* io_tmo_s: seconds every read and write on the module connection may take */
+static int relay_connect(int io_tmo_s)
 {
     struct sockaddr_in sa;
     struct timeval tv;
@@ -2479,7 +2480,7 @@ static int music_connect(int io_tmo_s)
     int fd, fl, err = 0;
     socklen_t el = sizeof(err);
 
-    if (g_pc1_port <= 0 || ip4_parse(g_pc1_addr, &a) != 0)
+    if (g_adas_port <= 0 || ip4_parse(g_adas_addr, &a) != 0)
         return -1;
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0)
@@ -2491,7 +2492,7 @@ static int music_connect(int io_tmo_s)
     }
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
-    sa.sin_port = htons((uint16_t)g_pc1_port);
+    sa.sin_port = htons((uint16_t)g_adas_port);
     sa.sin_addr.s_addr = htonl(a);
     if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
         if (errno != EINPROGRESS) {
@@ -2516,7 +2517,7 @@ static int music_connect(int io_tmo_s)
     return fd;
 }
 
-static int music_send_all(int fd, const char *buf, size_t n)
+static int relay_send_all(int fd, const char *buf, size_t n)
 {
     while (n > 0) {
         int k = (int)send(fd, buf, n, 0);
@@ -2542,7 +2543,7 @@ static int ci_prefix(const char *line, const char *name)
     return 1;
 }
 
-static const char *music_reason(int code)
+static const char *relay_reason(int code)
 {
     switch (code) {
     case 200: return "OK";
@@ -2563,7 +2564,7 @@ static const char *music_reason(int code)
     }
 }
 
-static int music_range_ok(const char *r)
+static int relay_range_ok(const char *r)
 {
     size_t n = strlen(r), i;
 
@@ -2576,13 +2577,13 @@ static int music_range_ok(const char *r)
     return 1;
 }
 
-static int music_code_ok(int c)
+static int relay_code_ok(int c)
 {
     return c == 200 || c == 201 || c == 202 || c == 204 || c == 206 || c == 301 || c == 304 || c == 400 || c == 404 ||
            c == 409 || c == 413 || c == 415 || c == 416 || c == 422;
 }
 
-static int music_ct_ok(const char *v)
+static int relay_ct_ok(const char *v)
 {
     size_t i, n;
 
@@ -2598,19 +2599,19 @@ static int music_ct_ok(const char *v)
     return 1;
 }
 
-static int http_h_music_redirect(struct mg_connection *conn, void *cbdata)
+static int http_h_adas_redirect(struct mg_connection *conn, void *cbdata)
 {
     (void)cbdata;
     if (http_zone(mg_get_request_info(conn)) == ZONE_OTHER)
         return http_reply(conn, 403, "not for this network");
-    mg_printf(conn, "HTTP/1.1 301 Moved Permanently\r\nLocation: /music/\r\nContent-Length: 0\r\n\r\n");
+    mg_printf(conn, "HTTP/1.1 301 Moved Permanently\r\nLocation: /adas/\r\nContent-Length: 0\r\n\r\n");
     return 301;
 }
 
-static int http_h_music(struct mg_connection *conn, void *cbdata)
+static int http_h_adas(struct mg_connection *conn, void *cbdata)
 {
     const struct mg_request_info *ri = mg_get_request_info(conn);
-    const char *path = ri->local_uri + strlen(MUSIC_PREFIX);
+    const char *path = ri->local_uri + strlen(ADAS_PREFIX);
     const char *range;
     char *mem = NULL, *mem2 = NULL, *enc = NULL, *req = NULL, *out = NULL, *hb = NULL, *cb = NULL;
     int head_only, fd = -1, code = 502, n, got_cl = 0, active = 0, upload = 0, uploading = 0;
@@ -2625,12 +2626,12 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
         return http_reply(conn, 405, "GET or HEAD");
     if (upload && g_relay_upload_max <= 0)
         return http_reply(conn, 405, "GET or HEAD");
-    if (g_pc1_port <= 0)
-        return http_reply(conn, 404, "the music relay is not configured");
-    /* an upload can change what PC1 (the ADAS module) runs: it always needs the login */
+    if (g_adas_port <= 0)
+        return http_reply(conn, 404, "the ADAS relay is not configured");
+    /* an upload can change what the module runs: it always needs the login */
     if ((g_relay_auth || upload) && !http_require_auth(conn))
         return 401;
-    if (!music_path_ok(path))
+    if (!relay_path_ok(path))
         return http_reply(conn, 400, "bad path");
     if (upload) {
         if (ri->content_length < 0)
@@ -2639,56 +2640,56 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
             return http_reply(conn, 413, "larger than the upload limit");
     }
     head_only = strcmp(ri->request_method, "HEAD") == 0;
-    pthread_mutex_lock(&g_music_lock);
-    if (g_music_active < MUSIC_MAX_STREAMS && !(upload && g_music_uploading)) {
-        g_music_active++;
+    pthread_mutex_lock(&g_relay_lock);
+    if (g_relay_active < RELAY_MAX_STREAMS && !(upload && g_relay_uploading)) {
+        g_relay_active++;
         if (upload) {
-            g_music_uploading = 1;
+            g_relay_uploading = 1;
             uploading = 1;
         }
         active = 1;
     }
-    pthread_mutex_unlock(&g_music_lock);
+    pthread_mutex_unlock(&g_relay_lock);
     if (!active)
         return http_reply(conn, 503, "busy, try again in a moment");
 
     /* the buffers are on the heap: a worker thread has 64 KB of stack, and
      * handle_request and an error reply already use about 25 KB of it */
-    mem = (char *)malloc(MUSIC_ENC + MUSIC_OUT);
-    mem2 = (char *)malloc(MUSIC_REQ + MUSIC_HEAD_MAX + 1 + MUSIC_CHUNK);
+    mem = (char *)malloc(RELAY_ENC + RELAY_OUT);
+    mem2 = (char *)malloc(RELAY_REQ + RELAY_HEAD_MAX + 1 + RELAY_CHUNK);
     if (mem != NULL && mem2 != NULL) {
         enc = mem;
-        out = enc + MUSIC_ENC;
+        out = enc + RELAY_ENC;
         req = mem2;
-        hb = req + MUSIC_REQ;
-        cb = hb + MUSIC_HEAD_MAX + 1;
+        hb = req + RELAY_REQ;
+        cb = hb + RELAY_HEAD_MAX + 1;
     }
     if (mem == NULL || mem2 == NULL) {
         code = http_reply(conn, 503, "out of memory");
         goto done;
     }
     enc[0] = '/';
-    if (music_encode(path, enc + 1, MUSIC_ENC - 1) < 0) {
+    if (relay_encode(path, enc + 1, RELAY_ENC - 1) < 0) {
         code = http_reply(conn, 400, "path too long");
         goto done;
     }
     range = mg_get_header(conn, "Range");
     if (upload) {
         const char *ct = mg_get_header(conn, "Content-Type");
-        int ct_ok = music_ct_ok(ct);
+        int ct_ok = relay_ct_ok(ct);
 
-        n = snprintf(req, MUSIC_REQ, "%s %s HTTP/1.0\r\nHost: pc1\r\nConnection: close\r\nContent-Length: %lld\r\n%s%s%s\r\n",
+        n = snprintf(req, RELAY_REQ, "%s %s HTTP/1.0\r\nHost: adas\r\nConnection: close\r\nContent-Length: %lld\r\n%s%s%s\r\n",
                      ri->request_method, enc, (long long)ri->content_length, ct_ok ? "Content-Type: " : "",
                      ct_ok ? ct : "", ct_ok ? "\r\n" : "");
     } else {
-        n = snprintf(req, MUSIC_REQ, "%s %s HTTP/1.0\r\nHost: pc1\r\nConnection: close\r\n%s%s%s\r\n",
-                     head_only ? "HEAD" : "GET", enc, range != NULL && music_range_ok(range) ? "Range: " : "",
-                     range != NULL && music_range_ok(range) ? range : "",
-                     range != NULL && music_range_ok(range) ? "\r\n" : "");
+        n = snprintf(req, RELAY_REQ, "%s %s HTTP/1.0\r\nHost: adas\r\nConnection: close\r\n%s%s%s\r\n",
+                     head_only ? "HEAD" : "GET", enc, range != NULL && relay_range_ok(range) ? "Range: " : "",
+                     range != NULL && relay_range_ok(range) ? range : "",
+                     range != NULL && relay_range_ok(range) ? "\r\n" : "");
     }
-    fd = music_connect(upload ? 60 : 15);
-    if (fd < 0 || n <= 0 || n >= MUSIC_REQ || music_send_all(fd, req, (size_t)n) != 0) {
-        code = http_reply(conn, 502, "PC1 is not reachable");
+    fd = relay_connect(upload ? 60 : 15);
+    if (fd < 0 || n <= 0 || n >= RELAY_REQ || relay_send_all(fd, req, (size_t)n) != 0) {
+        code = http_reply(conn, 502, "ADAS module is not reachable");
         goto done;
     }
     if (upload) {
@@ -2696,15 +2697,15 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
         long long left = ri->content_length;
 
         while (left > 0) {
-            int want = left > MUSIC_CHUNK ? MUSIC_CHUNK : (int)left;
+            int want = left > RELAY_CHUNK ? RELAY_CHUNK : (int)left;
             int k = mg_read(conn, cb, (size_t)want);
 
             if (k <= 0) {
                 code = http_reply(conn, 400, "upload interrupted");
                 goto done;
             }
-            if (music_send_all(fd, cb, (size_t)k) != 0) {
-                code = http_reply(conn, 502, "PC1 stopped reading");
+            if (relay_send_all(fd, cb, (size_t)k) != 0) {
+                code = http_reply(conn, 502, "ADAS module stopped reading");
                 goto done;
             }
             left -= k;
@@ -2713,13 +2714,13 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
     for (;;) {
         int k;
 
-        if (have + 1 >= MUSIC_HEAD_MAX) {
-            code = http_reply(conn, 502, "bad answer from PC1");
+        if (have + 1 >= RELAY_HEAD_MAX) {
+            code = http_reply(conn, 502, "bad answer from the ADAS module");
             goto done;
         }
-        k = (int)recv(fd, hb + have, MUSIC_HEAD_MAX - 1 - have, 0);
+        k = (int)recv(fd, hb + have, RELAY_HEAD_MAX - 1 - have, 0);
         if (k <= 0) {
-            code = http_reply(conn, 502, "PC1 closed the connection");
+            code = http_reply(conn, 502, "ADAS module closed the connection");
             goto done;
         }
         have += (size_t)k;
@@ -2734,16 +2735,16 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
         }
     }
     if (strncmp(hb, "HTTP/1.", 7) != 0 || hb[8] != ' ') {
-        code = http_reply(conn, 502, "bad answer from PC1");
+        code = http_reply(conn, 502, "bad answer from the ADAS module");
         goto done;
     }
     code = atoi(hb + 9);
-    if (!music_code_ok(code)) {
-        code = http_reply(conn, 502, "PC1 refused");
+    if (!relay_code_ok(code)) {
+        code = http_reply(conn, 502, "ADAS module refused");
         goto done;
     }
-    /* our own header: only what a player needs, taken from PC1's */
-    off = (size_t)snprintf(out, MUSIC_OUT, "HTTP/1.1 %d %s\r\n", code, music_reason(code));
+    /* our own header: only what the app needs, taken from the module's */
+    off = (size_t)snprintf(out, RELAY_OUT, "HTTP/1.1 %d %s\r\n", code, relay_reason(code));
     pos = 0;
     while (hb[pos] != '\0' && hb[pos] != '\r')
         pos++;
@@ -2778,16 +2779,16 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
                    ci_prefix(line, "accept-ranges:") || ci_prefix(line, "last-modified:") || ci_prefix(line, "etag:")) {
             keep = 1;
         } else if (code == 301 && ci_prefix(line, "location:") && val[0] == '/') {
-            int w = snprintf(out + off, MUSIC_OUT - off, "Location: /music%s\r\n", val);
+            int w = snprintf(out + off, RELAY_OUT - off, "Location: /adas%s\r\n", val);
 
-            if (w > 0 && off + (size_t)w < MUSIC_OUT - 200)
+            if (w > 0 && off + (size_t)w < RELAY_OUT - 200)
                 off += (size_t)w;
             continue;
         }
         if (keep) {
             size_t l = strlen(line);
 
-            if (off + l + 2 < MUSIC_OUT - 200) {
+            if (off + l + 2 < RELAY_OUT - 200) {
                 memcpy(out + off, line, l);
                 off += l;
                 out[off++] = '\r';
@@ -2795,7 +2796,7 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
             }
         }
     }
-    off += (size_t)snprintf(out + off, MUSIC_OUT - off,
+    off += (size_t)snprintf(out + off, RELAY_OUT - off,
                             "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
                             "Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; "
                             "img-src 'self'; media-src 'self'\r\n\r\n");
@@ -2812,7 +2813,7 @@ static int http_h_music(struct mg_connection *conn, void *cbdata)
             sent = (long long)body;
         }
         while (!got_cl || sent < cl) {
-            size_t want = MUSIC_CHUNK;
+            size_t want = RELAY_CHUNK;
             int k;
 
             if (got_cl && cl - sent < (long long)want)
@@ -2830,11 +2831,11 @@ done:
         close(fd);
     free(mem);
     free(mem2);
-    pthread_mutex_lock(&g_music_lock);
-    g_music_active--;
+    pthread_mutex_lock(&g_relay_lock);
+    g_relay_active--;
     if (uploading)
-        g_music_uploading = 0;
-    pthread_mutex_unlock(&g_music_lock);
+        g_relay_uploading = 0;
+    pthread_mutex_unlock(&g_relay_lock);
     return code;
 }
 
@@ -2852,7 +2853,7 @@ static int http_start(const dataserver_config_t *cfg, int files)
     if (g_http)
         return 0;
     g_hlog_level = cfg->http_log_level;
-    music_init(cfg);
+    relay_init(cfg);
     if (!g_hlog_ready) {
         pthread_mutex_init(&g_hlog_lock, NULL);
         g_hlog_ready = 1;
@@ -2924,9 +2925,9 @@ static int http_start(const dataserver_config_t *cfg, int files)
         mg_set_request_handler(g_http, "/api/list$", http_h_list, NULL);
         mg_set_request_handler(g_http, "/files/", http_h_files, NULL);
     }
-    if (g_pc1_port > 0) {
-        mg_set_request_handler(g_http, "/music$", http_h_music_redirect, NULL);
-        mg_set_request_handler(g_http, MUSIC_PREFIX, http_h_music, NULL);
+    if (g_adas_port > 0) {
+        mg_set_request_handler(g_http, "/adas$", http_h_adas_redirect, NULL);
+        mg_set_request_handler(g_http, ADAS_PREFIX, http_h_adas, NULL);
     }
     ds_log("http port %d, %d threads, %s", cfg->http_port, threads,
            files ? "files and counters" : "counters only");

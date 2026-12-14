@@ -110,26 +110,27 @@ if LPKG_USING_DATASERVER
           does not.
 
     config DATASERVER_RELAY_AUTH
-        bool "The relay needs the web login"
+        bool "The /adas/ relay needs the web login"
         default n
         depends on DATASERVER_HTTP
         help
-          Without it the relay is open to everybody on the hotspot, as for a
-          music demo. With it every relay request, downloads included, needs
-          the same digest login as the management routes. For anything that
-          carries data of the rider, say yes.
+          Without it the relay is open to everybody on the hotspot, which is fine
+          on a bench. With it every relay request, downloads included, needs the
+          same digest login as the management routes. For anything that carries
+          data of the rider, say yes.
 
     config DATASERVER_RELAY_UPLOAD_MAX_KB
-        int "Largest upload the relay passes to PC1, in KB (0 = downloads only)"
+        int "Largest upload the relay passes to the module, in KB (0 = downloads only)"
         default 0
         range 0 1048576
         depends on DATASERVER_HTTP
         help
           PUT and POST through the relay, for instance a firmware file for the
-          ADAS module. The body is passed on while it arrives, nothing is
-          stored on the board, it needs the Content-Length header, and an
-          upload always needs the web login, whatever DATASERVER_RELAY_AUTH
-          says. One upload at a time, 60 s for each read and write.
+          ADAS module. The body is passed on while it arrives, nothing is stored
+          on the board, it needs the Content-Length header, and an upload always
+          needs the web login, whatever DATASERVER_RELAY_AUTH says. One upload at
+          a time, 60 s for each read and write. The module checks the signature
+          of what it receives: the board is no trust anchor.
 
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"
@@ -138,27 +139,27 @@ if LPKG_USING_DATASERVER
         help
           Clients allowed to connect to the HTTP port. The rules are checked
           in order and the last match wins. The default admits the Ethernet
-          side (PC1) and the hotspot side (the phones). What each side may do
+          side (the ADAS module) and the hotspot side (the phones). What each side may do
           is decided per request: the management routes answer 403 to anyone
-          who is not on the Ethernet subnet, and the hotspot side gets /music/
+          who is not on the Ethernet subnet, and the hotspot side gets /adas/
           only. An empty string admits every client.
 
-    config DATASERVER_PC1_ADDR
-        string "PC1 address (music relay)"
+    config DATASERVER_ADAS_ADDR
+        string "ADAS module address"
         default "192.168.1.2"
         depends on DATASERVER_HTTP
         help
-          The board hands /music/ requests from the hotspot to this address,
-          and to nothing else. PC1 serves its music folder over plain HTTP
-          with rtthread/music-server.js (Node.js, no dependencies).
+          The board hands /adas/ requests from the hotspot to this address, and to
+          nothing else. The module serves its data over plain HTTP on the cable.
+          The default is only a placeholder for the bench.
 
-    config DATASERVER_PC1_PORT
-        int "PC1 HTTP port (music relay, 0 = off)"
+    config DATASERVER_ADAS_PORT
+        int "ADAS module HTTP port (0 = relay off)"
         range 0 65535
         default 8000
         depends on DATASERVER_HTTP
         help
-          The port of the HTTP server on PC1. 0 switches the relay off.
+          The port of the HTTP server on the ADAS module. 0 switches the relay off.
 
     config DATASERVER_HTTP_LOG_LEVEL
         int "HTTP log level (0 off, 1 errors, 2 errors and access lines)"

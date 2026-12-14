@@ -170,12 +170,12 @@ int main(int argc, char **argv)
 
             if (colon != NULL) {
                 *colon = '\0';
-                cfg.pc1_addr = argv[i + 1];
-                cfg.pc1_port = atoi(colon + 1);
+                cfg.adas_addr = argv[i + 1];
+                cfg.adas_port = atoi(colon + 1);
             }
         }
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-Z lan_cidr,ap_cidr] [-O pc1_addr:port] [-N upload_max_bytes] [-Y 1] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-Z lan_cidr,ap_cidr] [-O adas_addr:port] [-N upload_max_bytes] [-Y 1] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }

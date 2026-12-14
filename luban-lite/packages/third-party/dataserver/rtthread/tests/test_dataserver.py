@@ -1485,7 +1485,7 @@ class HotspotPasswordTest(unittest.TestCase):
             self.assertEqual(pw, good)
 
 
-class FakePc1(http.server.ThreadingHTTPServer):
+class FakeAdas(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
     def handle_error(self, request, client_address):
@@ -1497,12 +1497,12 @@ class FakePc1(http.server.ThreadingHTTPServer):
         rnd = random.Random(7)
         self.song = bytes(rnd.getrandbits(8) for _ in range(3 * 1024 * 1024))
         self.small = b"A" * 1000 + b"B" * 1000
-        super().__init__(("127.0.0.1", 0), Pc1Handler)
+        super().__init__(("127.0.0.1", 0), AdasHandler)
 
 
-class Pc1Handler(http.server.BaseHTTPRequestHandler):
+class AdasHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
-    server_version = "SECRETPC1"
+    server_version = "SECRETADAS"
 
     def log_message(self, *a):
         pass
@@ -1582,8 +1582,8 @@ class Pc1Handler(http.server.BaseHTTPRequestHandler):
         return self._send(404, b"not here", "text/plain")
 
 
-class MusicRelayTest(unittest.TestCase):
-    """The hotspot side reaches PC1's music through the board, and nothing else of PC1."""
+class AdasRelayTest(unittest.TestCase):
+    """The hotspot side reaches the ADAS module through the board, and nothing else of it."""
     AP = "10.99.0.0/24"   # a "hotspot" subnet no test client is in
     LOOP = "127.0.0.0/8"
 
@@ -1592,14 +1592,14 @@ class MusicRelayTest(unittest.TestCase):
         subprocess.check_call(["make", "-C", HOST, "dataserver_c"], stdout=subprocess.DEVNULL)
 
     def setUp(self):
-        self.pc1 = FakePc1()
-        t = threading.Thread(target=self.pc1.serve_forever, daemon=True)
+        self.adas = FakeAdas()
+        t = threading.Thread(target=self.adas.serve_forever, daemon=True)
         t.start()
-        self.addCleanup(self.pc1.server_close)
-        self.addCleanup(self.pc1.shutdown)
+        self.addCleanup(self.adas.server_close)
+        self.addCleanup(self.adas.shutdown)
 
-    def start(self, zones, pc1=True, extra=()):
-        base = tempfile.mkdtemp(prefix="dsmusic_")
+    def start(self, zones, adas=True, extra=()):
+        base = tempfile.mkdtemp(prefix="dsadas_")
         self.addCleanup(shutil.rmtree, base, True)
         port = free_port()
         self.stat_port = free_port()
@@ -1608,8 +1608,8 @@ class MusicRelayTest(unittest.TestCase):
                 "-P", os.path.join(base, "login"), "-W", "Passw0rdTest1"]
         if zones is not None:
             args += ["-Z", zones]
-        if pc1:
-            args += ["-O", "127.0.0.1:%d" % self.pc1.server_address[1]]
+        if adas:
+            args += ["-O", "127.0.0.1:%d" % self.adas.server_address[1]]
         args += list(extra)
         proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.assertTrue(proc.stdout.readline().startswith("READY"))
@@ -1664,35 +1664,35 @@ class MusicRelayTest(unittest.TestCase):
 
     def test_the_list_and_a_file_come_through_unchanged(self):
         port = self.hotspot()
-        status, h, body = self.get(port, "/music/")
+        status, h, body = self.get(port, "/adas/")
         self.assertEqual(status, 200)
         self.assertIn(b"song.bin", body)
         self.assertTrue(h["content-type"].startswith("text/html"))
-        status, h, body = self.get(port, "/music/song.bin")
+        status, h, body = self.get(port, "/adas/song.bin")
         self.assertEqual(status, 200)
-        self.assertEqual(hashlib.sha256(body).digest(), hashlib.sha256(self.pc1.song).digest())
-        self.assertEqual(int(h["content-length"]), len(self.pc1.song))
+        self.assertEqual(hashlib.sha256(body).digest(), hashlib.sha256(self.adas.song).digest())
+        self.assertEqual(int(h["content-length"]), len(self.adas.song))
         self.assertEqual(h["content-type"], "audio/mpeg")
         self.assertEqual(h["accept-ranges"], "bytes")
 
     def test_a_range_is_answered_with_206_and_head_has_no_body(self):
         port = self.hotspot()
-        status, h, body = self.get(port, "/music/small.txt", headers={"Range": "bytes=995-1004"})
+        status, h, body = self.get(port, "/adas/small.txt", headers={"Range": "bytes=995-1004"})
         self.assertEqual(status, 206)
         self.assertEqual(body, b"AAAAABBBBB")
         self.assertEqual(h["content-range"], "bytes 995-1004/2000")
-        self.assertEqual(self.get(port, "/music/small.txt", headers={"Range": "bytes=5000-"})[0], 416)
-        status, h, body = self.get(port, "/music/small.txt", method="HEAD")
+        self.assertEqual(self.get(port, "/adas/small.txt", headers={"Range": "bytes=5000-"})[0], 416)
+        status, h, body = self.get(port, "/adas/small.txt", method="HEAD")
         self.assertEqual((status, body, int(h["content-length"])), (200, b"", 2000))
-        self.assertEqual(self.get(port, "/music/small.txt", headers={"Range": "bytes=0-1;evil"})[0], 200)
-        self.assertIsNone(self.pc1.seen[-1][3])
+        self.assertEqual(self.get(port, "/adas/small.txt", headers={"Range": "bytes=0-1;evil"})[0], 200)
+        self.assertIsNone(self.adas.seen[-1][3])
 
-    def test_what_pc1_adds_is_not_passed_on_and_the_page_is_sandboxed(self):
+    def test_what_adas_adds_is_not_passed_on_and_the_page_is_sandboxed(self):
         port = self.hotspot()
-        status, h, body = self.get(port, "/music/")
+        status, h, body = self.get(port, "/adas/")
         text = repr(h)
         self.assertNotIn("SECRETCOOKIE", text)
-        self.assertNotIn("SECRETPC1", text)
+        self.assertNotIn("SECRETADAS", text)
         self.assertNotIn("set-cookie", h)
         self.assertNotIn("server", h)
         self.assertIn("sandbox", h["content-security-policy"])
@@ -1700,24 +1700,24 @@ class MusicRelayTest(unittest.TestCase):
 
     def test_names_with_unicode_and_a_directory_without_slash(self):
         port = self.hotspot()
-        status, _, body = self.get(port, "/music/" + urllib.parse.quote("歌.mp3"))
-        self.assertEqual((status, body), (200, self.pc1.small))
-        status, h, _ = self.get(port, "/music/dir")
-        self.assertEqual((status, h["location"]), (301, "/music/dir/"))
-        self.assertEqual(self.get(port, "/music")[0], 301)
-        self.assertEqual(self.get(port, "/music/nothing.mp3")[0], 404)
+        status, _, body = self.get(port, "/adas/" + urllib.parse.quote("歌.mp3"))
+        self.assertEqual((status, body), (200, self.adas.small))
+        status, h, _ = self.get(port, "/adas/dir")
+        self.assertEqual((status, h["location"]), (301, "/adas/dir/"))
+        self.assertEqual(self.get(port, "/adas")[0], 301)
+        self.assertEqual(self.get(port, "/adas/nothing.mp3")[0], 404)
 
-    def test_only_get_and_head_and_only_clean_paths_reach_pc1(self):
+    def test_only_get_and_head_and_only_clean_paths_reach_adas(self):
         port = self.hotspot()
         for method in ("POST", "PUT", "DELETE", "PATCH"):
-            self.assertEqual(self.get(port, "/music/song.bin", method=method)[0], 405, method)
-        before = len(self.pc1.seen)
-        for bad in ("/music/a%5Cb", "/music/a%01b", "/music/%2e%2e/x", "/music/a/../../x",
-                    "/music/" + "a" * 500, "/music/x%00y"):
+            self.assertEqual(self.get(port, "/adas/song.bin", method=method)[0], 405, method)
+        before = len(self.adas.seen)
+        for bad in ("/adas/a%5Cb", "/adas/a%01b", "/adas/%2e%2e/x", "/adas/a/../../x",
+                    "/adas/" + "a" * 500, "/adas/x%00y"):
             status = self.get(port, bad)[0]
             self.assertIn(status, (400, 403, 404), bad)
-        for _, raw, host, _ in self.pc1.seen[before:]:
-            # what civetweb cleaned up may still reach PC1, but never anything unclean
+        for _, raw, host, _ in self.adas.seen[before:]:
+            # what civetweb cleaned up may still reach the module, but never anything unclean
             self.assertTrue(raw.startswith("/"), raw)
             self.assertNotIn("..", raw)
             self.assertNotIn("//", raw)
@@ -1725,48 +1725,48 @@ class MusicRelayTest(unittest.TestCase):
             self.assertNotIn("%5C", raw.upper())
             self.assertFalse(any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in raw), raw)
             self.assertLess(len(raw), 700)
-        self.assertEqual(self.get(port, "/music//song.bin")[0], 200)
-        self.assertEqual(self.pc1.seen[-1][1], "/song.bin")
+        self.assertEqual(self.get(port, "/adas//song.bin")[0], 200)
+        self.assertEqual(self.adas.seen[-1][1], "/song.bin")
 
-    def test_pc1_is_reached_at_the_one_configured_address_and_only_asked_for_the_path(self):
+    def test_adas_is_reached_at_the_one_configured_address_and_only_asked_for_the_path(self):
         port = self.hotspot()
-        self.get(port, "/music/song.bin", headers={"Host": "evil.example", "X-Forwarded-For": "1.2.3.4",
+        self.get(port, "/adas/song.bin", headers={"Host": "evil.example", "X-Forwarded-For": "1.2.3.4",
                                                     "Authorization": "Basic eDp5", "Cookie": "a=b"})
-        self.assertEqual(self.pc1.seen[-1][0:3], ("GET", "/song.bin", "pc1"))
+        self.assertEqual(self.adas.seen[-1][0:3], ("GET", "/song.bin", "adas"))
 
-    def test_a_bad_answer_from_pc1_is_a_502(self):
+    def test_a_bad_answer_from_adas_is_a_502(self):
         port = self.hotspot()
-        self.assertEqual(self.get(port, "/music/boom")[0], 502)
-        self.assertEqual(self.get(port, "/music/bighead")[0], 502)
-        self.assertEqual(self.get(port, "/music/song.bin", headers={"Range": "bytes=0-9"})[0], 206)
+        self.assertEqual(self.get(port, "/adas/boom")[0], 502)
+        self.assertEqual(self.get(port, "/adas/bighead")[0], 502)
+        self.assertEqual(self.get(port, "/adas/song.bin", headers={"Range": "bytes=0-9"})[0], 206)
 
-    def test_pc1_off_is_a_502_and_not_configured_is_a_404(self):
+    def test_adas_off_is_a_502_and_not_configured_is_a_404(self):
         port = self.hotspot()
-        self.pc1.shutdown()
-        self.pc1.socket.close()
-        self.assertEqual(self.get(port, "/music/song.bin")[0], 502)
-        port2 = self.hotspot(pc1=False)
-        self.assertEqual(self.get(port2, "/music/")[0], 404)
+        self.adas.shutdown()
+        self.adas.socket.close()
+        self.assertEqual(self.get(port, "/adas/song.bin")[0], 502)
+        port2 = self.hotspot(adas=False)
+        self.assertEqual(self.get(port2, "/adas/")[0], 404)
 
     def test_at_most_two_files_at_a_time(self):
         port = self.hotspot()
         socks = []
         for _ in range(2):
             s = socket.create_connection(("127.0.0.1", port), timeout=10)
-            s.sendall(b"GET /music/slow HTTP/1.1\r\nHost: x\r\n\r\n")
+            s.sendall(b"GET /adas/slow HTTP/1.1\r\nHost: x\r\n\r\n")
             socks.append(s)
         time.sleep(0.6)
-        status = self.get(port, "/music/small.txt")[0]
+        status = self.get(port, "/adas/small.txt")[0]
         for s in socks:
             s.close()
         self.assertEqual(status, 503)
         time.sleep(1.5)
-        self.assertEqual(self.get(port, "/music/small.txt")[0], 200)
+        self.assertEqual(self.get(port, "/adas/small.txt")[0], 200)
 
-    def test_the_hotspot_side_gets_the_music_and_nothing_of_the_management(self):
+    def test_the_hotspot_side_gets_the_relay_and_nothing_of_the_management(self):
         port = self.hotspot()
         status, h, _ = self.get(port, "/")
-        self.assertEqual((status, h["location"]), (302, "/music/"))
+        self.assertEqual((status, h["location"]), (302, "/adas/"))
         for path in ("/api", "/api/stats", "/api/netmon", "/api/config", "/api/auth", "/api/list",
                      "/files/x"):
             self.assertIn(self.get(port, path)[0], (403, 404), path)
@@ -1785,73 +1785,73 @@ class MusicRelayTest(unittest.TestCase):
         s.close()
         self.assertNotIn(b" 101 ", head)
 
-    def test_the_ethernet_side_keeps_the_management_and_may_use_the_music_too(self):
+    def test_the_ethernet_side_keeps_the_management_and_may_use_the_relay_too(self):
         port = self.start(self.LOOP + "," + self.AP)
         self.assertEqual(self.get(port, "/")[0], 200)
         self.assertEqual(self.get(port, "/api/stats")[0], 200)
         self.assertEqual(self.get(port, "/api/config")[0], 401)
-        self.assertEqual(self.get(port, "/music/small.txt")[2], self.pc1.small)
+        self.assertEqual(self.get(port, "/adas/small.txt")[2], self.adas.small)
 
     def test_a_client_in_neither_zone_gets_nothing(self):
         port = self.start("10.1.0.0/24,10.2.0.0/24")
-        for path in ("/", "/api/stats", "/api/config", "/music/", "/music/song.bin", "/music"):
+        for path in ("/", "/api/stats", "/api/config", "/adas/", "/adas/song.bin", "/adas"):
             self.assertEqual(self.get(port, path)[0], 403, path)
 
     def test_uploads_are_refused_unless_they_are_switched_on(self):
         port = self.hotspot()
         for method in ("PUT", "POST"):
-            self.assertEqual(self.get(port, "/music/fw/app.bin", method=method)[0], 405)
-        self.assertEqual(self.pc1.uploads, [])
+            self.assertEqual(self.get(port, "/adas/fw/app.bin", method=method)[0], 405)
+        self.assertEqual(self.adas.uploads, [])
 
-    def test_an_upload_needs_the_login_and_reaches_pc1_unchanged(self):
+    def test_an_upload_needs_the_login_and_reaches_adas_unchanged(self):
         port = self.hotspot(extra=["-N", "4194304"])
         body = os.urandom(300000)
-        self.assertEqual(self.get(port, "/music/fw/app.bin", method="PUT")[0], 401)
-        self.assertEqual(self.pc1.uploads, [])
-        status, answer = self.login(port, "PUT", "/music/fw/app.bin", body, {"Content-Type": "application/octet-stream"})
+        self.assertEqual(self.get(port, "/adas/fw/app.bin", method="PUT")[0], 401)
+        self.assertEqual(self.adas.uploads, [])
+        status, answer = self.login(port, "PUT", "/adas/fw/app.bin", body, {"Content-Type": "application/octet-stream"})
         self.assertEqual(status, 201)
         self.assertEqual(json.loads(answer), {"ok": True, "bytes": 300000})
-        self.assertEqual(self.pc1.uploads[-1], ("PUT", "/fw/app.bin", 300000, hashlib.sha256(body).hexdigest(),
+        self.assertEqual(self.adas.uploads[-1], ("PUT", "/fw/app.bin", 300000, hashlib.sha256(body).hexdigest(),
                                                "application/octet-stream", 300000))
-        status, answer = self.login(port, "POST", "/music/fw/meta", b'{"v":1}', {"Content-Type": "application/json"})
+        status, answer = self.login(port, "POST", "/adas/fw/meta", b'{"v":1}', {"Content-Type": "application/json"})
         self.assertEqual(status, 201)
-        self.assertEqual(self.pc1.uploads[-1][0:3], ("POST", "/fw/meta", 7))
-        self.assertEqual(self.pc1.seen[-1][2], "pc1")
+        self.assertEqual(self.adas.uploads[-1][0:3], ("POST", "/fw/meta", 7))
+        self.assertEqual(self.adas.seen[-1][2], "adas")
 
     def test_an_upload_has_a_size_limit_and_needs_a_length(self):
         port = self.hotspot(extra=["-N", "1000"])
-        self.assertEqual(self.login(port, "PUT", "/music/a.bin", b"x" * 1000)[0], 201)
-        before = len(self.pc1.uploads)
+        self.assertEqual(self.login(port, "PUT", "/adas/a.bin", b"x" * 1000)[0], 201)
+        before = len(self.adas.uploads)
         # too large: the answer comes before the body, so the body is not even sent
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        c.request("PUT", "/music/a.bin")
+        c.request("PUT", "/adas/a.bin")
         challenge = c.getresponse()
         challenge.read()
         c.close()
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        c.putrequest("PUT", "/music/a.bin")
+        c.putrequest("PUT", "/adas/a.bin")
         c.putheader("Content-Length", "1001")
-        c.putheader("Authorization", self.digest_header("PUT", "/music/a.bin", challenge.getheader("WWW-Authenticate")))
+        c.putheader("Authorization", self.digest_header("PUT", "/adas/a.bin", challenge.getheader("WWW-Authenticate")))
         c.endheaders()
         self.assertEqual(c.getresponse().status, 413)
         c.close()
-        self.assertEqual(len(self.pc1.uploads), before)
+        self.assertEqual(len(self.adas.uploads), before)
         # chunked: no Content-Length, so no way to know the size beforehand
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        c.request("PUT", "/music/a.bin")
+        c.request("PUT", "/adas/a.bin")
         challenge = c.getresponse()
         challenge.read()
-        auth = self.digest_header("PUT", "/music/a.bin", challenge.getheader("WWW-Authenticate"))
+        auth = self.digest_header("PUT", "/adas/a.bin", challenge.getheader("WWW-Authenticate"))
         c.close()
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:
-            c.request("PUT", "/music/a.bin", body=iter([b"abc", b"def"]), encode_chunked=True,
+            c.request("PUT", "/adas/a.bin", body=iter([b"abc", b"def"]), encode_chunked=True,
                       headers={"Authorization": auth, "Transfer-Encoding": "chunked"})
         except (BrokenPipeError, ConnectionResetError):
             pass  # the answer came before the body was sent, which is the point
         self.assertEqual(c.getresponse().status, 411)
         c.close()
-        self.assertEqual(len(self.pc1.uploads), before)
+        self.assertEqual(len(self.adas.uploads), before)
 
     @staticmethod
     def digest_header(method, uri, challenge):
@@ -1864,30 +1864,30 @@ class MusicRelayTest(unittest.TestCase):
         return ('Digest username="admin", realm="%s", nonce="%s", uri="%s", qop=auth, nc=%s, cnonce="%s", '
                 'response="%s"' % (f["realm"], f["nonce"], uri, nc, cn, resp))
 
-    def test_what_pc1_answers_to_an_upload_is_passed_on(self):
+    def test_what_adas_answers_to_an_upload_is_passed_on(self):
         port = self.hotspot(extra=["-N", "4194304"])
-        self.assertEqual(self.login(port, "PUT", "/music/upload-boom", b"x")[0], 502)
-        status, answer = self.login(port, "PUT", "/music/upload-conflict", b"x")
+        self.assertEqual(self.login(port, "PUT", "/adas/upload-boom", b"x")[0], 502)
+        status, answer = self.login(port, "PUT", "/adas/upload-conflict", b"x")
         self.assertEqual((status, json.loads(answer)), (409, {"error": "busy"}))
 
     def test_only_one_upload_at_a_time(self):
         port = self.hotspot(extra=["-N", "8388608"])
         first = []
-        t = threading.Thread(target=lambda: first.append(self.login(port, "PUT", "/music/slowup", os.urandom(1000000))[0]))
+        t = threading.Thread(target=lambda: first.append(self.login(port, "PUT", "/adas/slowup", os.urandom(1000000))[0]))
         t.start()
         time.sleep(0.7)
-        self.assertEqual(self.login(port, "PUT", "/music/other", b"x")[0], 503)
+        self.assertEqual(self.login(port, "PUT", "/adas/other", b"x")[0], 503)
         t.join(timeout=30)
         self.assertEqual(first, [201])
-        self.assertEqual(self.login(port, "PUT", "/music/other", b"x")[0], 201)
+        self.assertEqual(self.login(port, "PUT", "/adas/other", b"x")[0], 201)
 
     def test_uploads_get_the_same_path_checks_as_downloads(self):
         port = self.hotspot(extra=["-N", "4194304"])
-        before = len(self.pc1.uploads)
-        for bad in ("/music/a%5Cb", "/music/a%01b", "/music/" + "a" * 500, "/music/a%2e%2e/x", "/music/x%00y"):
+        before = len(self.adas.uploads)
+        for bad in ("/adas/a%5Cb", "/adas/a%01b", "/adas/" + "a" * 500, "/adas/a%2e%2e/x", "/adas/x%00y"):
             self.assertIn(self.login(port, "PUT", bad, b"x")[0], (201, 400, 404), bad)
-        for _, raw, n, _, _, _ in self.pc1.uploads[before:]:
-            # civetweb may tidy a path up (a backslash becomes a slash); what reaches PC1 is always clean
+        for _, raw, n, _, _, _ in self.adas.uploads[before:]:
+            # civetweb may tidy a path up (a backslash becomes a slash); what reaches the module is always clean
             self.assertTrue(raw.startswith("/"), raw)
             self.assertNotIn("..", raw)
             self.assertNotIn("//", raw)
@@ -1897,10 +1897,10 @@ class MusicRelayTest(unittest.TestCase):
 
     def test_the_relay_login_can_be_demanded_for_downloads_too(self):
         port = self.hotspot(extra=["-Y", "1"])
-        self.assertEqual(self.get(port, "/music/small.txt")[0], 401)
-        self.assertEqual(self.get(port, "/music/")[0], 401)
-        self.assertEqual(self.login(port, "GET", "/music/small.txt"), (200, self.pc1.small))
-        self.assertEqual(self.pc1.seen[-1][1], "/small.txt")
+        self.assertEqual(self.get(port, "/adas/small.txt")[0], 401)
+        self.assertEqual(self.get(port, "/adas/")[0], 401)
+        self.assertEqual(self.login(port, "GET", "/adas/small.txt"), (200, self.adas.small))
+        self.assertEqual(self.adas.seen[-1][1], "/small.txt")
 
     def stats_bytes(self):
         s = socket.create_connection(("127.0.0.1", self.stat_port), timeout=5)
@@ -1931,37 +1931,37 @@ class MusicRelayTest(unittest.TestCase):
 
     def test_zones_that_cannot_be_read_leave_everything_closed(self):
         port = self.start("garbage")
-        for path in ("/", "/api/stats", "/api/config", "/music/"):
+        for path in ("/", "/api/stats", "/api/config", "/adas/"):
             self.assertEqual(self.get(port, path)[0], 403, path)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
-class MusicServerNodeTest(unittest.TestCase):
-    """music-server.js, the PC1 side of the music relay, alone and behind the board."""
-    SCRIPT = os.path.join(os.path.dirname(HOST), "music-server.js")
+class AdasSimTest(unittest.TestCase):
+    """adas-sim.js, the bench stand-in for the ADAS module, alone and behind the board."""
+    SCRIPT = os.path.join(os.path.dirname(HOST), "adas-sim.js")
 
     def setUp(self):
         self.base = tempfile.mkdtemp(prefix="dsnode_")
         self.addCleanup(shutil.rmtree, self.base, True)
-        self.music = os.path.join(self.base, "m")
+        self.data = os.path.join(self.base, "m")
         outside = os.path.join(self.base, "out")
-        os.makedirs(os.path.join(self.music, "sub"))
+        os.makedirs(os.path.join(self.data, "sub"))
         os.makedirs(outside)
         rnd = random.Random(3)
         self.song = bytes(rnd.getrandbits(8) for _ in range(300000))
         files = {"a.mp3": self.song, "sub/b.flac": b"FLAC" * 100, "notes.txt": b"secret notes", "setup.exe": b"MZ",
                  ".secret.mp3": b"dot", "sub/c.txt": b"txt", "歌 1.mp3": b"unicode"}
         for name, data in files.items():
-            with open(os.path.join(self.music, name), "wb") as f:
+            with open(os.path.join(self.data, name), "wb") as f:
                 f.write(data)
         with open(os.path.join(outside, "outside.mp3"), "wb") as f:
             f.write(b"outside")
-        os.symlink(outside, os.path.join(self.music, "link"))
-        os.symlink(os.path.join(outside, "outside.mp3"), os.path.join(self.music, "linkfile.mp3"))
+        os.symlink(outside, os.path.join(self.data, "link"))
+        os.symlink(os.path.join(outside, "outside.mp3"), os.path.join(self.data, "linkfile.mp3"))
         self.port = free_port()
 
     def node(self, *extra):
-        proc = subprocess.Popen(["node", self.SCRIPT, self.music, "--port", str(self.port), "--bind", "127.0.0.1",
+        proc = subprocess.Popen(["node", self.SCRIPT, self.data, "--port", str(self.port), "--bind", "127.0.0.1",
                                  *extra], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(lambda: (proc.terminate(), proc.wait(timeout=10), proc.stdout.close(), proc.stderr.close()))
         for _ in range(60):
@@ -1986,7 +1986,7 @@ class MusicServerNodeTest(unittest.TestCase):
         self.assertEqual(self.get("/a.mp3")[0], 403)
         self.assertEqual(self.get("/")[0], 403)
 
-    def test_the_list_shows_music_and_folders_only(self):
+    def test_the_list_shows_the_allowed_files_and_folders_only(self):
         self.node("--allow", "127.0.0.1")
         status, h, body = self.get("/")
         text = body.decode()
@@ -2015,7 +2015,7 @@ class MusicServerNodeTest(unittest.TestCase):
         for method in ("POST", "PUT", "DELETE"):
             self.assertEqual(self.get("/a.mp3", method=method)[0], 405)
 
-    def test_nothing_outside_the_music_files_of_the_folder_is_served(self):
+    def test_nothing_outside_the_allowed_files_of_the_folder_is_served(self):
         self.node("--allow", "127.0.0.1")
         for path in ("/notes.txt", "/setup.exe", "/.secret.mp3", "/sub/c.txt", "/link/outside.mp3", "/linkfile.mp3",
                      "/../out/outside.mp3", "/%2e%2e/out/outside.mp3", "/sub/..%2f..%2fout/outside.mp3",
@@ -2039,17 +2039,17 @@ class MusicServerNodeTest(unittest.TestCase):
         self.addCleanup(lambda: (proc.terminate(), proc.wait(timeout=10), proc.stdout.close(), proc.stderr.close()))
         self.assertTrue(proc.stdout.readline().startswith("READY"))
         time.sleep(0.5)
-        status, h, body = self.get("/music/", port=port)
+        status, h, body = self.get("/adas/", port=port)
         self.assertEqual(status, 200)
         self.assertIn(b"a.mp3", body)
         self.assertNotIn(b"notes.txt", body)
-        status, h, body = self.get("/music/a.mp3", port=port)
+        status, h, body = self.get("/adas/a.mp3", port=port)
         self.assertEqual((status, hashlib.sha256(body).digest()), (200, hashlib.sha256(self.song).digest()))
-        status, h, body = self.get("/music/a.mp3", port=port, headers={"Range": "bytes=1000-1999"})
+        status, h, body = self.get("/adas/a.mp3", port=port, headers={"Range": "bytes=1000-1999"})
         self.assertEqual((status, body), (206, self.song[1000:2000]))
-        self.assertEqual(self.get("/music/notes.txt", port=port)[0], 404)
-        self.assertEqual(self.get("/music/sub", port=port)[0:2][0], 301)
-        self.assertEqual(self.get("/music/" + urllib.parse.quote("歌 1.mp3"), port=port)[2], b"unicode")
+        self.assertEqual(self.get("/adas/notes.txt", port=port)[0], 404)
+        self.assertEqual(self.get("/adas/sub", port=port)[0:2][0], 301)
+        self.assertEqual(self.get("/adas/" + urllib.parse.quote("歌 1.mp3"), port=port)[2], b"unicode")
 
 
 class TrngTest(unittest.TestCase):

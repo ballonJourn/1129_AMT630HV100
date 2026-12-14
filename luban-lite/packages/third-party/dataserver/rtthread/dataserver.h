@@ -33,9 +33,9 @@ typedef struct {
     const char *http_config_file;
     int         http_log_level;
     const char *http_zones;
-    const char *pc1_addr;
-    int         pc1_port;
-    long long   relay_upload_max; /* bytes the relay passes to PC1 with PUT/POST; 0 = downloads only */
+    const char *adas_addr;
+    int         adas_port;
+    long long   relay_upload_max; /* bytes the relay passes to the ADAS module with PUT/POST; 0 = downloads only */
     int         relay_auth;       /* 1: every relay request needs the web login */
     const char *relay_ap_ip;
     const char *relay_ap_mask;

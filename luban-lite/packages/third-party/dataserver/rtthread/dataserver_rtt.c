@@ -49,11 +49,11 @@ extern int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, 
 #else
 #define DATASERVER_RELAY_AUTH_ON 0
 #endif
-#ifndef DATASERVER_PC1_ADDR
-#define DATASERVER_PC1_ADDR "192.168.1.2"
+#ifndef DATASERVER_ADAS_ADDR
+#define DATASERVER_ADAS_ADDR "192.168.1.2"
 #endif
-#ifndef DATASERVER_PC1_PORT
-#define DATASERVER_PC1_PORT 8000
+#ifndef DATASERVER_ADAS_PORT
+#define DATASERVER_ADAS_PORT 8000
 #endif
 #ifndef DATASERVER_AP_PASSWORD
 #define DATASERVER_AP_PASSWORD ""
@@ -85,8 +85,8 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->http_auth_password = DATASERVER_AUTH_PASSWORD;
     c->http_config_file = DATASERVER_CONFIG_FILE;
     c->http_zones = "auto";
-    c->pc1_addr = DATASERVER_PC1_ADDR;
-    c->pc1_port = DATASERVER_PC1_PORT;
+    c->adas_addr = DATASERVER_ADAS_ADDR;
+    c->adas_port = DATASERVER_ADAS_PORT;
     c->relay_upload_max = (long long)DATASERVER_RELAY_UPLOAD_MAX_KB * 1024;
     c->relay_auth = DATASERVER_RELAY_AUTH_ON;
     c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;

@@ -98,7 +98,13 @@ class DsstatEndpointTest(unittest.TestCase):
         out = os.path.join(self.work, "out")
         files = remote_client.fetch("127.0.0.1", self.srv.port, "clip", out, verbose=False)
         self.assertEqual(len(files), 1)
-        after = read_stats(self.srv.sport)
+        # the client is done when it has the last block; the server counts the request a moment later
+        deadline = time.time() + 3
+        while True:
+            after = read_stats(self.srv.sport)
+            if after["dataserver"]["requests_done"] > before["dataserver"]["requests_done"] or time.time() > deadline:
+                break
+            time.sleep(0.02)
         ds0, ds1 = before["dataserver"], after["dataserver"]
         self.assertEqual(ds1["files_sent"] - ds0["files_sent"], 1)
         self.assertEqual(ds1["requests_done"] - ds0["requests_done"], 1)

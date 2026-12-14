@@ -2930,7 +2930,7 @@ static int http_start(const dataserver_config_t *cfg, int files)
         mg_set_request_handler(g_http, ADAS_PREFIX, http_h_adas, NULL);
     }
     ds_log("http port %d, %d threads, %s", cfg->http_port, threads,
-           files ? "files and counters" : "counters only");
+           files ? "files and counters" : (g_adas_port > 0 ? "relay to the ADAS module and counters" : "counters only"));
     return 0;
 }
 

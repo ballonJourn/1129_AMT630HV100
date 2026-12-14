@@ -365,14 +365,14 @@ static int dataserver(int argc, char **argv)
     rt_kprintf("  queued files %u, %u KB sent\n",
                (unsigned)st.queued, (unsigned)(st.bytes_sent / 1024));
 #else
-    rt_kprintf("dataserver: file server not built, the board only forwards\n");
+    rt_kprintf("dataserver: file server not built, the board relays /adas/ requests only\n");
 #endif
 #ifdef DATASERVER_HTTP
     {
         dataserver_relay_config_t rc;
 
         if (dataserver_relay_config_get(&rc) == 0)
-            rt_kprintf("  relay: hotspot \"%s\" channel %d, rate limit %u Mbit/s, e0 %s/%s\n",
+            rt_kprintf("  relay: hotspot \"%s\" channel %d, rate limit %u Mbit/s (routed traffic only), e0 %s/%s\n",
                        rc.ssid, rc.channel, rc.rate_mbit, rc.eth_ip, rc.eth_mask);
     }
 #endif

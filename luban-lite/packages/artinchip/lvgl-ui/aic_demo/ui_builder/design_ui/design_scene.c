@@ -172,6 +172,11 @@ void design_scene_set_text(const sc_inst_t *inst, const char *id, const char *te
     if (i < 0 || inst->page->items[i].kind != SC_TEXT)
         return;
     lv_obj_t *o = inst->objs[i];
+    /* 变更检测（做法同 CarCYD widgets.cpp 的 set_text）：文字没变就不碰 LVGL。
+     * lv_label_set_text 在 LVGL 9.1 里无条件标脏，每 200ms 的 bind 对 7 个文本全设一遍会整块重绘 */
+    const char *cur = lv_label_get_text(o);
+    if (cur != NULL && strcmp(cur, text) == 0)
+        return;
     lv_label_set_text(o, text);
     lv_obj_set_style_text_font(o, design_font(inst->page->items[i].size, inst->page->items[i].bi, text), 0);
     place_text(o, &inst->page->items[i]);
@@ -181,6 +186,7 @@ void design_scene_set_visible(const sc_inst_t *inst, const char *id, bool visibl
 {
     lv_obj_t *o = design_scene_obj(inst, id);
     if (!o) return;
+    if (visible == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;   /* 变更检测（CarCYD set_visible） */
     if (visible) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
     else         lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
@@ -188,13 +194,14 @@ void design_scene_set_visible(const sc_inst_t *inst, const char *id, bool visibl
 void design_scene_set_text_color(const sc_inst_t *inst, const char *id, uint32_t rgb)
 {
     lv_obj_t *o = design_scene_obj(inst, id);
-    if (o) lv_obj_set_style_text_color(o, lv_color_hex(rgb), 0);
+    if (o && !lv_color_eq(lv_obj_get_style_text_color(o, LV_PART_MAIN), lv_color_hex(rgb)))   /* 变更检测（CarCYD set_text_color） */
+        lv_obj_set_style_text_color(o, lv_color_hex(rgb), 0);
 }
 
 void design_scene_set_x(const sc_inst_t *inst, const char *id, int x)
 {
     lv_obj_t *o = design_scene_obj(inst, id);
-    if (o) lv_obj_set_x(o, x);
+    if (o && lv_obj_get_x(o) != x) lv_obj_set_x(o, x);
 }
 
 void design_scene_restyle_text(const sc_inst_t *inst, int idx, const sc_item_t *donor)

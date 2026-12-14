@@ -56,6 +56,7 @@ static void handle_state_waiting() {
     {   //boot animation播放完毕
         manager.state      = CHECK_STATE_CHECKING;
         manager.start_tick = lv_tick_get();
+        home_refresh_speed_sweep();   /* 速度弧 + 指针按时间扫表（0→满量程→当前车速），不再靠 50ms 一步的阶梯 */
         /* 新 home_page (1024x600) 没有 cartoon_image 控件，
          * 不再创建 50ms 的卡通帧定时器 */
         printf("selfcheck start\n");

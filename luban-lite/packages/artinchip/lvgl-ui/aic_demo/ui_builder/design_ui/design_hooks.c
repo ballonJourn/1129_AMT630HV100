@@ -13,6 +13,7 @@
 #include "aic_lang.h"
 #include "language.h"
 #include "logic.h"
+#include "selfcheck.h"
 #include "aic_ui.h"
 #include "design_page.h"
 #include "design_lamp.h"
@@ -161,24 +162,137 @@ static void group_number(char *o, size_t n, const char *num)
  * 电量格 10 个：前 (电量/10) 个用亮格图，其余用暗格图（取第一个和最后一个格子的图当亮 / 暗）。 */
 static int cells_state = -1;      /* 上次的亮格位掩码，没变就不重设图片（重设 = 重新解码 PNG）*/
 
+/* 速度弧 + 指针按时间插值：数据每 200ms 才更新一次，直接设值弧和指针就是 5fps 跳变。
+ * 这里用 LVGL 自带的 lv_anim 从当前显示值走到目标值（做法同 esp32-car-dashboard 的 ui_speed.c），
+ * 动画绑在弧控件上，页面切换删控件时 LVGL 会自动删掉动画。
+ * 指针素材是窄图（设计稿「指针」里的矢量本体，如 6x148），旋转中心不在图中心：
+ * 条目的 cx,cy = 旋转中心（相对图左上角，可以在图外）；老的整框指针图 cx=cy=0，仍按图中心转。
+ * 做法同厂商 aic_demo/meter_demo 的 LV_METER_SIMPLE_POINT。 */
+#define GAUGE_ANIM_MS 200
+static lv_obj_t *g_arc, *g_needle;
+static int g_cur = -1;            /* 当前显示的比例（‰），-1 = 页面刚建好 */
+static int g_target = -1;
+
+static int arc_shown = -1, rot_shown = -1;   /* 已经设给控件的值：没变就不碰 LVGL（做法同 CarCYD ring_gauge.cpp 的 apply_arc_value） */
+
+static void gauge_apply(int ratio)
+{
+    if (g_arc && ratio != arc_shown) {
+        arc_shown = ratio;
+        lv_arc_set_value(g_arc, ratio);
+    }
+    if (g_needle) {
+        double deg = 135.0 + 270.0 * ratio / 1000.0 - 270.0;        /* 素材里针尖在 270° */
+        int a10 = ((int)(deg * 10) % 3600 + 3600) % 3600;
+        if (a10 != rot_shown) {
+            rot_shown = a10;
+            lv_image_set_rotation(g_needle, a10);
+        }
+    }
+    g_cur = ratio;
+}
+
+static void gauge_anim_cb(void *var, int32_t v)
+{
+    (void)var;
+    gauge_apply(v);
+}
+
+/* ---- 开机扫表（移植自 Pan-wh/esp32-car-dashboard 的 ui_speed.c: ui_speed_sweep）----
+ * 两段 lv_anim：0 → 满量程 ease_out，满量程 → 当前车速 ease_in_out；
+ * 扫表期间 g_sweeping 屏蔽数据驱动（bind_gauge 不再起动画），否则 200ms 一次的数据会把扫表打断。
+ * 和原版的差别只有两点：动画绑在弧/指针控件上（页面重建时 LVGL 自动删动画，不会访问已删控件），
+ * 第二段用 completed_cb 收尾而不是另起定时器；时长取自检半程（SELF_CHECK_DURATION/2），和电池弧同步。 */
+#define GAUGE_SWEEP_UP_MS   1250
+#define GAUGE_SWEEP_DOWN_MS 1250
+static bool g_sweeping;
+static bool g_sweep_anim_done;       /* 动画跑完了；但屏蔽要等自检整体结束，否则自检最后几步写的速度会让指针抖一下 */
+
+static void gauge_sweep_done_cb(lv_anim_t *a)
+{
+    (void)a;
+    g_sweep_anim_done = true;
+}
+
+static void gauge_sweep_up_done_cb(lv_anim_t *a)
+{
+    int ratio = speed_view_current() * 1000 / SPEED_MAX;      /* 回落到真实车速（自检写进 design_live 的是扫表值） */
+    if (ratio < 0) ratio = 0;
+    if (ratio > 1000) ratio = 1000;
+
+    lv_anim_t b;
+    lv_anim_init(&b);
+    lv_anim_set_var(&b, a->var);
+    lv_anim_set_exec_cb(&b, gauge_anim_cb);
+    lv_anim_set_values(&b, 1000, ratio);
+    lv_anim_set_duration(&b, GAUGE_SWEEP_DOWN_MS);
+    lv_anim_set_path_cb(&b, lv_anim_path_ease_in_out);
+    lv_anim_set_completed_cb(&b, gauge_sweep_done_cb);
+    lv_anim_start(&b);
+}
+
+void design_hooks_gauge_sweep(void)
+{
+    void *var = g_arc ? (void *)g_arc : (void *)g_needle;
+    if (!var) return;
+    lv_anim_delete(var, (lv_anim_exec_xcb_t)gauge_anim_cb);
+    g_sweeping = true;
+    g_sweep_anim_done = false;
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, var);
+    lv_anim_set_exec_cb(&a, gauge_anim_cb);
+    lv_anim_set_values(&a, 0, 1000);
+    lv_anim_set_duration(&a, GAUGE_SWEEP_UP_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_completed_cb(&a, gauge_sweep_up_done_cb);
+    lv_anim_start(&a);
+}
+
+static void gauge_attach(const sc_inst_t *inst)
+{
+    g_arc = g_needle = NULL;
+    g_cur = g_target = -1;
+    arc_shown = rot_shown = -1;
+    g_sweeping = false;                  /* 页面重建：旧控件上的扫表动画已随控件删除 */
+    int fi = design_scene_find_role(inst, SC_ROLE_ARC_FILL, 0);
+    if (fi >= 0) g_arc = inst->objs[fi];
+    int ni = design_scene_find_role(inst, SC_ROLE_NEEDLE, 0);
+    if (ni >= 0) {
+        const sc_item_t *it = &inst->page->items[ni];
+        g_needle = inst->objs[ni];
+        bool own_pivot = it->cx || it->cy;
+        lv_image_set_pivot(g_needle, own_pivot ? it->cx : it->w / 2, own_pivot ? it->cy : it->h / 2);
+        lv_image_set_antialias(g_needle, true);
+    }
+}
+
 static void bind_gauge(const sc_inst_t *inst)
 {
     int ratio = design_live.speed * 1000 / SPEED_MAX;
     if (ratio < 0) ratio = 0;
     if (ratio > 1000) ratio = 1000;
 
-    int fi = design_scene_find_role(inst, SC_ROLE_ARC_FILL, 0);
-    if (fi >= 0) lv_arc_set_value(inst->objs[fi], ratio);
-
-    int ni = design_scene_find_role(inst, SC_ROLE_NEEDLE, 0);
-    if (ni >= 0) {
-        const sc_item_t *it = &inst->page->items[ni];
-        double deg = 135.0 + 270.0 * ratio / 1000.0 - 270.0;        /* 素材里针尖在 270° */
-        int a10 = ((int)(deg * 10) % 3600 + 3600) % 3600;
-        lv_image_set_pivot(inst->objs[ni], it->w / 2, it->h / 2);
-        lv_image_set_antialias(inst->objs[ni], true);
-        lv_image_set_rotation(inst->objs[ni], a10);
+    if (g_sweeping && g_sweep_anim_done && checkself_get_state() == CHECK_STATE_FINISHED) {
+        g_sweeping = false;                                   /* 扫表和自检都结束：数据接管，起点 = 扫表落点 */
+        g_target = g_cur;
     }
+    if (g_sweeping) {
+        /* 扫表中：弧和指针归扫表动画管 */
+    } else if (g_cur < 0 || (!g_arc && !g_needle)) {
+        gauge_apply(ratio);                                   /* 页面刚建好：直接到位 */
+    } else if (ratio != g_target) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, g_arc ? (void *)g_arc : (void *)g_needle);
+        lv_anim_set_exec_cb(&a, gauge_anim_cb);
+        lv_anim_set_values(&a, g_cur, ratio);
+        lv_anim_set_duration(&a, GAUGE_ANIM_MS);
+        lv_anim_set_path_cb(&a, lv_anim_path_linear);
+        lv_anim_start(&a);
+    }
+    if (!g_sweeping) g_target = ratio;
 
     int first = design_scene_find_role(inst, SC_ROLE_BATT_CELL, 0), n = 0;
     while (design_scene_find_role(inst, SC_ROLE_BATT_CELL, n) >= 0) n++;
@@ -213,7 +327,8 @@ static void bind_chevrons(const sc_inst_t *inst)
     if (!ng || g0 < 0)
         return;
     for (int k = 0; design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, k) >= 0; k++)
-        lv_obj_add_flag(inst->objs[design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, k)], LV_OBJ_FLAG_HIDDEN);
+        if (!lv_obj_has_flag(inst->objs[design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, k)], LV_OBJ_FLAG_HIDDEN))   /* 变更检测 */
+            lv_obj_add_flag(inst->objs[design_scene_find_role(inst, SC_ROLE_CHEV_GREEN, k)], LV_OBJ_FLAG_HIDDEN);
     int p = design_live.power;
     if (p < POWER_MIN) p = POWER_MIN;
     if (p > POWER_MAX) p = POWER_MAX;
@@ -305,6 +420,7 @@ static int find_id_tail(const sc_inst_t *inst, const char *tail)
 static void show_obj(lv_obj_t *o, bool on)
 {
     if (!o) return;
+    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;   /* 变更检测（CarCYD set_visible）：LVGL 9.1 的 add/remove_flag(HIDDEN) 无条件标脏，指示灯每 200ms 全设一遍会一直重绘状态栏 */
     if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
     else    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
@@ -918,6 +1034,7 @@ void design_hooks_show(const char *page, sc_inst_t *inst)
     memset(strip_obj, 0, sizeof strip_obj);
     cells_state = -1;
     chev_state = -1;
+    gauge_attach(inst);
     qr_obj = NULL;
     qr_last[0] = '\0';
     vol_row = -1;

@@ -34,7 +34,7 @@ fi
 scons --apply-def=$DEFCONFIG >/dev/null
 grep -q '^#define LPKG_USING_DATASERVER' rtconfig.h || { echo "dataserver not enabled"; exit 1; }
 scons -n --verbose > "$OUT/dry.txt" 2>&1
-grep -E 'dataserver/rtthread/(dataserver|dataserver_rtt|dsstat|netmon)\.c' "$OUT/dry.txt" > "$OUT/cmds.txt" || true
+grep -E 'dataserver/src/(dataserver|dataserver_rtt|dsstat|netmon)\.c' "$OUT/dry.txt" > "$OUT/cmds.txt" || true
 [ "$(wc -l < "$OUT/cmds.txt")" -eq 4 ] || { echo "compile commands not found"; tail "$OUT/dry.txt"; exit 1; }
 
 i=0; rc=0

@@ -5,7 +5,7 @@ menuconfig LPKG_USING_DATASERVER
     help
       Clients request a directory below DATASERVER_ROOT and receive every
       file in it: path, size, then the data in DATASERVER_BLOCK_SIZE blocks.
-      Compatible with the upstream remoteClient and rtthread/remote_client.py.
+      Compatible with the upstream remoteClient and src/remote_client.py.
 
 if LPKG_USING_DATASERVER
     config DATASERVER_FILE_SERVER

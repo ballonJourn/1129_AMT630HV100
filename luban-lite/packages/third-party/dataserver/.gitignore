@@ -307,4 +307,4 @@ d211adasweb_fuzz?
 build/
 Project2/lib/
 Project2/remoteClient
-rtthread/host/test_format
+src/host/test_format

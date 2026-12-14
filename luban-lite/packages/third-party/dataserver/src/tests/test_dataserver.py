@@ -19,9 +19,9 @@ import urllib.request
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RTT = os.path.dirname(HERE)
-HOST = os.path.join(RTT, "host")
-sys.path.insert(0, RTT)
+SRC = os.path.dirname(HERE)
+HOST = os.path.join(SRC, "host")
+sys.path.insert(0, SRC)
 
 import remote_client
 import http.server
@@ -121,7 +121,7 @@ class DataServerTest(unittest.TestCase):
 
     def test_python_cli(self):
         out = self.out_dir()
-        r = subprocess.run([sys.executable, os.path.join(RTT, "remote_client.py"), "-i", "127.0.0.1",
+        r = subprocess.run([sys.executable, os.path.join(SRC, "remote_client.py"), "-i", "127.0.0.1",
                             "-p", str(self.port), "-d", "calib", "-o", out, "-q"],
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -1,14 +1,14 @@
 from building import *
 
 cwd     = GetCurrentDir()
-src     = [cwd + '/rtthread/dataserver.c', cwd + '/rtthread/dataserver_rtt.c',
-           cwd + '/rtthread/dsstat.c', cwd + '/rtthread/netmon.c']
-CPPPATH = [cwd + '/rtthread']
+src     = [cwd + '/src/dataserver.c', cwd + '/src/dataserver_rtt.c',
+           cwd + '/src/dsstat.c', cwd + '/src/netmon.c']
+CPPPATH = [cwd + '/src']
 
 defines = ['DATASERVER_RTTHREAD']
 
 if GetDepend('DATASERVER_HTTP') and GetDepend('DATASERVER_TRNG'):
-    src     += [cwd + '/rtthread/trng.c']
+    src     += [cwd + '/src/trng.c']
 
 if GetDepend('DATASERVER_HTTP'):
     src     += [cwd + '/src/d211adasweb.c']

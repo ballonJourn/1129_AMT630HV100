@@ -95,29 +95,6 @@ if LPKG_USING_DATASERVER
           at most threads-1 of them are admitted and one worker stays free for
           ordinary requests.
 
-    config DATASERVER_HTTP_LUA
-        bool "Lua scripts held in memory (Lua 5.4)"
-        default n
-        depends on DATASERVER_HTTP
-        help
-          PC1 pushes a script with PUT /api/script/NAME.lua after the web login
-          and runs it with GET or POST /x/NAME.lua. The scripts live in RAM only
-          (at most 8, 16 KB each), nothing is written to the board's storage,
-          and a script cannot be read back. A script gets the base, coroutine,
-          table, string, math and utf8 libraries and debug.traceback: no io, os,
-          package, dofile or loadfile, and only text, no pre-compiled bytecode.
-          Costs about 175 KB of code (measured on x86-64) and, as every worker
-          thread gets a 256 KB stack, about 1.5 MB of RAM. The memory a script
-          allocates and the time it runs are not limited.
-
-    config DATASERVER_HTTP_DUKTAPE
-        bool "Duktape JavaScript scripts held in memory"
-        default n
-        depends on DATASERVER_HTTP
-        help
-          The same as for Lua, with names ending in .js. About 206 KB of code
-          (measured on x86-64).
-
     config DATASERVER_TRNG
         bool "Hardware random numbers (crypto engine TRNG) and the console command \"dataserver rng\""
         default y

@@ -13,6 +13,7 @@
 #define LWIP_IPV4 1
 #define LWIP_IPV6 0
 #define LWIP_ARP 1
+#define ETHARP_SUPPORT_STATIC_ENTRIES 1 /* the tests make up the neighbours of the hotspot interface */
 #define LWIP_ETHERNET 1
 #define LWIP_ICMP 1
 #define LWIP_UDP 1

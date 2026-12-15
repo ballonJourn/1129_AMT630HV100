@@ -764,8 +764,12 @@ static int api_clients(struct mg_connection *conn, void *cb)
     for (i = 0; i < n; i++) {
         mac_text(cl[i].mac, mac, sizeof(mac));
         ds_jbuf_printf(&b, "%s{\"mac\":\"%s\",\"ip\":", i ? "," : "", mac);
-        if (cl[i].has_ip && cl[i].ip != 0) {
-            ip_text(cl[i].ip, ip, sizeof(ip));
+        uint32_t known = cl[i].has_ip ? cl[i].ip : 0;
+
+        if (known == 0)
+            known = ds_arp_ip_of_mac(cl[i].mac); /* the hotspot has the DHCP server of the SDK: its leases are not visible, the ARP table is */
+        if (known != 0) {
+            ip_text(known, ip, sizeof(ip));
             ds_jbuf_printf(&b, "\"%s\"", ip);
         } else {
             ds_jbuf_printf(&b, "null");

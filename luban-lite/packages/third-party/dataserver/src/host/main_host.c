@@ -11,9 +11,11 @@
 #ifdef DATASERVER_NETKIT
 /* the modules of esp32_nat_router behind /api/router: what the board does when it starts (ds_router_boot) and when the hotspot has its
  * address (the address of the hotspot is cfg.relay_ap_ip; DS_TEST_STATIONS="aa:bb:cc:dd:ee:01=-40,..." makes up clients of the hotspot) */
-#include <arpa/inet.h>
 #include "ds_compat.h"
+#include "lwip/etharp.h"
 #include "lwip/init.h"
+#include "lwip/netif.h"
+#include "netif/ethernet.h"
 #include "wifi_config.h"
 
 unsigned sys_now(void)
@@ -21,27 +23,68 @@ unsigned sys_now(void)
     return (unsigned)(esp_timer_get_time() / 1000);
 }
 
+static err_t host_ap_output(struct netif *n, struct pbuf *p)
+{
+    (void)n;
+    (void)p;
+    return ERR_OK;
+}
+
+static err_t host_ap_init(struct netif *n)
+{
+    n->name[0] = 'w';
+    n->name[1] = '0';
+    n->output = etharp_output;
+    n->linkoutput = host_ap_output;
+    n->mtu = 1500;
+    n->hwaddr_len = 6;
+    n->hwaddr[0] = 0x02;
+    n->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_LINK_UP;
+    return ERR_OK;
+}
+
 static void netkit_start(const char *ap_ip)
 {
+    static struct netif ap;
+    ip4_addr_t ip, mask, gw;
+    unsigned o[4];
+
     const char *sta = getenv("DS_TEST_STATIONS");
     wifi_sta_info_t st[ESP_WIFI_MAX_CONN_NUM];
     int n = 0;
 
     lwip_init();
     ds_router_boot();
-    my_ap_ip = inet_addr(ap_ip);
-    ap_connect = true;
+    /* the interface of the hotspot, as lwIP has it on the board: ds_router_ap_up takes the address and puts the hooks on it */
+    sscanf(ap_ip, "%u.%u.%u.%u", &o[0], &o[1], &o[2], &o[3]);
+    IP4_ADDR(&ip, o[0], o[1], o[2], o[3]);
+    IP4_ADDR(&mask, 255, 255, 255, 0);
+    IP4_ADDR(&gw, 0, 0, 0, 0);
+    netif_add(&ap, &ip, &mask, &gw, NULL, host_ap_init, ethernet_input);
+    netif_set_up(&ap);
+    ds_compat_test_set_netif("WIFI_AP_DEF", &ap);
+    ds_router_ap_up();
     while (sta != NULL && *sta != '\0' && n < ESP_WIFI_MAX_CONN_NUM) {
-        unsigned m[6];
-        int rssi = 0, used = 0;
+        unsigned m[6], a[4];
+        int rssi = 0, used = 0, used2 = 0;
 
         if (sscanf(sta, "%2x:%2x:%2x:%2x:%2x:%2x=%d%n", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &rssi, &used) != 7)
             break;
         for (int i = 0; i < 6; i++)
             st[n].mac[i] = (uint8_t)m[i];
         st[n].rssi = (int8_t)rssi;
-        n++;
         sta += used;
+        if (*sta == '@' && sscanf(sta + 1, "%u.%u.%u.%u%n", &a[0], &a[1], &a[2], &a[3], &used2) == 4) { /* "@address": ARP knows it */
+            ip4_addr_t nip;
+            struct eth_addr eth;
+
+            IP4_ADDR(&nip, a[0], a[1], a[2], a[3]);
+            for (int i = 0; i < 6; i++)
+                eth.addr[i] = (uint8_t)m[i];
+            etharp_add_static_entry(&nip, &eth);
+            sta += 1 + used2;
+        }
+        n++;
         if (*sta == ',')
             sta++;
     }

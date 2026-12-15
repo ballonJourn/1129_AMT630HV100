@@ -328,6 +328,10 @@ int ds_router_ap_up(void);
  * initialised. Calls only what is built in; once. Call it before ds_router_ap_up and before the commands are used. */
 void ds_router_boot(void);
 
+/* The address that lwIP has for this MAC on the interface of the hotspot, from its ARP table (a phone that has joined has talked to the board by then), or 0.
+ * The DHCP server of the hotspot is the one of the SDK and the gateway does not see its leases; this is how the address of a client is found. Network byte order. */
+uint32_t ds_arp_ip_of_mac(const uint8_t *mac);
+
 /* ---- for the host tests: what the board would give ---- */
 void ds_compat_test_set_netif(const char *key, struct netif *n);
 void ds_compat_test_set_stations(const wifi_sta_info_t *s, int n);

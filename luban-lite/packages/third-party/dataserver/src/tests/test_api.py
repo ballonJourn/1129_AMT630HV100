@@ -452,6 +452,14 @@ class ApiTest(ApiBase):
         for body in ({}, {"stats": "maybe"}, {"reset": 0}):
             self.assertEqual(self.call("POST", "/api/router/clients", body)[0], 400, body)
 
+    def test_the_address_of_a_client_of_the_hotspot_comes_from_the_arp_table(self):
+        # the hotspot has the DHCP server of the SDK, whose leases the gateway does not see: lwIP knows the neighbour by its ARP entry
+        self.start(stations="02:00:00:00:00:61=-45@%s.23,02:00:00:00:00:62=-70" % AP_NET)
+        by_mac = {c["mac"]: c for c in self.call("GET", "/api/router/clients")[1]["clients"]}
+        self.assertEqual(by_mac["02:00:00:00:00:61"]["ip"], AP_NET + ".23")
+        self.assertEqual(by_mac["02:00:00:00:00:61"]["rssi"], -45)
+        self.assertIsNone(by_mac["02:00:00:00:00:62"]["ip"], "a client that lwIP has not met has no address")
+
     # ------------------------------------------------------------------ many at once
     def test_many_requests_at_once_leave_the_tables_whole(self):
         self.start()

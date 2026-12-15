@@ -16,6 +16,7 @@
 #include "lwip/pbuf.h"
 #include "netif/ethernet.h"
 #include "client_stats.h"
+#include "lwip/etharp.h"
 #include "router_config.h"
 #include "pcap_ringbuf.h"
 #include "wifi_config.h"
@@ -444,6 +445,18 @@ static uint16_t rfc1624(uint16_t hc, uint16_t old_m, uint16_t new_m)
     return (uint16_t)~sum;
 }
 
+static uint32_t ip_of_text(const char *s)
+{
+    unsigned a, b, c, d;
+    uint8_t v[4];
+    uint32_t r;
+
+    sscanf(s, "%u.%u.%u.%u", &a, &b, &c, &d);
+    v[0] = (uint8_t)a; v[1] = (uint8_t)b; v[2] = (uint8_t)c; v[3] = (uint8_t)d;
+    memcpy(&r, v, 4);
+    return r;
+}
+
 static void test_hooks(void)
 {
     ip4_addr_t ip, mask, gw;
@@ -533,6 +546,22 @@ static void test_hooks(void)
     pbuf_free(p);
     acl_clear(ACL_FROM_AP);
     client_stats_enabled = false;
+
+    /* the address of a client of the hotspot, from the ARP table of lwIP */
+    {
+        const uint8_t phone_mac[6] = {2, 0, 0, 0, 3, 3}, other_mac[6] = {2, 0, 0, 0, 3, 4};
+        struct eth_addr eth;
+        ip4_addr_t pip;
+
+        memcpy(eth.addr, phone_mac, 6);
+        pip.addr = ip_of_text("192.168.169.77");
+        CHECK(ds_arp_ip_of_mac(phone_mac) == 0, "a MAC that lwIP has not met has no address");
+        CHECK(etharp_add_static_entry(&pip, &eth) == ERR_OK, "a neighbour on the hotspot interface");
+        CHECK(ds_arp_ip_of_mac(phone_mac) == pip.addr, "its address is found by its MAC");
+        CHECK(ds_arp_ip_of_mac(other_mac) == 0 && ds_arp_ip_of_mac(NULL) == 0, "another MAC, and no MAC, find nothing");
+        etharp_remove_static_entry(&pip);
+        CHECK(ds_arp_ip_of_mac(phone_mac) == 0, "and when the entry is gone the address is gone");
+    }
 }
 
 int main(int argc, char **argv)

@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "lwip/etharp.h"
 #include "lwip/netif.h"
 #include "client_stats.h"
 #include "syslog_client.h"
@@ -68,6 +69,43 @@ WEAK bool is_ip_reserved_for_other(uint32_t ip, const uint8_t *mac)
     (void)ip;
     (void)mac;
     return false;
+}
+
+typedef struct {
+    const uint8_t *mac;
+    struct netif *netif;
+    uint32_t ip;
+} arp_query_t;
+
+/* runs with the lock of the lwIP core held (the table is changed by the stack) */
+static esp_err_t arp_lookup(void *ctx)
+{
+    arp_query_t *q = (arp_query_t *)ctx;
+    size_t i;
+
+    for (i = 0; i < ARP_TABLE_SIZE; i++) {
+        ip4_addr_t *ip;
+        struct netif *n;
+        struct eth_addr *eth;
+
+        if (etharp_get_entry(i, &ip, &n, &eth) && memcmp(eth->addr, q->mac, 6) == 0 && (q->netif == NULL || n == q->netif)) {
+            q->ip = ip->addr;
+            return ESP_OK;
+        }
+    }
+    return ESP_OK;
+}
+
+uint32_t ds_arp_ip_of_mac(const uint8_t *mac)
+{
+    arp_query_t q;
+
+    q.mac = mac;
+    q.ip = 0;
+    q.netif = esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("WIFI_AP_DEF"));
+    if (mac == NULL || esp_netif_tcpip_exec(arp_lookup, &q) != ESP_OK)
+        return 0;
+    return q.ip;
 }
 
 void ds_router_boot(void)

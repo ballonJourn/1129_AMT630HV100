@@ -108,7 +108,8 @@ only, no frames, no referrer. The page is `src/router_page.html`; `python3 src/g
 (`test_router_page.py` fails if the two differ). It takes about 22 KB of the image together with the routes.
 
 The leases are those of the DHCP server of the gateway itself (the cable side, `DATASERVER_E0_DHCP`); the hotspot has the
-server of the SDK, whose leases the gateway does not see. The handlers take turns among themselves; the console of
+server of the SDK, whose leases the gateway does not see. The address of a client of the hotspot in `/api/router/clients` is therefore taken from the
+ARP table of lwIP (`ds_arp_ip_of_mac`): a phone that has joined has talked to the board, so it is there; one that has not yet is `null`. The handlers take turns among themselves; the console of
 `router ...` is not in that queue.
 
 **Tests.** `python3 src/tests/test_router_page.py` loads the page into jsdom (`npm install` in `src/tests` the first time) and works it against the same server: forms filled in, buttons pressed, what the page did asked of the server each time, and the made-up host name above. `python3 src/tests/test_api.py` (25 tests against `host/dataserver_api`, the real server with the modules on the lwIP core:

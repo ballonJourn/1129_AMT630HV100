@@ -31,6 +31,7 @@
 #ifdef DATASERVER_HTTP
 #include "d211adasweb.h"
 #include "dsstat.h"
+#include "ds_http_api.h"
 #ifdef LPKG_USING_CPU_USAGE
 #include "cpu_usage.h"
 #endif
@@ -1562,17 +1563,19 @@ int dataserver_set_password(const char *pass)
 
 static int http_require_auth(struct mg_connection *conn)
 {
-    uint64_t now = ds_ms();
+    uint64_t now = ds_ms(), until;
 
     if (!g_auth_ready) {
         http_reply(conn, 503, "login is not configured");
         return 0;
     }
-    if (g_auth_block_until > now) {
+    /* several threads of the web server log in at once: the counter and the end of the lock are read and written atomically */
+    until = __atomic_load_n(&g_auth_block_until, __ATOMIC_RELAXED);
+    if (until > now) {
         mg_printf(conn,
                   "HTTP/1.1 429 Too Many Requests\r\nRetry-After: %d\r\n"
                   "Content-Length: 0\r\nConnection: close\r\n\r\n",
-                  (int)((g_auth_block_until - now + 999) / 1000));
+                  (int)((until - now + 999) / 1000));
         return 0;
     }
     if (mg_get_header(conn, "Authorization") == NULL) {
@@ -1580,23 +1583,20 @@ static int http_require_auth(struct mg_connection *conn)
         return 0;
     }
     if (mg_check_digest_access_authentication(conn, g_auth_realm, g_auth_file) > 0) {
-        g_auth_fail = 0;
+        __atomic_store_n(&g_auth_fail, 0, __ATOMIC_RELAXED);
         return 1;
     }
-    if (++g_auth_fail >= 5) {
-        g_auth_fail = 0;
-        g_auth_block_until = now + 30000u;
+    if (__atomic_add_fetch(&g_auth_fail, 1, __ATOMIC_RELAXED) >= 5) {
+        __atomic_store_n(&g_auth_fail, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_auth_block_until, now + 30000u, __ATOMIC_RELAXED);
     }
     mg_send_digest_access_authentication_request(conn, g_auth_realm);
     return 0;
 }
 
-#define JKV_MAX 12
+#define JKV_MAX DS_JKV_MAX
 
-typedef struct {
-    char key[24];
-    char val[96];
-} jkv_t;
+typedef ds_jkv_t jkv_t;
 
 static void json_skip(const char **p, const char *e)
 {
@@ -1671,6 +1671,12 @@ static int json_object(const char *s, size_t len, jkv_t *kv, int max)
         if (p < e && *p == '"') {
             if (json_string(&p, e, kv[n].val, sizeof(kv[n].val)) != 0)
                 return -1;
+        } else if ((size_t)(e - p) >= 4 && strncmp(p, "true", 4) == 0) {
+            strcpy(kv[n].val, "1");
+            p += 4;
+        } else if ((size_t)(e - p) >= 5 && strncmp(p, "false", 5) == 0) {
+            strcpy(kv[n].val, "0");
+            p += 5;
         } else {
             if (p < e && *p == '-')
                 kv[n].val[k++] = *p++;
@@ -1737,6 +1743,80 @@ static int http_json_body(struct mg_connection *conn, char *buf, size_t cap)
     }
     buf[got] = '\0';
     return (int)got;
+}
+
+/* what the JSON interface of the router modules (ds_http_api.h) takes from here */
+int ds_http_guard(struct mg_connection *conn)
+{
+    if (!http_lan_only(conn))
+        return 403;
+    if (!http_require_auth(conn))
+        return 401;
+    return 0;
+}
+
+static const char *http_reason(int code)
+{
+    switch (code) {
+    case 200: return "OK";
+    case 201: return "Created";
+    case 400: return "Bad Request";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 409: return "Conflict";
+    case 415: return "Unsupported Media Type";
+    case 422: return "Unprocessable Entity";
+    case 500: return "Internal Server Error";
+    case 501: return "Not Implemented";
+    case 507: return "Insufficient Storage";
+    default: return "Error";
+    }
+}
+
+int ds_http_json(struct mg_connection *conn, int code, const char *json)
+{
+    int n = (int)strlen(json);
+
+    mg_printf(conn,
+              "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\n"
+              "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n%s", code, http_reason(code), n, json);
+    return code;
+}
+
+int ds_http_error(struct mg_connection *conn, int code, const char *msg)
+{
+    char json[200], esc[140];
+    size_t i, k = 0;
+
+    for (i = 0; msg[i] != '\0' && k + 7 < sizeof(esc); i++) {
+        unsigned char c = (unsigned char)msg[i];
+
+        if (c == '"' || c == '\\') {
+            esc[k++] = '\\';
+            esc[k++] = (char)c;
+        } else if (c >= 0x20) {
+            esc[k++] = (char)c;
+        }
+    }
+    esc[k] = '\0';
+    snprintf(json, sizeof(json), "{\"error\":\"%s\"}", esc);
+    return ds_http_json(conn, code, json);
+}
+
+int ds_http_read_json(struct mg_connection *conn, ds_jkv_t *kv, int max)
+{
+    char body[1025];
+    int n = http_json_body(conn, body, sizeof(body));
+
+    if (n < 0)
+        return n;
+    n = json_object(body, (size_t)n, kv, max);
+    return n < 0 ? -400 : n;
+}
+
+const char *ds_json_get(const ds_jkv_t *kv, int n, const char *key)
+{
+    return json_find(kv, n, key);
 }
 
 static dataserver_relay_config_t g_rcfg;
@@ -3627,6 +3707,12 @@ static int http_start(const dataserver_config_t *cfg, int files)
     mg_set_request_handler(g_http, "/api/password$", http_h_password, NULL);
     mg_set_request_handler(g_http, "/api/config$", http_h_config, NULL);
     mg_set_request_handler(g_http, "/api/reboot$", http_h_reboot, NULL);
+#ifdef DATASERVER_NETKIT
+    ds_api_register(g_http);
+#endif
+#ifdef DATASERVER_NETKIT_UNLICENSED
+    ds_api_fw_register(g_http);
+#endif
     ws_start(threads);
     if (g_ws_max > 0)
         mg_set_websocket_handler(g_http, "/ws/netmon$", ws_connect, ws_ready, ws_data, ws_close, NULL);

@@ -62,11 +62,37 @@ MBEDTLS_DIR := ../../../mbedtls/mbedtls
 test_router: ../tests/test_router.c $(ROUTER_SRC) $(LWIP_FILES) ../ds_compat.h
 	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -I$(MBEDTLS_DIR)/include -o $@ ../tests/test_router.c $(ROUTER_SRC) $(MBEDTLS_DIR)/library/sha256.c $(MBEDTLS_DIR)/library/platform_util.c $(LWIP_FILES)
 
+
+# the web server of the gateway with the JSON interface of the router modules (/api/router) and the modules behind it, on the lwIP core
+API_MODULES := ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../pcap_ringbuf.c ../pcap_capture.c ../syslog_client.c ../netif_hooks.c \
+               ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c ../ds_argtable.c ../ds_console.c ../cmd_router.c ../cmd_system.c ../portmap.c \
+               $(MBEDTLS_DIR)/library/sha256.c $(MBEDTLS_DIR)/library/platform_util.c
+API_DEFS := -DDATASERVER_HTTP -DDATASERVER_NETKIT -DDATASERVER_NETKIT_UNLICENSED
+
+API_DEPS := ../dataserver.c ../dsstat.c ../ds_api.c ../ds_api_fw.c ../ds_http_api.h main_host.c ../d211adasweb.c $(API_MODULES) $(LWIP_FILES)
+ASAN_API := -fsanitize=address,undefined -fno-omit-frame-pointer
+TSAN_API := -fsanitize=thread
+
+# $(1) the program, $(2) the directory of its objects, $(3) the flags of a sanitizer, $(4) the flags of the web server code for it
+define API_TARGET
+$(1): $$(API_DEPS)
+	mkdir -p $(2)
+	$$(CC) $$(CIVET_CFLAGS) $(3) $(4) -c -o $(2)/civet.o ../d211adasweb.c
+	for f in ../dataserver.c ../dsstat.c ../ds_api.c ../ds_api_fw.c main_host.c; do \
+	  $$(CC) $$(CFLAGS) $(3) $$(API_DEFS) -I../../include $$(LWIP_INC) -c $$$$f -o $(2)/$$$$(basename $$$$f .c).o || exit 1; done
+	for f in $$(API_MODULES) $$(LWIP_FILES); do \
+	  $$(CC) -O1 -g -std=gnu99 -w -pthread $(3) $$(API_DEFS) -I../../include $$(LWIP_INC) -I$$(MBEDTLS_DIR)/include -c $$$$f -o $(2)/$$$$(basename $$$$f .c).o || exit 1; done
+	$$(CC) $(3) -o $$@ $(2)/*.o -pthread -ldl -lm
+endef
+$(eval $(call API_TARGET,dataserver_api,api_obj,,))
+$(eval $(call API_TARGET,dataserver_api_asan,api_obj_asan,$(ASAN_API),-DUSE_STACK_SIZE=262144))
+$(eval $(call API_TARGET,dataserver_api_tsan,api_obj_tsan,$(TSAN_API),-DUSE_STACK_SIZE=262144))
+
 clean-server:
-	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit test_syslog test_pcap test_console test_router civet.o civet_mis.o
+	rm -rf api_obj api_obj_asan api_obj_tsan; rm -f dataserver_api_asan dataserver_api_tsan dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit test_syslog test_pcap test_console test_router dataserver_api civet.o civet_mis.o
 
 clean: clean-server
 	rm -f remoteClient
 	$(MAKE) -C $(UPSTREAM) clean
 
-.PHONY: all asan tsan clean clean-server test_dhcps test_netkit test_syslog test_pcap test_console test_router
+.PHONY: all asan tsan clean clean-server test_dhcps test_netkit test_syslog test_pcap test_console test_router dataserver_api dataserver_api_asan dataserver_api_tsan

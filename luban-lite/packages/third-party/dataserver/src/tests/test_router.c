@@ -338,7 +338,8 @@ static int seed_mode(void)
     my_ap_ip = ip_of("192.168.169.1");
     return run("acl to_ap TCP 192.168.169.0/24 192.168.1.2/32 80 deny") != 0 || run("dhcp_reserve add 02:00:00:00:00:21 192.168.169.77") != 0 ||
            run("set_hostname boot-gw") != 0 || run("client_stats enable") != 0 || run("log_level error") != 0 ||
-           run("portmap add TCP 8081 192.168.169.9 80") != 0 || run("pcap snaplen 200") != 0;
+           run("portmap add TCP 8081 192.168.169.9 80") != 0 || run("pcap snaplen 200") != 0 || run("set_ap_known_only true") != 0 ||
+           run("set_led_gpio 7") != 0 || run("set_led_lowactive true") != 0;
 }
 
 static int boot_mode(void)
@@ -358,6 +359,7 @@ static int boot_mode(void)
         port_found += portmap_tab[i].valid && portmap_tab[i].mport == 8081 && portmap_tab[i].dport == 80;
     bad += port_found != 1;
     bad += pcap_get_mode() != PCAP_MODE_OFF;
+    bad += ap_known_only != 1 || led_gpio != 7 || led_lowactive != 1;
     bad += syslog_is_enabled();
     if (bad)
         fprintf(stderr, "boot_mode: %d settings are not back\n", bad);

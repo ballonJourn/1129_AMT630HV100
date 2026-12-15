@@ -9,3 +9,9 @@ host/test_syslog
 host/test_pcap
 host/test_console
 host/test_router
+host/dataserver_api
+host/dataserver_api_asan
+host/dataserver_api_tsan
+host/api_obj/
+host/api_obj_asan/
+host/api_obj_tsan/

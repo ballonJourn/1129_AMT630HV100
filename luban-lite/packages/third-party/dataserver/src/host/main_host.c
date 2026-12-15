@@ -8,6 +8,47 @@
 #include "dataserver.h"
 #include "dsstat.h"
 
+#ifdef DATASERVER_NETKIT
+/* the modules of esp32_nat_router behind /api/router: what the board does when it starts (ds_router_boot) and when the hotspot has its
+ * address (the address of the hotspot is cfg.relay_ap_ip; DS_TEST_STATIONS="aa:bb:cc:dd:ee:01=-40,..." makes up clients of the hotspot) */
+#include <arpa/inet.h>
+#include "ds_compat.h"
+#include "lwip/init.h"
+#include "wifi_config.h"
+
+unsigned sys_now(void)
+{
+    return (unsigned)(esp_timer_get_time() / 1000);
+}
+
+static void netkit_start(const char *ap_ip)
+{
+    const char *sta = getenv("DS_TEST_STATIONS");
+    wifi_sta_info_t st[ESP_WIFI_MAX_CONN_NUM];
+    int n = 0;
+
+    lwip_init();
+    ds_router_boot();
+    my_ap_ip = inet_addr(ap_ip);
+    ap_connect = true;
+    while (sta != NULL && *sta != '\0' && n < ESP_WIFI_MAX_CONN_NUM) {
+        unsigned m[6];
+        int rssi = 0, used = 0;
+
+        if (sscanf(sta, "%2x:%2x:%2x:%2x:%2x:%2x=%d%n", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &rssi, &used) != 7)
+            break;
+        for (int i = 0; i < 6; i++)
+            st[n].mac[i] = (uint8_t)m[i];
+        st[n].rssi = (int8_t)rssi;
+        n++;
+        sta += used;
+        if (*sta == ',')
+            sta++;
+    }
+    ds_compat_test_set_stations(st, n);
+}
+#endif
+
 static int proc_snapshot(netmon_if_t *out, int max)
 {
     FILE *f = fopen("/proc/net/dev", "r");
@@ -186,6 +227,9 @@ int main(int argc, char **argv)
         }
     }
     signal(SIGPIPE, SIG_IGN);
+#ifdef DATASERVER_NETKIT
+    netkit_start(cfg.relay_ap_ip);
+#endif
     if (relay) {
         if (cfg.http_port <= 0 || dataserver_http_start(&cfg, 0) != 0)
             return 1;

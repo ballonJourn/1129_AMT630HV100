@@ -17,12 +17,12 @@ if GetDepend('DATASERVER_HTTP'):
 # the modules of esp32_nat_router that state a licence (see PROVENANCE.md), and the layer under them
 if GetDepend('DATASERVER_NETKIT'):
     src     += [cwd + '/src/ds_compat.c', cwd + '/src/ds_router_state.c', cwd + '/src/dhcpserver.c',
-                cwd + '/src/ds_dhcp.c', cwd + '/src/syslog_client.c', cwd + '/src/ds_argtable.c', cwd + '/src/ds_console.c']
+                cwd + '/src/ds_dhcp.c', cwd + '/src/syslog_client.c', cwd + '/src/ds_argtable.c', cwd + '/src/ds_console.c', cwd + '/src/ds_api.c']
 
 # the ones that state none: only when the author has said yes
 if GetDepend('DATASERVER_NETKIT_UNLICENSED'):
     src     += [cwd + '/src/acl.c', cwd + '/src/acl_nvs.c', cwd + '/src/pcap_ringbuf.c', cwd + '/src/pcap_capture.c',
-                cwd + '/src/dhcp_manager.c', cwd + '/src/netif_hooks.c', cwd + '/src/portmap.c', cwd + '/src/cmd_router.c', cwd + '/src/cmd_system.c']
+                cwd + '/src/dhcp_manager.c', cwd + '/src/netif_hooks.c', cwd + '/src/portmap.c', cwd + '/src/cmd_router.c', cwd + '/src/cmd_system.c', cwd + '/src/ds_api_fw.c']
 
 group = DefineGroup('dataserver', src, depend = ['LPKG_USING_DATASERVER'],
                     CPPPATH = CPPPATH, CPPDEFINES = defines)

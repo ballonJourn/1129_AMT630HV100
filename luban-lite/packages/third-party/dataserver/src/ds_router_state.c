@@ -91,6 +91,15 @@ void ds_router_boot(void)
         (void)load_acl_rules(); /* it initialises the firewall first */
     if (get_config_param_int != NULL && &client_stats_enabled != NULL && get_config_param_int("cstats_en", &v) == ESP_OK)
         client_stats_enabled = v != 0;
+    if (get_config_param_int != NULL) {
+        /* the settings of app_main that the modules here read: the activity LED of the hotspot hooks, the clients that may join */
+        if (get_config_param_int("led_gpio", &v) == ESP_OK)
+            led_gpio = v;
+        if (get_config_param_int("led_low", &v) == ESP_OK)
+            led_lowactive = v != 0;
+        if (get_config_param_int("ap_known_only", &v) == ESP_OK)
+            ap_known_only = v != 0;
+    }
     if (pcap_init != NULL)
         pcap_init();
     (void)syslog_init();

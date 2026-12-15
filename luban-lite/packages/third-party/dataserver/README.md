@@ -78,11 +78,43 @@ test_syslog test_pcap test_console test_router`, or `python3 src/tests/test_netk
 UBSan and ThreadSanitizer). Compiled for the board with the real commands of the SDK (rv64, `scons --verbose` on the D211
 defconfig with the three switches on). **None of it has run on the board.**
 
+## JSON interface of the router modules: /api/router
+
+The web server of the gateway (port 8080) has routes for the modules of esp32_nat_router. **Same rules as the other management
+routes: the Ethernet side only (403 from the hotspot side), the digest login (401), and nothing for a client in neither zone.**
+What changes something is `POST` with `Content-Type: application/json` (415 otherwise) or `DELETE`: a page of another site cannot
+send either without a preflight that the server does not answer. A body is one flat JSON object of strings, numbers, `true` and
+`false` (at most 1 KB). Answers are JSON; a refusal is `{"error":"..."}` with the status that fits (400 does not fit the rules, 404 no
+such entry, 409 clash, 507 table full). What is changed is saved in the settings store and is there after a restart. With
+`DATASERVER_NETKIT` (on) the first three routes exist, the others need `DATASERVER_NETKIT_UNLICENSED` (see above).
+
+| Route | GET | POST (JSON) | DELETE (query) |
+|---|---|---|---|
+| `/api/router` | product, uptime, free heap, host name, hotspot up and address, `nat:false`, which modules are built | | |
+| `/api/router/syslog` | `enabled`, `server`, `port` | `{"enabled":true,"server":"192.168.1.5","port":514}` (port optional), `{"enabled":false}` | |
+| `/api/router/log` | level of all tags, `?tag=x` for one | `{"level":"debug"}` (saved) or `{"level":"error","tag":"gateway"}` (this run only); names or 0 to 5 | |
+| `/api/router/acl` | four lists (`to_esp`, `from_esp`, `to_ap`, `from_ap`) with rules (index, proto, src, sport, dst, dport, action, monitor, hits) and counters | `{"list":"to_ap","proto":"TCP","src":"192.168.169.0/24","dst":"192.168.1.2/32","dport":80,"action":"deny"}` -> 201 with the index. `proto` IP, ICMP, TCP, UDP; `src`/`dst` any, an address, address/mask or the name of a fixed address; ports only for TCP and UDP, 0 = any; `action` allow, deny, allow_monitor, deny_monitor | `?list=to_ap&index=2` (the numbers above it move up), `?list=to_ap&all=1` |
+| `/api/router/portmap` | `forwarding` (false: this image has no NAT engine), maps | `{"proto":"TCP","ext_port":8080,"int_ip":"192.168.169.5","int_port":80}` -> 201 `{"stored":true,"forwarded":false}`; the address must lie in the hotspot network | `?proto=TCP&ext_port=8080`, `?all=1` |
+| `/api/router/dhcp` | known-clients-only, leases of the gateway's own DHCP server (e0), fixed addresses | `{"known_only":true}` | |
+| `/api/router/dhcp/reservations` | fixed addresses (`ip` null and `blocked` true for a client that may not join) | `{"mac":"aa:bb:cc:dd:ee:01","ip":"192.168.169.50","name":"dashcam"}` -> 201, or 200 if the MAC was there; `{"mac":...,"blocked":true}`; the address must lie in the hotspot network and not be kept for another MAC | `?mac=aa:bb:cc:dd:ee:01` |
+| `/api/router/pcap` | mode, snap length, client connected, counters, buffer | `{"mode":"off\|acl\|promisc","snaplen":128}`, either one or both (a refused request changes nothing) | |
+| `/api/router/clients` | clients of the hotspot: MAC, address if known, name, signal, and the counters when they are on | `{"stats":true}` (saved), `{"reset":true}` | |
+
+The leases are those of the DHCP server of the gateway itself (the cable side, `DATASERVER_E0_DHCP`); the hotspot has the
+server of the SDK, whose leases the gateway does not see. The handlers take turns among themselves; the console of
+`router ...` is not in that queue.
+
+**Tests.** `python3 src/tests/test_api.py` (25 tests against `host/dataserver_api`, the real server with the modules on the lwIP core:
+login and zones, every route, every refusal, what is kept over a restart, six clients at once) and the same with
+`DS_API_SERVER=host/dataserver_api_asan` or `..._tsan` (`make -C src/host dataserver_api_asan`). ASAN and UBSan are clean. TSAN
+reports only places in CivetWeb itself (its memory statistics, `localtime` in the access log, the nonce of the digest login); none in
+`ds_api*.c`, in the modules or in `dataserver.c`.
+
 ## Tests
 
 `python3 src/tests/test_dataserver.py` (128 tests: the relay against a fake module and against `adas-sim.js`, zones,
 login, uploads with their SHA-256 and commit, the TCP relay with its door, zone and limits, hotspot, log, statistics, hardware random
-number reader against a stand-in engine), `src/tests/test_netkit.py` (the modules of esp32_nat_router, see above) and
+number reader against a stand-in engine), `src/tests/test_netkit.py` (the modules of esp32_nat_router, see above), `src/tests/test_api.py` (the JSON interface, see above) and
 `src/tests/test_dashboard.py`, `src/tests/test_dsstat.py`, `src/tests/test_wlan_channel.py`. They need `gcc`, `make`, Python 3
 and Node.js. The code has also been run under AddressSanitizer and UBSan (with a 256 KB worker stack: with the
 production 64 KB the sanitizer's own stack frames overflow).

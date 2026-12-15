@@ -26,6 +26,9 @@ New files, not from the repository, that make the files below run on RT-Thread:
 - ds_argtable.h / ds_argtable.c: the part of argtable3 that the set_* commands use (arg_str/int/lit 0, 1 and n, arg_end, arg_parse,
   arg_print_errors); ds_console.h / ds_console.c: esp_console_cmd_register into a table, and the dispatch of one line or one
   argv. The msh command "router <command> ..." (dataserver_rtt.c) runs them on a thread with a stack of 16 KB.
+- ds_http_api.h, ds_api.c, ds_api_fw.c: the JSON interface of the modules under /api/router on the web server of the gateway (README): status,
+  syslog, log level (ds_api.c, with DATASERVER_NETKIT); firewall, port maps, DHCP, capture, clients (ds_api_fw.c, with DATASERVER_NETKIT_UNLICENSED).
+  dataserver.c gives them the zone check and the digest login, a JSON reader that now also takes true and false, and JSON replies.
 - ds_dhcp.h / ds_dhcp.c: the DHCP server of the cable side (e0): pool, no default gateway, no DNS, the route to the
   hotspot network in option 121 (RFC 3442).
 

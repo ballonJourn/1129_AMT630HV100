@@ -1113,8 +1113,8 @@ class HttpConfigTest(unittest.TestCase):
         self.assertIsNotNone(m, line)
         cfg = self.current(port)
         self.assertEqual(cfg, {"ssid": "ADAS_HOST", "channel": 0, "rate_mbit": 0, "eth_ip": "192.168.1.1",
-                               "eth_mask": "255.255.255.0", "ap_ip": "192.168.169.1", "password_set": True,
-                               "reboot_required": False})
+                               "eth_mask": "255.255.255.0", "adas_addr": "", "adas_port": 0,
+                               "ap_ip": "192.168.169.1", "password_set": True, "reboot_required": False})
         saved = json.load(open(os.path.join(base, "relay.json")))
         self.assertEqual(saved["password"], m.group(1))
         self.assertEqual(len(saved["password"]), 12)
@@ -1175,6 +1175,59 @@ class HttpConfigTest(unittest.TestCase):
                      '{"eth_ip":"192.168.169.1","eth_mask":"255.255.255.0"}'):
             self.assertEqual(self.call(port, "/api/config", body)[0], 400, body)
         self.assertEqual(self.call(port, "/api/config", '{"eth_ip":"172.16.5.1","eth_mask":"255.255.0.0"}')[0], 200)
+
+    def test_the_module_address_is_a_setting_that_is_stored_and_kept(self):
+        port, proc, base = self.serve()
+        cur = self.current(port)
+        self.assertEqual((cur["adas_addr"], cur["adas_port"]), ("", 0))
+        status, body = self.call(port, "/api/config", '{"adas_addr":"192.168.1.2","adas_port":8000}')
+        self.assertEqual(status, 200)
+        j = json.loads(body)
+        self.assertEqual((j["adas_addr"], j["adas_port"], j["reboot_required"]), ("192.168.1.2", 8000, True))
+        with open(os.path.join(base, "relay.json")) as f:
+            saved = json.load(f)
+        self.assertEqual((saved["adas_addr"], saved["adas_port"]), ("192.168.1.2", 8000))
+        proc.terminate()
+        proc.wait(timeout=10)
+        port2, _, _ = self.serve(base)
+        cfg = self.current(port2)
+        self.assertEqual((cfg["adas_addr"], cfg["adas_port"], cfg["reboot_required"]), ("192.168.1.2", 8000, False))
+
+    def test_a_module_address_that_cannot_be_used_is_refused_and_nothing_changes(self):
+        port, _, base = self.serve()
+        before = self.current(port)
+        with open(os.path.join(base, "relay.json")) as f:
+            saved = f.read()
+        bad = ['{"adas_addr":"10.1.1.2"}', '{"adas_addr":"192.168.1.1"}', '{"adas_addr":"192.168.1.0"}',
+               '{"adas_addr":"192.168.1.255"}', '{"adas_addr":"192.168.169.2"}', '{"adas_addr":"127.0.0.1"}',
+               '{"adas_addr":"1.2.3"}', '{"adas_addr":"module.local"}', '{"adas_addr":"192.168.1.2:80"}',
+               '{"adas_addr":"192.168.1.2 "}', '{"adas_port":65536}', '{"adas_port":-1}', '{"adas_port":"x"}',
+               '{"adas_addr":"192.168.1.2","adas_port":70000}']
+        for body in bad:
+            self.assertEqual(self.call(port, "/api/config", body)[0], 400, body)
+        self.assertEqual(self.current(port), before)
+        with open(os.path.join(base, "relay.json")) as f:
+            self.assertEqual(f.read(), saved)
+
+    def test_the_module_address_follows_a_new_ethernet_network_when_both_come_together(self):
+        port, _, _ = self.serve()
+        self.assertEqual(self.call(port, "/api/config",
+                                   '{"eth_ip":"10.20.30.1","adas_addr":"10.20.30.2","adas_port":9000}')[0], 200)
+        self.assertEqual(self.call(port, "/api/config", '{"adas_addr":"192.168.1.2"}')[0], 400)
+        status, body = self.call(port, "/api/config", '{"adas_addr":""}')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["adas_addr"], "")
+
+    def test_a_file_of_settings_from_before_has_no_module_address_and_still_loads(self):
+        base = tempfile.mkdtemp(prefix="dscf_")
+        self.addCleanup(shutil.rmtree, base, True)
+        with open(os.path.join(base, "relay.json"), "w") as f:
+            f.write('{"ssid":"Old","password":"oldpassword1","channel":0,"rate_mbit":0,'
+                    '"eth_ip":"192.168.1.1","eth_mask":"255.255.255.0"}')
+        port, _, _ = self.serve(base)
+        cfg = self.current(port)
+        self.assertEqual((cfg["ssid"], cfg["adas_addr"], cfg["adas_port"]), ("Old", "", 0))
+        self.assertFalse(os.path.exists(os.path.join(base, "relay.json.bad")))
 
     def test_a_lost_main_file_is_restored_from_the_temporary_one(self):
         base = tempfile.mkdtemp(prefix="dscf_")
@@ -1635,9 +1688,10 @@ class AdasRelayTest(unittest.TestCase):
         self.addCleanup(self.adas.server_close)
         self.addCleanup(self.adas.shutdown)
 
-    def start(self, zones, adas=True, extra=()):
-        base = tempfile.mkdtemp(prefix="dsadas_")
-        self.addCleanup(shutil.rmtree, base, True)
+    def start(self, zones, adas=True, extra=(), base=None):
+        if base is None:
+            base = tempfile.mkdtemp(prefix="dsadas_")
+            self.addCleanup(shutil.rmtree, base, True)
         port = free_port()
         self.stat_port = free_port()
         args = [os.path.join(HOST, "dataserver_c"), "-p", str(free_port()), "-r", base, "-H", str(port), "-R",
@@ -1776,6 +1830,35 @@ class AdasRelayTest(unittest.TestCase):
         self.assertEqual(self.get(port, "/adas/boom")[0], 502)
         self.assertEqual(self.get(port, "/adas/bighead")[0], 502)
         self.assertEqual(self.get(port, "/adas/song.bin", headers={"Range": "bytes=0-9"})[0], 206)
+
+    def settings(self, base, addr, port):
+        with open(os.path.join(base, "relay.json"), "w") as f:
+            json.dump({"ssid": "Bench", "password": "benchpass123", "channel": 0, "rate_mbit": 0,
+                       "eth_ip": "192.168.1.1", "eth_mask": "255.255.255.0",
+                       "adas_addr": addr, "adas_port": port}, f)
+
+    def test_the_module_address_comes_from_the_settings_and_not_from_the_build(self):
+        base = tempfile.mkdtemp(prefix="dsadas_")
+        self.addCleanup(shutil.rmtree, base, True)
+        self.settings(base, "127.0.0.1", self.adas.server_address[1])
+        port = self.start(self.AP + "," + self.LOOP, adas=False, base=base)
+        self.assertEqual(self.get(port, "/adas/small.txt")[0], 200)
+
+    def test_the_settings_win_over_the_start_value_of_the_build(self):
+        base = tempfile.mkdtemp(prefix="dsadas_")
+        self.addCleanup(shutil.rmtree, base, True)
+        self.settings(base, "", 0)
+        port = self.start(self.AP + "," + self.LOOP, adas=True, base=base)
+        self.assertEqual(self.get(port, "/adas/small.txt")[0], 404)
+
+    def test_a_board_that_was_never_set_starts_with_the_value_of_the_build(self):
+        base = tempfile.mkdtemp(prefix="dsadas_")
+        self.addCleanup(shutil.rmtree, base, True)
+        with open(os.path.join(base, "relay.json"), "w") as f:
+            f.write('{"ssid":"Old","password":"oldpassword1","channel":0,"rate_mbit":0,'
+                    '"eth_ip":"192.168.1.1","eth_mask":"255.255.255.0"}')
+        port = self.start(self.AP + "," + self.LOOP, adas=True, base=base)
+        self.assertEqual(self.get(port, "/adas/small.txt")[0], 200)
 
     def test_adas_off_is_a_502_and_not_configured_is_a_404(self):
         port = self.hotspot()

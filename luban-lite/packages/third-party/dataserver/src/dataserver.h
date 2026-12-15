@@ -14,6 +14,8 @@ typedef struct {
     unsigned rate_mbit;
     char     eth_ip[16];
     char     eth_mask[16];
+    char     adas_addr[16]; /* the ADAS module on the cable; empty = relay off */
+    int      adas_port;     /* 0 = relay off */
 } dataserver_relay_config_t;
 
 typedef struct {
@@ -68,6 +70,11 @@ int  dataserver_set_password(const char *pass);
 int  dataserver_relay_config_init(const dataserver_config_t *cfg);
 int  dataserver_relay_config_get(dataserver_relay_config_t *out);
 int  dataserver_set_ap_password(const char *pass);
+/* Address and port of the ADAS module from the serial console: -1 if the address is not one that can be used (an IPv4
+ * address of the Ethernet subnet, not the board itself), -2 if the settings are not available or cannot be written.
+ * "" or "off" switch the relay off, port 0 does too, port -1 keeps the stored port. Takes effect at the next start,
+ * like the other relay settings. */
+int  dataserver_set_adas(const char *addr, int port);
 /* 1 if a client with this IPv4 address (host byte order) is on the Ethernet side, or if zones are off */
 int  dataserver_zone_is_lan(uint32_t ip);
 void dataserver_rate_set(unsigned mbit);

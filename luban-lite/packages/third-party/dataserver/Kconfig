@@ -170,21 +170,26 @@ if LPKG_USING_DATASERVER
           only. An empty string admits every client.
 
     config DATASERVER_ADAS_ADDR
-        string "ADAS module address"
-        default "192.168.1.2"
+        string "ADAS module address at the first start (empty = none)"
+        default ""
         depends on DATASERVER_HTTP
         help
-          The board hands /adas/ requests from the hotspot to this address, and to
+          The board hands /adas/ requests from the hotspot to the ADAS module, and to
           nothing else. The module serves its data over plain HTTP on the cable.
-          The default is only a placeholder for the bench.
+          This is only where a board that was never set starts. The address of the module
+          is a setting of the board: it is stored with the other relay settings in
+          DATASERVER_CONFIG_FILE and changed at run time, with the console command
+          "dataserver adas ADDR [PORT]" or in the settings page (POST /api/config), and a new
+          firmware keeps it. It has to be an address of the subnet of e0. Empty = relay off.
 
     config DATASERVER_ADAS_PORT
-        int "ADAS module HTTP port (0 = relay off)"
+        int "ADAS module HTTP port at the first start (0 = relay off)"
         range 0 65535
         default 8000
         depends on DATASERVER_HTTP
         help
-          The port of the HTTP server on the ADAS module. 0 switches the relay off.
+          The port of the HTTP server on the ADAS module. 0 switches the relay off. Like the address,
+          it is only the start value: the stored setting wins.
 
     config DATASERVER_TCP_RELAY_RULES
         string "TCP relay: \"BOARDPORT>MODULEPORT,...\" (empty = off)"

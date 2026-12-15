@@ -82,7 +82,7 @@ extern int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, 
 #define DATASERVER_RELAY_AUTH_ON 0
 #endif
 #ifndef DATASERVER_ADAS_ADDR
-#define DATASERVER_ADAS_ADDR "192.168.1.2"
+#define DATASERVER_ADAS_ADDR ""
 #endif
 #ifndef DATASERVER_ADAS_PORT
 #define DATASERVER_ADAS_PORT 8000
@@ -458,8 +458,40 @@ static int dataserver(int argc, char **argv)
             rt_kprintf("dataserver: hotspot password saved, it applies after a reboot\n");
         return 0;
     }
+#ifdef DATASERVER_HTTP
+    if (argc >= 3 && strcmp(argv[1], "adas") == 0) {
+        int port = -1, r;
+
+        if (argc >= 4) {
+            const char *q = argv[3];
+
+            port = 0;
+            if (*q == '\0')
+                port = -2;
+            for (; *q != '\0' && port >= 0; q++) {
+                if (*q < '0' || *q > '9' || port > 6553)
+                    port = -2;
+                else
+                    port = port * 10 + (*q - '0');
+            }
+            if (port > 65535)
+                port = -2;
+        }
+        if (port == -2)
+            r = -1;
+        else
+            r = dataserver_set_adas(argv[2], port);
+        if (r == -1)
+            rt_kprintf("dataserver: module address rejected (an address of the subnet of e0, not e0 itself; PORT 0..65535; \"off\" switches the relay off)\n");
+        else if (r != 0)
+            rt_kprintf("dataserver: settings unavailable or not writable\n");
+        else
+            rt_kprintf("dataserver: ADAS module saved, it applies after a reboot\n");
+        return 0;
+    }
+#endif
     if (argc >= 2 && strcmp(argv[1], "status") != 0) {
-        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW|rng]\n");
+        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW|adas ADDR [PORT]|adas off|rng]\n");
         return 0;
     }
 #ifdef DATASERVER_HTTP
@@ -485,8 +517,15 @@ static int dataserver(int argc, char **argv)
         dataserver_relay_config_t rc;
 
         if (dataserver_relay_config_get(&rc) == 0)
+        {
             rt_kprintf("  relay: hotspot \"%s\" channel %d, rate limit %u Mbit/s (routed traffic only), e0 %s/%s\n",
                        rc.ssid, rc.channel, rc.rate_mbit, rc.eth_ip, rc.eth_mask);
+            if (rc.adas_addr[0] != '\0' && rc.adas_port > 0)
+                rt_kprintf("  ADAS module: %s:%d (set with: dataserver adas ADDR [PORT], applies after a reboot)\n",
+                           rc.adas_addr, rc.adas_port);
+            else
+                rt_kprintf("  ADAS module: not set, /adas/ is off (set it: dataserver adas ADDR [PORT], then reboot)\n");
+        }
     }
 #endif
     rt_kprintf("  stats endpoint: %s, port %d\n",

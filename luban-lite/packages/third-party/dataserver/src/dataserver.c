@@ -1123,6 +1123,8 @@ static const char g_page[] =
     "<label for=\"rate_mbit\">转发限速 Mbit/s(0 为不限)</label><input id=\"rate_mbit\" inputmode=\"numeric\" maxlength=\"4\">\n"
     "<label for=\"eth_ip\">以太网地址</label><input id=\"eth_ip\" maxlength=\"15\">\n"
     "<label for=\"eth_mask\">以太网掩码</label><input id=\"eth_mask\" maxlength=\"15\">\n"
+    "<label for=\"adas_addr\">ADAS 模块地址(以太网网段内,留空为关闭中转)</label><input id=\"adas_addr\" maxlength=\"15\">\n"
+    "<label for=\"adas_port\">ADAS 模块端口(0 为关闭中转)</label><input id=\"adas_port\" inputmode=\"numeric\" maxlength=\"5\">\n"
     "<div>热点网段 <b id=\"ap\">-</b>(固定)</div>\n"
     "<button id=\"save\">保存</button><button id=\"reb\" style=\"display:none\">重启使其生效</button>\n"
     "</div>\n"
@@ -1181,7 +1183,7 @@ static const char g_page[] =
     "function api(method,path,body){\n"
     "return fetch(path,{method:method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined})\n"
     ".then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(x){}return{status:r.status,json:j}})})}\n"
-    "var F=['ssid','channel','rate_mbit','eth_ip','eth_mask'];\n"
+    "var F=['ssid','channel','rate_mbit','eth_ip','eth_mask','adas_addr','adas_port'];\n"
     "function fill(c){F.forEach(function(k){$(k).value=c[k]});$('ap').textContent=c.ap_ip;$('reb').style.display=c.reboot_required?'':'none'}\n"
     "function load(){api('GET','/api/config').then(function(r){if(r.status===200)fill(r.json);else show('读取设置失败('+r.status+')',true)})}\n"
     "function save(){\n"
@@ -1189,7 +1191,7 @@ static const char g_page[] =
     "api('POST','/api/config',b).then(function(r){\n"
     "if(r.status!==200){show('保存失败('+r.status+'),设置没有改变',true);return}\n"
     "$('password').value='';fill(r.json);\n"
-    "show(r.json.reboot_required?'已保存,热点和以太网的修改需要重启后生效':'已保存,已生效',false)})}\n"
+    "show(r.json.reboot_required?'已保存,热点、以太网和 ADAS 模块的修改需要重启后生效':'已保存,已生效',false)})}\n"
     "function reboot(){if(!confirm('确定重启吗?'))return;api('POST','/api/reboot',{}).then(function(r){show(r.status===200?'正在重启…':'重启失败('+r.status+')',r.status!==200)})}\n"
     "function chpw(){api('POST','/api/password',{password:$('newpw').value}).then(function(r){$('newpw').value='';show(r.status===200?'登录密码已修改,下次访问请使用新密码':'修改失败('+r.status+'),密码需要 8 到 63 个可打印字符且不含冒号',r.status!==200)})}\n"
     "function stats(){fetch('/api/stats',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){\n"
@@ -1932,11 +1934,28 @@ static int cfg_net_ok(const char *ip_s, const char *mask_s)
     return 1;
 }
 
-static int rcfg_parse(const char *body, size_t n, dataserver_relay_config_t *c)
+/* the ADAS module sits on the cable: an address of the subnet of e0, not e0 itself, not the network or broadcast address */
+static int cfg_adas_ok(const char *addr_s, const char *ip_s, const char *mask_s)
+{
+    uint32_t a, ip, m;
+
+    if (ip4_parse(addr_s, &a) != 0 || ip4_parse(ip_s, &ip) != 0 || ip4_parse(mask_s, &m) != 0)
+        return 0;
+    if ((a & m) != (ip & m) || a == ip)
+        return 0;
+    if ((a & ~m) == 0 || (a & ~m) == ~m)
+        return 0;
+    return 1;
+}
+
+/* strict: a request of the web page or the console (the module address must be usable on the cable);
+ * not strict: the file of the settings, whose values were checked when they were written */
+static int rcfg_parse(const char *body, size_t n, dataserver_relay_config_t *c, int strict)
 {
     dataserver_relay_config_t t = *c;
     jkv_t kv[JKV_MAX];
     int cnt = json_object(body, n, kv, JKV_MAX), i;
+    int adas_touched = 0;
     long v;
 
     if (cnt < 0)
@@ -1968,11 +1987,25 @@ static int rcfg_parse(const char *body, size_t n, dataserver_relay_config_t *c)
             if (strlen(s) >= sizeof(t.eth_mask))
                 return -1;
             strcpy(t.eth_mask, s);
+        } else if (strcmp(k, "adas_addr") == 0) {
+            uint32_t a;
+
+            if (strlen(s) >= sizeof(t.adas_addr) || (s[0] != '\0' && ip4_parse(s, &a) != 0))
+                return -1;
+            strcpy(t.adas_addr, s);
+            adas_touched = 1;
+        } else if (strcmp(k, "adas_port") == 0) {
+            if (cfg_number(s, 0, 65535, &v) != 0)
+                return -1;
+            t.adas_port = (int)v;
+            adas_touched = 1;
         } else {
             return -1;
         }
     }
     if (!cfg_net_ok(t.eth_ip, t.eth_mask))
+        return -1;
+    if (strict && adas_touched && t.adas_addr[0] != '\0' && !cfg_adas_ok(t.adas_addr, t.eth_ip, t.eth_mask))
         return -1;
     *c = t;
     return 0;
@@ -1982,8 +2015,8 @@ static int rcfg_json(const dataserver_relay_config_t *c, char *buf, size_t cap)
 {
     return snprintf(buf, cap,
                     "{\"ssid\":\"%s\",\"password\":\"%s\",\"channel\":%d,\"rate_mbit\":%u,"
-                    "\"eth_ip\":\"%s\",\"eth_mask\":\"%s\"}",
-                    c->ssid, c->password, c->channel, c->rate_mbit, c->eth_ip, c->eth_mask);
+                    "\"eth_ip\":\"%s\",\"eth_mask\":\"%s\",\"adas_addr\":\"%s\",\"adas_port\":%d}",
+                    c->ssid, c->password, c->channel, c->rate_mbit, c->eth_ip, c->eth_mask, c->adas_addr, c->adas_port);
 }
 
 static int rcfg_read_file(const char *path, dataserver_relay_config_t *c)
@@ -1999,7 +2032,7 @@ static int rcfg_read_file(const char *path, dataserver_relay_config_t *c)
     if (n == 0 || n >= sizeof(buf) - 1)
         return -1;
     buf[n] = '\0';
-    return rcfg_parse(buf, n, c) == 0 ? 0 : -1;
+    return rcfg_parse(buf, n, c, 0) == 0 ? 0 : -1;
 }
 
 static int rcfg_save(const dataserver_relay_config_t *c)
@@ -2062,6 +2095,17 @@ int dataserver_relay_config_init(const dataserver_config_t *cfg)
     }
     if (c.password[0] != '\0' && !cfg_wpa_ok(c.password))
         c.password[0] = '\0';
+    /* the module address of the build is only where a board that was never set starts; the settings win */
+    c.adas_addr[0] = '\0';
+    c.adas_port = 0;
+    if (cfg->adas_addr != NULL && cfg->adas_addr[0] != '\0' && strlen(cfg->adas_addr) < sizeof(c.adas_addr)) {
+        uint32_t a;
+
+        if (ip4_parse(cfg->adas_addr, &a) == 0)
+            strcpy(c.adas_addr, cfg->adas_addr);
+    }
+    if (cfg->adas_port > 0 && cfg->adas_port < 65536)
+        c.adas_port = cfg->adas_port;
 
     if (g_rcfg_file[0] != '\0') {
         snprintf(tmp, sizeof(tmp), "%s.tmp", g_rcfg_file);
@@ -2131,6 +2175,36 @@ int dataserver_set_ap_password(const char *pass)
     return r;
 }
 
+int dataserver_set_adas(const char *addr, int port)
+{
+    dataserver_relay_config_t c;
+    int r = 0;
+
+    if (addr == NULL || port < -1 || port > 65535)
+        return -1;
+    if (g_rcfg_state != 2 || !g_rcfg_valid)
+        return -2;
+    pthread_mutex_lock(&g_rcfg_lock);
+    c = g_rcfg;
+    if (addr[0] == '\0' || strcmp(addr, "off") == 0) {
+        c.adas_addr[0] = '\0';
+    } else if (strlen(addr) < sizeof(c.adas_addr) && cfg_adas_ok(addr, c.eth_ip, c.eth_mask)) {
+        strcpy(c.adas_addr, addr);
+        if (port >= 0)
+            c.adas_port = port;
+    } else {
+        r = -1;
+    }
+    if (r == 0) {
+        if (rcfg_save(&c) != 0)
+            r = -2;
+        else
+            g_rcfg = c;
+    }
+    pthread_mutex_unlock(&g_rcfg_lock);
+    return r;
+}
+
 static int http_h_config(struct mg_connection *conn, void *cbdata)
 {
     if (!http_lan_only(conn))
@@ -2156,10 +2230,10 @@ static int http_h_config(struct mg_connection *conn, void *cbdata)
             return http_reply(conn, -n, n == -415 ? "send application/json" : "bad request");
         pthread_mutex_lock(&g_rcfg_lock);
         c = g_rcfg;
-        if (rcfg_parse(body, (size_t)n, &c) != 0) {
+        if (rcfg_parse(body, (size_t)n, &c, 1) != 0) {
             pthread_mutex_unlock(&g_rcfg_lock);
             return http_reply(conn, 400,
-                              "rejected: ssid, password, channel, rate_mbit, eth_ip, eth_mask, nothing is changed");
+                              "rejected: ssid, password, channel, rate_mbit, eth_ip, eth_mask, adas_addr (an address of the subnet of e0, or empty), adas_port, nothing is changed");
         }
         if (rcfg_save(&c) != 0) {
             pthread_mutex_unlock(&g_rcfg_lock);
@@ -2174,11 +2248,14 @@ static int http_h_config(struct mg_connection *conn, void *cbdata)
     }
     restart = strcmp(c.ssid, boot.ssid) != 0 || strcmp(c.password, boot.password) != 0 ||
               c.channel != boot.channel || strcmp(c.eth_ip, boot.eth_ip) != 0 ||
-              strcmp(c.eth_mask, boot.eth_mask) != 0;
+              strcmp(c.eth_mask, boot.eth_mask) != 0 || strcmp(c.adas_addr, boot.adas_addr) != 0 ||
+              c.adas_port != boot.adas_port;
     snprintf(out, sizeof(out),
              "{\"ssid\":\"%s\",\"channel\":%d,\"rate_mbit\":%u,\"eth_ip\":\"%s\",\"eth_mask\":\"%s\","
+             "\"adas_addr\":\"%s\",\"adas_port\":%d,"
              "\"ap_ip\":\"%s\",\"password_set\":true,\"reboot_required\":%s}",
-             c.ssid, c.channel, c.rate_mbit, c.eth_ip, c.eth_mask, g_ap_ip, restart ? "true" : "false");
+             c.ssid, c.channel, c.rate_mbit, c.eth_ip, c.eth_mask, c.adas_addr, c.adas_port, g_ap_ip,
+             restart ? "true" : "false");
     return http_send_json(conn, out);
 }
 
@@ -2580,6 +2657,17 @@ static void tcp_relay_start(const dataserver_config_t *cfg);
 static void relay_init(const dataserver_config_t *cfg)
 {
     uint32_t a;
+    dataserver_relay_config_t rc;
+    const char *adas_a = cfg->adas_addr;
+    int adas_p = cfg->adas_port;
+
+    /* the module address is a setting of the board (stored with the others, changed at run time and kept over
+     * a new firmware); what the build says is only where a board that was never set starts */
+    (void)dataserver_relay_config_init(cfg);
+    if (dataserver_relay_config_get(&rc) == 0) {
+        adas_a = rc.adas_addr;
+        adas_p = rc.adas_port;
+    }
 
     g_relay_active = 0;
     g_relay_uploading = 0;
@@ -2601,10 +2689,10 @@ static void relay_init(const dataserver_config_t *cfg)
     memset(&g_up, 0, sizeof(g_up));
     g_up_ok = g_up_bad = g_up_commits = 0;
     g_adas_addr[0] = '\0';
-    if (cfg->adas_addr != NULL && strlen(cfg->adas_addr) < sizeof(g_adas_addr) && ip4_parse(cfg->adas_addr, &a) == 0) {
-        strcpy(g_adas_addr, cfg->adas_addr);
-        if (cfg->adas_port > 0 && cfg->adas_port < 65536)
-            g_adas_port = cfg->adas_port;
+    if (adas_a != NULL && strlen(adas_a) < sizeof(g_adas_addr) && ip4_parse(adas_a, &a) == 0) {
+        strcpy(g_adas_addr, adas_a);
+        if (adas_p > 0 && adas_p < 65536)
+            g_adas_port = adas_p;
     }
     tcp_relay_start(cfg);
 }
@@ -3927,7 +4015,6 @@ static int http_start(const dataserver_config_t *cfg, int files)
     if (g_http)
         return 0;
     g_hlog_level = cfg->http_log_level;
-    relay_init(cfg);
     if (!g_hlog_ready) {
         pthread_mutex_init(&g_hlog_lock, NULL);
         g_hlog_ready = 1;
@@ -3959,6 +4046,7 @@ static int http_start(const dataserver_config_t *cfg, int files)
     }
     (void)ds_auth_setup(cfg);
     (void)dataserver_relay_config_init(cfg);
+    relay_init(cfg); /* after the settings: the address of the ADAS module is one of them */
     zones_init(cfg->http_zones);
     if (g_auth_ready) {
         opts[n++] = "authentication_domain";
@@ -4080,6 +4168,13 @@ int dataserver_relay_config_get(dataserver_relay_config_t *out)
 {
     (void)out;
     return -1;
+}
+
+int dataserver_set_adas(const char *addr, int port)
+{
+    (void)addr;
+    (void)port;
+    return -2;
 }
 #endif
 

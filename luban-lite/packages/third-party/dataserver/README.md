@@ -34,7 +34,7 @@ relays it, in the local network, with nothing stored and no internet.**
 
 | Option | Default | Meaning |
 |---|---|---|
-| `DATASERVER_ADAS_ADDR`, `DATASERVER_ADAS_PORT` | 192.168.1.2, 8000 | where the relay goes; port 0 = relay off |
+| `DATASERVER_ADAS_ADDR`, `DATASERVER_ADAS_PORT` | empty, 8000 | only the start value of a board that was never set; the module address is a setting of the board (below) |
 | `DATASERVER_RELAY_AUTH` | off | every relay request needs the login |
 | `DATASERVER_RELAY_UPLOAD_MAX_KB` | 0 | largest upload; 0 = no uploads |
 | `DATASERVER_HTTP_ACL` | Ethernet and hotspot subnets | who may connect to port 8080 at all |
@@ -298,8 +298,13 @@ phone app (hotspot) --> board :8080/adas/ --> (cable) --> ADAS module (plain HTT
 
 The board does **not** route between the two subnets (`RT_LWIP_IP_FORWARD` is off in the defconfig), so a phone
 on the hotspot has no IP path to the module: it can reach the board and nothing behind it. What it gets is
-`/adas/`. The address and port of the module are `CONFIG_DATASERVER_ADAS_ADDR` and `CONFIG_DATASERVER_ADAS_PORT`
-(0 switches the relay off).
+`/adas/`. The address and port of the module are **not** fixed in the firmware: they are settings of the board,
+stored with the others (`adas_addr`, `adas_port` in the settings file) and kept over a new firmware. Set them with
+the console, `dataserver adas 192.168.1.2 8000` (the port is optional, `dataserver adas off` switches the relay off), or
+in the settings page, or with `POST /api/config` (`{"adas_addr":"192.168.1.2","adas_port":8000}`, from the Ethernet
+side, with the login). The address has to be one of the subnet of e0 and not e0 itself; port 0 or an empty address
+switches the relay off. A change applies after a reboot (the answer says `reboot_required`). What
+`CONFIG_DATASERVER_ADAS_ADDR` and `CONFIG_DATASERVER_ADAS_PORT` say is only where a board starts that was never set.
 
 * **Fetch.** `GET` and `HEAD`, one `Range` is passed on. The board opens a TCP connection to the module for every
   request, 4 s to connect and 15 s for every read, and hands the answer on while it arrives: nothing is stored.

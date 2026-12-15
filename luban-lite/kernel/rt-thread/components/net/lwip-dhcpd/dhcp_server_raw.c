@@ -658,7 +658,14 @@ dhcp_server_start(struct netif *netif, ip4_addr_t *start, ip4_addr_t *end)
 
     ip_set_option(dhcp_server->pcb, SOF_BROADCAST);
     /* set up local and remote port for the pcb */
+#ifdef DATASERVER_E0_DHCP
+    /* the DHCP server of the gateway (packages/third-party/dataserver) serves e0 on port 67 as well: lwIP does not
+     * let a second server have the port when one of them is bound to all addresses, so this one takes the address of
+     * its own interface (the requests of the clients are broadcasts and come in on that interface) */
+    udp_bind(dhcp_server->pcb, &netif->ip_addr, DHCP_SERVER_PORT);
+#else
     udp_bind(dhcp_server->pcb, IP_ADDR_ANY, DHCP_SERVER_PORT);
+#endif
     //udp_connect(dhcp_server->pcb, IP_ADDR_ANY, DHCP_CLIENT_PORT);
     /* set up the recv callback and argument */
     udp_recv(dhcp_server->pcb, dhcp_server_recv, dhcp_server);

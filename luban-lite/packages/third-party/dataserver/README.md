@@ -61,8 +61,11 @@ shipped, and not pushed to a public repository, until their author has said yes.
 **Console.** msh of this SDK cannot take a command while the program runs, so the commands of the router console are run by
 one msh command: `router <command> ...` (`router help`, `router help acl`). With the switch on: `acl`, `syslog`, `pcap`,
 `dhcp_reserve`, `portmap`, `client_stats`, `show`, `set_hostname`, `set_ttl`, `version`, `heap`, `restart`, `factory_reset`
-(erases the settings), `log_level` (a real filter, global and per tag) and the other `set_*` commands. msh gives a line
-80 characters and 10 words. The settings are read from the store at boot (`ds_router_boot`), the hooks and the syslog
+(erases the settings) and `log_level` (a real filter, global and per tag). **The Wi-Fi commands (`set_sta*`, `set_ap*`,
+`set_tx_power`, `set_wifi_country`, `set_antenna`, `set_sta_band`) only keep their value in the settings store and `show config`
+reads it back; they do not change the hotspot of this board, which is set up from `DATASERVER_AP_*` and the relay settings
+(`set_tx_power` and `set_wifi_country` say that they could not apply the value). `show config` prints the passwords it holds in clear.**
+msh gives a line 80 characters and 10 words. The settings are read from the store at boot (`ds_router_boot`), the hooks and the syslog
 server are put on when the hotspot interface has an address.
 
 **What is not there** and says so when asked: `scan`, a Wi-Fi uplink, the antenna switch, the SSH console, the web UI of the

@@ -79,7 +79,8 @@ by itself:
 The console: with DATASERVER_NETKIT_UNLICENSED, cmd_router.c and portmap.c are built and "router <command>" runs the commands of
 esp32_nat_router (acl, syslog, pcap, dhcp_reserve, portmap, client_stats, show, set_hostname, version, heap, restart, factory_reset,
 log_level and the rest); scan, the Wi-Fi
-uplink, the antenna, the SSH console and the ESP web UI answer "not supported", and a port map is stored but nothing forwards it
+uplink, the antenna, the SSH console and the ESP web UI answer "not supported" (the Wi-Fi set_* commands keep their value in the store and change
+nothing of the hotspot), and a port map is stored but nothing forwards it
 (the lwIP of this SDK has no NAT engine).
 Not in the build, not taken over yet: http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
 led_strip_status, vpn_manager, esp32_nat_router.c.

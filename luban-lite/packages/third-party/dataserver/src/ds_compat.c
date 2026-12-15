@@ -13,6 +13,7 @@
 #include <rtthread.h>
 #include <rtdevice.h>
 #ifdef RT_USING_NETDEV
+#include <lwip/ip_addr.h> /* netdev.h uses ip_addr_t and does not include it */
 #include <netdev.h>
 #endif
 #ifdef RT_USING_WIFI

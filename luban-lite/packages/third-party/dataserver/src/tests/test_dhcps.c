@@ -170,6 +170,20 @@ static int no_offer(void)
     return g_nout == 0 || (g_nout == 1 && msg_type(0) == 6);
 }
 
+/* a stand-in for the DHCP server of the hotspot, as it would be with its port bound to the address of its own
+ * interface instead of to all addresses */
+static int g_hotspot_heard;
+
+static void hotspot_recv(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port)
+{
+    (void)arg;
+    (void)pcb;
+    (void)addr;
+    (void)port;
+    g_hotspot_heard++;
+    pbuf_free(p);
+}
+
 static void test_encoder(void)
 {
     uint8_t b[16];
@@ -304,6 +318,24 @@ int main(void)
     CHECK(no_offer(), "still no offer after 30 s (frames %d)", g_nout);
     for (t = 0; t < 40; t++) { g_now += 1000; sys_check_timeouts(); }
     CHECK(exchange(&nif, macC, 1, NULL, NULL, 0x3005) == 1 && msg_type(0) == 2, "an offer once the leases are over (frames: %d)", g_nout);
+
+    /* 7: the server of the hotspot, bound to the address of its own interface, and ours on e0 do not meet: each one
+     * hears the requests of its own interface and of no other */
+    {
+        struct udp_pcb *hotspot = udp_new();
+        uint8_t f[600];
+        int len;
+
+        CHECK(udp_bind(hotspot, &nif2.ip_addr, 67) == ERR_OK, "a server bound to the address of the hotspot interface binds beside ours");
+        udp_recv(hotspot, hotspot_recv, NULL);
+        g_hotspot_heard = 0;
+        len = build(f, macA, 1, 0x7001, NULL, NULL);
+        send_to(&nif, f, len);
+        CHECK(g_hotspot_heard == 0 && g_nout == 1, "a request on e0 is for ours alone (heard by the other: %d, frames %d)", g_hotspot_heard, g_nout);
+        send_to(&nif2, f, len);
+        CHECK(g_hotspot_heard == 1 && g_nout == 0, "a request on the hotspot interface is for the other alone (heard %d, frames of ours %d)", g_hotspot_heard, g_nout);
+        udp_remove(hotspot);
+    }
 
     printf("test_dhcps: %d checks, FAILED: %d\n", g_checks, g_fail);
     return g_fail != 0;

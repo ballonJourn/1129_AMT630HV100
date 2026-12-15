@@ -12,8 +12,12 @@
 #ifdef DATASERVER_RTTHREAD
 #include <rtthread.h>
 #include <rtdevice.h>
+#ifdef RT_USING_NETDEV
 #include <netdev.h>
+#endif
+#ifdef RT_USING_WIFI
 #include <wlan_mgnt.h>
+#endif
 #define DS_PRINT rt_kprintf
 #else
 #define DS_PRINT printf
@@ -737,12 +741,14 @@ struct netif *esp_netif_get_netif_impl(esp_netif_t *h)
 {
     if (h == NULL)
         return NULL;
-#ifdef DATASERVER_RTTHREAD
+#if defined(DATASERVER_RTTHREAD) && defined(RT_USING_NETDEV)
     {
         struct netdev *nd = netdev_get_by_name(h->dev);
 
         return nd != NULL ? (struct netif *)nd->user_data : NULL;
     }
+#elif defined(DATASERVER_RTTHREAD)
+    return NULL;
 #else
     return h->test_netif;
 #endif
@@ -775,7 +781,9 @@ esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t *list)
     if (list == NULL)
         return ESP_ERR_INVALID_ARG;
     memset(list, 0, sizeof(*list));
-#ifdef DATASERVER_RTTHREAD
+#if defined(DATASERVER_RTTHREAD) && !defined(RT_USING_WIFI)
+    return ESP_ERR_NOT_SUPPORTED;
+#elif defined(DATASERVER_RTTHREAD)
     {
         struct rt_wlan_info info[ESP_WIFI_MAX_CONN_NUM];
         int i, n;
@@ -814,7 +822,7 @@ esp_err_t gpio_set_level(gpio_num_t pin, uint32_t level)
         g_gpio_init = 1;
     }
     g_gpio_last[pin] = level != 0;
-#ifdef DATASERVER_RTTHREAD
+#if defined(DATASERVER_RTTHREAD) && defined(RT_USING_PIN)
     rt_pin_write(pin, level != 0 ? PIN_HIGH : PIN_LOW);
 #endif
     return ESP_OK;

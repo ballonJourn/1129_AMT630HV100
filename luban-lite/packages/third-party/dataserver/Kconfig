@@ -216,6 +216,55 @@ if LPKG_USING_DATASERVER
         default 120
         depends on DATASERVER_TCP_RELAY_RULES != ""
 
+    config DATASERVER_NETKIT
+        bool "Modules of esp32_nat_router that state their licence (see PROVENANCE.md)"
+        default y
+        depends on DATASERVER_HTTP
+        help
+          Built, but started by nothing unless the options below say so: the layer that stands in for ESP-IDF
+          (ds_compat.c: FreeRTOS on pthreads, NVS in a file, the log hook), the state of the router
+          (ds_router_state.c), the DHCP server (dhcpserver.c, Apache-2.0, Espressif), the DHCP server of e0
+          (ds_dhcp.c) and the syslog client (syslog_client.c, MIT). They are tested on the host against the lwIP of
+          this SDK (src/tests/test_dhcps.c, test_netkit.c); none of them has run on the board.
+
+    config DATASERVER_NETKIT_UNLICENSED
+        bool "Modules of esp32_nat_router that state NO licence: ACL, packet capture, fixed DHCP addresses, netif hooks"
+        default n
+        depends on DATASERVER_NETKIT
+        help
+          acl.c, acl_nvs.c, pcap_ringbuf.c, pcap_capture.c, dhcp_manager.c and netif_hooks.c have no licence statement.
+          Without the written yes of their author they may be read and tried, not shipped: leave this off in what goes
+          to a customer. See PROVENANCE.md.
+
+    config DATASERVER_E0_DHCP
+        bool "DHCP server on e0: address and route to the hotspot network for a PC on the cable"
+        default n
+        depends on DATASERVER_NETKIT && LWIP_USING_DHCPD
+        help
+          A PC plugged into e0 gets an address from the pool and, in option 121, the route to the hotspot network through
+          the board, with no default gateway and no DNS (the board has no uplink). The DHCP server of the hotspot
+          (lwip-dhcpd) is changed to bind the address of its own interface instead of all addresses, because lwIP does
+          not let two servers have port 67 when one of them is bound to all of them. Needs LWIP_USING_DHCPD, which
+          also lets requests with the source 0.0.0.0 through. The pool is that of a /24 on e0. Not tried on the board.
+
+    config DATASERVER_E0_DHCP_POOL_START
+        int "e0 DHCP pool: first host number"
+        range 2 253
+        default 100
+        depends on DATASERVER_E0_DHCP
+
+    config DATASERVER_E0_DHCP_POOL_END
+        int "e0 DHCP pool: last host number"
+        range 3 254
+        default 150
+        depends on DATASERVER_E0_DHCP
+
+    config DATASERVER_E0_DHCP_LEASE_MIN
+        int "e0 DHCP lease in minutes"
+        range 1 1440
+        default 60
+        depends on DATASERVER_E0_DHCP
+
     config DATASERVER_HTTP_LOG_LEVEL
         int "HTTP log level (0 off, 1 errors, 2 errors and access lines)"
         range 0 2

@@ -156,6 +156,51 @@ static void relay_apply_eth(const dataserver_relay_config_t *c)
     rt_kprintf("relay: e0 %s/%s\n", c->eth_ip, c->eth_mask);
 }
 
+#ifdef DATASERVER_E0_DHCP
+#include "ds_dhcp.h"
+
+/* the DHCP server of the cable side: the pool and the route to the hotspot network, for a /24 on e0 */
+static void relay_e0_dhcp(const dataserver_relay_config_t *c)
+{
+    struct netdev *nd = netdev_get_by_name("e0");
+    ip4_addr_t ip, mask, ap;
+    ds_dhcp_cfg_t d;
+    char s1[16], s2[16], net[16];
+    const uint8_t *b, *a;
+    int r;
+#ifdef DHCPD_SERVER_IP
+    const char *ap_ip = DHCPD_SERVER_IP;
+#else
+    const char *ap_ip = "192.168.169.1";
+#endif
+
+    if (nd == RT_NULL || nd->user_data == RT_NULL)
+    {
+        rt_kprintf("relay: e0 not found, no DHCP server there\n");
+        return;
+    }
+    if (!ip4addr_aton(c->eth_ip, &ip) || !ip4addr_aton(c->eth_mask, &mask) || !ip4addr_aton(ap_ip, &ap) ||
+        ip4_addr_get_u32(&mask) != PP_HTONL(0xffffff00UL))
+    {
+        rt_kprintf("relay: the DHCP server of e0 is made for a /24 (e0 is %s/%s)\n", c->eth_ip, c->eth_mask);
+        return;
+    }
+    b = (const uint8_t *)&ip.addr;
+    a = (const uint8_t *)&ap.addr;
+    rt_snprintf(s1, sizeof(s1), "%d.%d.%d.%d", b[0], b[1], b[2], DATASERVER_E0_DHCP_POOL_START);
+    rt_snprintf(s2, sizeof(s2), "%d.%d.%d.%d", b[0], b[1], b[2], DATASERVER_E0_DHCP_POOL_END);
+    rt_snprintf(net, sizeof(net), "%d.%d.%d.0", a[0], a[1], a[2]);
+    d.pool_start = s1;
+    d.pool_end = s2;
+    d.route_net = net;
+    d.route_mask = "255.255.255.0";
+    d.lease_min = DATASERVER_E0_DHCP_LEASE_MIN;
+    r = ds_dhcp_start((struct netif *)nd->user_data, &d);
+    rt_kprintf("relay: DHCP server on e0 %s - %s, route %s/24 through the board: %s (%d)\n", s1, s2, net,
+               r == 0 ? "started" : "NOT started", r);
+}
+#endif
+
 static void relay_boot_entry(void *arg)
 {
     dataserver_config_t web;
@@ -171,6 +216,9 @@ static void relay_boot_entry(void *arg)
         return;
     }
     relay_apply_eth(&c);
+#ifdef DATASERVER_E0_DHCP
+    relay_e0_dhcp(&c);
+#endif
     rt_thread_mdelay(DATASERVER_AP_DELAY_MS);
     if (c.channel > 0)
         rt_snprintf(cmd, sizeof(cmd), "wifi ap \"%s\" \"%s\" %d", c.ssid, c.password, c.channel);

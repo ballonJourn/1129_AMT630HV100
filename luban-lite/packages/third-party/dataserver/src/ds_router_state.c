@@ -39,6 +39,20 @@ WEAK uint16_t ap_pmtu;
 WEAK uint64_t sta_bytes_sent;
 WEAK uint64_t sta_bytes_received;
 
+/* ---- fixed DHCP addresses: none, unless dhcp_manager.c is built (then its definitions win) ---- */
+WEAK uint32_t lookup_dhcp_reservation(const uint8_t *mac)
+{
+    (void)mac;
+    return 0;
+}
+
+WEAK bool is_ip_reserved_for_other(uint32_t ip, const uint8_t *mac)
+{
+    (void)ip;
+    (void)mac;
+    return false;
+}
+
 /* ---- the LED strip is not on this board ---- */
 WEAK void led_strip_notify_traffic(void)
 {

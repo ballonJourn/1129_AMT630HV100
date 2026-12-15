@@ -43,6 +43,23 @@ Changed in the files that were taken over:
   - the default of LWIP_HOOK_DHCPS_POST_APPEND_OPTS calls ds_dhcps_post_opts (ds_dhcp.c).
 - dhcpserver.h: its include.
 
+## What is built
+
+Two Kconfig switches decide (Kconfig, SConscript), so that no file without a licence statement goes into a firmware
+by itself:
+- DATASERVER_NETKIT (on by default): ds_compat.c, ds_router_state.c, dhcpserver.c (Apache-2.0), ds_dhcp.c,
+  syslog_client.c (MIT). Nothing in it is started unless DATASERVER_E0_DHCP says so.
+- DATASERVER_NETKIT_UNLICENSED (off by default): acl.c, acl_nvs.c, pcap_ringbuf.c, pcap_capture.c, dhcp_manager.c,
+  netif_hooks.c, the ones that state no licence. Leave it off in anything that goes to a customer.
+- DATASERVER_E0_DHCP (off by default): starts the DHCP server on e0 (pool, route to the hotspot network in option 121,
+  no gateway, no DNS). Because lwIP does not let two servers have port 67 when one is bound to all addresses, it also
+  makes lwip-dhcpd (kernel/rt-thread/components/net/lwip-dhcpd/dhcp_server_raw.c, under the same switch) bind the
+  address of its own interface. kernel/.../lwip/port/lwipopts.h gets 4 more timeouts (MEMP_NUM_SYS_TIMEOUT) for the timers
+  of the new server.
+Not in the build, not taken over yet: portmap.c (needs the NAT port-map interface of ESP's lwIP, which RT-Thread's
+lwip-nat does not have), cmd_router, cmd_system, http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
+led_strip_status, vpn_manager, esp32_nat_router.c.
+
 ## Licence
 
 The repository has no LICENSE file; its README gives a licence only for the WireGuard submodule. What a file says

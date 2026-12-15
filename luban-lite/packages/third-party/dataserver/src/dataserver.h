@@ -37,6 +37,8 @@ typedef struct {
     int         adas_port;
     long long   relay_upload_max; /* bytes the relay passes to the ADAS module with PUT/POST; 0 = downloads only */
     int         relay_auth;       /* 1: every relay request needs the web login */
+    int         relay_upload_hash; /* 1: an upload must carry X-Content-SHA256 and is only committed when the hash fits */
+    const char *upgrade_commit_path; /* path on the ADAS module that POST /adas/_upgrade/commit is handed on to */
     const char *relay_ap_ip;
     const char *relay_ap_mask;
     void      (*http_reboot)(void);

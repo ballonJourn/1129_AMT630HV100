@@ -44,6 +44,14 @@ extern int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, 
 #ifndef DATASERVER_RELAY_UPLOAD_MAX_KB
 #define DATASERVER_RELAY_UPLOAD_MAX_KB 0
 #endif
+#ifdef DATASERVER_RELAY_UPLOAD_HASH
+#define DATASERVER_RELAY_UPLOAD_HASH_ON 1
+#else
+#define DATASERVER_RELAY_UPLOAD_HASH_ON 0
+#endif
+#ifndef DATASERVER_UPGRADE_COMMIT_PATH
+#define DATASERVER_UPGRADE_COMMIT_PATH "upgrade/commit"
+#endif
 #ifdef DATASERVER_RELAY_AUTH
 #define DATASERVER_RELAY_AUTH_ON 1
 #else
@@ -89,6 +97,8 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->adas_port = DATASERVER_ADAS_PORT;
     c->relay_upload_max = (long long)DATASERVER_RELAY_UPLOAD_MAX_KB * 1024;
     c->relay_auth = DATASERVER_RELAY_AUTH_ON;
+    c->relay_upload_hash = DATASERVER_RELAY_UPLOAD_HASH_ON;
+    c->upgrade_commit_path = DATASERVER_UPGRADE_COMMIT_PATH;
     c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;
     c->http_reboot = relay_reboot;
     c->relay_ap_mask = "255.255.255.0";

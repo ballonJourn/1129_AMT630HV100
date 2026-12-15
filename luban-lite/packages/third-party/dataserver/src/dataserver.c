@@ -705,6 +705,8 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->adas_port = 0;
     cfg->relay_upload_max = 0;
     cfg->relay_auth = 0;
+    cfg->relay_upload_hash = 0;
+    cfg->upgrade_commit_path = NULL;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -1037,6 +1039,8 @@ static char g_adas_addr[16];
 static int g_adas_port;
 static long long g_relay_upload_max;
 static int g_relay_auth;
+static int g_relay_upload_hash;
+static char g_commit_path[100];
 
 static int http_zone(const struct mg_request_info *ri)
 {
@@ -2307,6 +2311,159 @@ static void ws_start(int threads)
     pthread_attr_destroy(&attr);
 }
 
+
+/* ---- SHA-256 (FIPS 180-4): the integrity check of an upload --------------------
+ * The body goes on to the module while it arrives and is never kept, so the board
+ * cannot hold it back until the hash is known. It adds up the hash on the way,
+ * compares it with the one the phone announced, and only a body that fits can be
+ * committed afterwards (POST /adas/_upgrade/commit). What the module does with it
+ * before the commit, and its signature check and rollback, are the module's. */
+typedef struct {
+    uint32_t h[8];
+    uint64_t len;
+    uint8_t buf[64];
+    size_t n;
+} sha256_t;
+
+static const uint32_t k256[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+
+#define SHA_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+
+static void sha256_block(sha256_t *c, const uint8_t *p)
+{
+    uint32_t w[64], a, b, d, e, f, g, h, cc, t1, t2;
+    int i;
+
+    for (i = 0; i < 16; i++)
+        w[i] = ((uint32_t)p[4 * i] << 24) | ((uint32_t)p[4 * i + 1] << 16) | ((uint32_t)p[4 * i + 2] << 8) |
+               (uint32_t)p[4 * i + 3];
+    for (i = 16; i < 64; i++) {
+        uint32_t s0 = SHA_ROR(w[i - 15], 7) ^ SHA_ROR(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t s1 = SHA_ROR(w[i - 2], 17) ^ SHA_ROR(w[i - 2], 19) ^ (w[i - 2] >> 10);
+
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    a = c->h[0]; b = c->h[1]; cc = c->h[2]; d = c->h[3];
+    e = c->h[4]; f = c->h[5]; g = c->h[6]; h = c->h[7];
+    for (i = 0; i < 64; i++) {
+        t1 = h + (SHA_ROR(e, 6) ^ SHA_ROR(e, 11) ^ SHA_ROR(e, 25)) + ((e & f) ^ (~e & g)) + k256[i] + w[i];
+        t2 = (SHA_ROR(a, 2) ^ SHA_ROR(a, 13) ^ SHA_ROR(a, 22)) + ((a & b) ^ (a & cc) ^ (b & cc));
+        h = g; g = f; f = e; e = d + t1; d = cc; cc = b; b = a; a = t1 + t2;
+    }
+    c->h[0] += a; c->h[1] += b; c->h[2] += cc; c->h[3] += d;
+    c->h[4] += e; c->h[5] += f; c->h[6] += g; c->h[7] += h;
+}
+
+static void sha256_init(sha256_t *c)
+{
+    static const uint32_t iv[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                                   0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+
+    memcpy(c->h, iv, sizeof(iv));
+    c->len = 0;
+    c->n = 0;
+}
+
+static void sha256_update(sha256_t *c, const void *data, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)data;
+
+    c->len += n;
+    while (n > 0) {
+        size_t k = 64 - c->n;
+
+        if (k > n)
+            k = n;
+        memcpy(c->buf + c->n, p, k);
+        c->n += k;
+        p += k;
+        n -= k;
+        if (c->n == 64) {
+            sha256_block(c, c->buf);
+            c->n = 0;
+        }
+    }
+}
+
+static void sha256_final(sha256_t *c, uint8_t out[32])
+{
+    uint64_t bits = c->len * 8u;
+    uint8_t pad = 0x80, zero = 0, lenb[8];
+    int i;
+
+    sha256_update(c, &pad, 1);
+    while (c->n != 56)
+        sha256_update(c, &zero, 1);
+    for (i = 0; i < 8; i++)
+        lenb[i] = (uint8_t)(bits >> (56 - 8 * i));
+    sha256_update(c, lenb, 8);
+    for (i = 0; i < 8; i++) {
+        out[4 * i] = (uint8_t)(c->h[i] >> 24);
+        out[4 * i + 1] = (uint8_t)(c->h[i] >> 16);
+        out[4 * i + 2] = (uint8_t)(c->h[i] >> 8);
+        out[4 * i + 3] = (uint8_t)c->h[i];
+    }
+}
+
+static void sha256_hex(const uint8_t d[32], char out[65])
+{
+    static const char hx[] = "0123456789abcdef";
+    int i;
+
+    for (i = 0; i < 32; i++) {
+        out[2 * i] = hx[d[i] >> 4];
+        out[2 * i + 1] = hx[d[i] & 15];
+    }
+    out[64] = '\0';
+}
+
+/* exactly 64 hex digits, no blanks around: 0 on success */
+static int sha256_parse(const char *s, uint8_t out[32])
+{
+    int i;
+
+    if (s == NULL || strlen(s) != 64)
+        return -1;
+    for (i = 0; i < 64; i++) {
+        char ch = s[i];
+        int v;
+
+        if (ch >= '0' && ch <= '9')
+            v = ch - '0';
+        else if (ch >= 'a' && ch <= 'f')
+            v = ch - 'a' + 10;
+        else if (ch >= 'A' && ch <= 'F')
+            v = ch - 'A' + 10;
+        else
+            return -1;
+        if (i % 2 == 0)
+            out[i / 2] = (uint8_t)(v << 4);
+        else
+            out[i / 2] = (uint8_t)(out[i / 2] | v);
+    }
+    return 0;
+}
+
+/* the last upload whose hash fitted: the only thing a commit can refer to */
+#define ADAS_COMMIT_NAME "_upgrade/commit"
+#define ADAS_STATUS_NAME "_upgrade/status"
+#define ADAS_COMMIT_TTL_MS (600u * 1000u)
+static struct {
+    int valid;
+    uint8_t sha[32];
+    long long bytes;
+    uint64_t at_ms;
+} g_up;
+static unsigned g_up_ok, g_up_bad, g_up_commits;
+
 /* ---- /adas/: the relay between the phones on the hotspot and the ADAS module -----
  * A phone cannot reach the ADAS module: the board does not route between the two
  * subnets. It asks the board for /adas/PATH, the board opens a TCP connection to the
@@ -2326,6 +2483,8 @@ static int g_relay_ready;
 static int g_relay_active;
 static int g_relay_uploading;
 
+static int relay_path_ok(const char *p);
+
 static void relay_init(const dataserver_config_t *cfg)
 {
     uint32_t a;
@@ -2339,6 +2498,20 @@ static void relay_init(const dataserver_config_t *cfg)
     g_adas_port = 0;
     g_relay_upload_max = cfg->relay_upload_max > 0 ? cfg->relay_upload_max : 0;
     g_relay_auth = cfg->relay_auth != 0;
+    g_relay_upload_hash = cfg->relay_upload_hash != 0;
+    {
+        const char *cp = cfg->upgrade_commit_path != NULL ? cfg->upgrade_commit_path : "upgrade/commit";
+
+        while (*cp == '/')
+            cp++;
+        if (*cp == '\0' || strlen(cp) >= sizeof(g_commit_path) || !relay_path_ok(cp)) {
+            ds_log("relay: upgrade commit path '%s' cannot be used, taking upgrade/commit", cp);
+            cp = "upgrade/commit";
+        }
+        strcpy(g_commit_path, cp);
+    }
+    memset(&g_up, 0, sizeof(g_up));
+    g_up_ok = g_up_bad = g_up_commits = 0;
     if (cfg->adas_addr != NULL && strlen(cfg->adas_addr) < sizeof(g_adas_addr) && ip4_parse(cfg->adas_addr, &a) == 0 &&
         cfg->adas_port > 0 && cfg->adas_port < 65536) {
         strcpy(g_adas_addr, cfg->adas_addr);
@@ -2599,6 +2772,38 @@ static int relay_ct_ok(const char *v)
     return 1;
 }
 
+/* GET /adas/_upgrade/status: what a commit could refer to right now. The board answers it
+ * itself, the module is not asked. */
+static int __attribute__((noinline)) relay_up_status(struct mg_connection *conn)
+{
+    char json[420], hex[65];
+    int verified, n;
+    long long bytes, age_s = 0;
+    unsigned ok, bad, commits;
+    uint64_t now = ds_ms();
+
+    pthread_mutex_lock(&g_relay_lock);
+    verified = g_up.valid && now - g_up.at_ms <= ADAS_COMMIT_TTL_MS;
+    sha256_hex(g_up.sha, hex);
+    bytes = g_up.bytes;
+    if (g_up.valid)
+        age_s = (long long)((now - g_up.at_ms) / 1000u);
+    ok = g_up_ok;
+    bad = g_up_bad;
+    commits = g_up_commits;
+    pthread_mutex_unlock(&g_relay_lock);
+    n = snprintf(json, sizeof(json),
+                 "{\"verified\":%s,\"sha256\":%s%s%s,\"bytes\":%lld,\"age_s\":%lld,\"valid_for_s\":%u,"
+                 "\"hash_required\":%s,\"uploads_ok\":%u,\"uploads_hash_mismatch\":%u,\"commits\":%u}",
+                 verified ? "true" : "false", verified ? "\"" : "", verified ? hex : "null", verified ? "\"" : "",
+                 verified ? bytes : 0, verified ? age_s : 0, (unsigned)(ADAS_COMMIT_TTL_MS / 1000u),
+                 g_relay_upload_hash ? "true" : "false", ok, bad, commits);
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+              "Content-Length: %d\r\n\r\n%s", n, json);
+    return 200;
+}
+
 static int http_h_adas_redirect(struct mg_connection *conn, void *cbdata)
 {
     (void)cbdata;
@@ -2615,6 +2820,9 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
     const char *range;
     char *mem = NULL, *mem2 = NULL, *enc = NULL, *req = NULL, *out = NULL, *hb = NULL, *cb = NULL;
     int head_only, fd = -1, code = 502, n, got_cl = 0, active = 0, upload = 0, uploading = 0;
+    int commit = 0, hashed = 0, status = 0;
+    uint8_t want[32];
+    sha256_t *sc = NULL; /* on the heap: a worker thread has 64 KB of stack */
     long long cl = -1, sent = 0;
     size_t have = 0, head_len = 0, off, pos, i;
 
@@ -2628,16 +2836,46 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         return http_reply(conn, 405, "GET or HEAD");
     if (g_adas_port <= 0)
         return http_reply(conn, 404, "the ADAS relay is not configured");
+    commit = upload && strcmp(path, ADAS_COMMIT_NAME) == 0;
+    status = !upload && strcmp(path, ADAS_STATUS_NAME) == 0;
+    if (commit && strcmp(ri->request_method, "POST") != 0)
+        return http_reply(conn, 405, "POST");
     /* an upload can change what the module runs: it always needs the login */
-    if ((g_relay_auth || upload) && !http_require_auth(conn))
+    if ((g_relay_auth || upload || status) && !http_require_auth(conn))
         return 401;
+    if (status)
+        return relay_up_status(conn);
     if (!relay_path_ok(path))
         return http_reply(conn, 400, "bad path");
     if (upload) {
-        if (ri->content_length < 0)
-            return http_reply(conn, 411, "Content-Length is needed");
-        if (ri->content_length > g_relay_upload_max)
-            return http_reply(conn, 413, "larger than the upload limit");
+        const char *hh = mg_get_header(conn, "X-Content-SHA256");
+
+        if (commit) {
+            if (ri->content_length != 0)
+                return http_reply(conn, 400, "a commit has no body");
+        } else {
+            if (ri->content_length < 0)
+                return http_reply(conn, 411, "Content-Length is needed");
+            if (ri->content_length > g_relay_upload_max)
+                return http_reply(conn, 413, "larger than the upload limit");
+        }
+        if (hh != NULL) {
+            if (sha256_parse(hh, want) != 0)
+                return http_reply(conn, 400, "X-Content-SHA256 must be 64 hex digits");
+            hashed = 1;
+        } else if (commit || g_relay_upload_hash) {
+            return http_reply(conn, 428, "X-Content-SHA256 is needed");
+        }
+        if (commit) {
+            int fits;
+
+            pthread_mutex_lock(&g_relay_lock);
+            fits = g_up.valid && memcmp(g_up.sha, want, sizeof(want)) == 0 && ds_ms() - g_up.at_ms <= ADAS_COMMIT_TTL_MS;
+            pthread_mutex_unlock(&g_relay_lock);
+            if (!fits)
+                return http_reply(conn, 409, "no checked upload with this SHA-256, or it is too old: upload again");
+            path = g_commit_path;
+        }
     }
     head_only = strcmp(ri->request_method, "HEAD") == 0;
     pthread_mutex_lock(&g_relay_lock);
@@ -2646,6 +2884,8 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         if (upload) {
             g_relay_uploading = 1;
             uploading = 1;
+            if (!commit)
+                g_up.valid = 0; /* what was checked before cannot be committed any more */
         }
         active = 1;
     }
@@ -2678,9 +2918,13 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         const char *ct = mg_get_header(conn, "Content-Type");
         int ct_ok = relay_ct_ok(ct);
 
-        n = snprintf(req, RELAY_REQ, "%s %s HTTP/1.0\r\nHost: adas\r\nConnection: close\r\nContent-Length: %lld\r\n%s%s%s\r\n",
-                     ri->request_method, enc, (long long)ri->content_length, ct_ok ? "Content-Type: " : "",
-                     ct_ok ? ct : "", ct_ok ? "\r\n" : "");
+        if (hashed)
+            sha256_hex(want, hb); /* hb is not in use before the module answers */
+        n = snprintf(req, RELAY_REQ,
+                     "%s %s HTTP/1.0\r\nHost: adas\r\nConnection: close\r\nContent-Length: %lld\r\n%s%s%s%s%s%s\r\n",
+                     ri->request_method, enc, (long long)ri->content_length, hashed ? "X-Content-SHA256: " : "",
+                     hashed ? hb : "", hashed ? "\r\n" : "", ct_ok ? "Content-Type: " : "", ct_ok ? ct : "",
+                     ct_ok ? "\r\n" : "");
     } else {
         n = snprintf(req, RELAY_REQ, "%s %s HTTP/1.0\r\nHost: adas\r\nConnection: close\r\n%s%s%s\r\n",
                      head_only ? "HEAD" : "GET", enc, range != NULL && relay_range_ok(range) ? "Range: " : "",
@@ -2696,6 +2940,14 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         /* the body goes on while it arrives; nothing of it is kept here */
         long long left = ri->content_length;
 
+        if (hashed && !commit) {
+            sc = (sha256_t *)malloc(sizeof(*sc));
+            if (sc == NULL) {
+                code = http_reply(conn, 503, "out of memory");
+                goto done;
+            }
+            sha256_init(sc);
+        }
         while (left > 0) {
             int want = left > RELAY_CHUNK ? RELAY_CHUNK : (int)left;
             int k = mg_read(conn, cb, (size_t)want);
@@ -2708,7 +2960,21 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
                 code = http_reply(conn, 502, "ADAS module stopped reading");
                 goto done;
             }
+            if (sc != NULL)
+                sha256_update(sc, cb, (size_t)k);
             left -= k;
+        }
+        if (sc != NULL) {
+            uint8_t got[32];
+
+            sha256_final(sc, got);
+            if (memcmp(got, want, sizeof(got)) != 0) {
+                pthread_mutex_lock(&g_relay_lock);
+                g_up_bad++;
+                pthread_mutex_unlock(&g_relay_lock);
+                code = http_reply(conn, 422, "SHA-256 of the body is not the one announced: do not commit");
+                goto done;
+            }
         }
     }
     for (;;) {
@@ -2742,6 +3008,20 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
     if (!relay_code_ok(code)) {
         code = http_reply(conn, 502, "ADAS module refused");
         goto done;
+    }
+    if (upload && code >= 200 && code < 300) {
+        pthread_mutex_lock(&g_relay_lock);
+        if (commit) {
+            g_up.valid = 0; /* one commit per checked upload */
+            g_up_commits++;
+        } else if (hashed) {
+            g_up.valid = 1;
+            memcpy(g_up.sha, want, sizeof(want));
+            g_up.bytes = ri->content_length;
+            g_up.at_ms = ds_ms();
+            g_up_ok++;
+        }
+        pthread_mutex_unlock(&g_relay_lock);
     }
     /* our own header: only what the app needs, taken from the module's */
     off = (size_t)snprintf(out, RELAY_OUT, "HTTP/1.1 %d %s\r\n", code, relay_reason(code));
@@ -2831,6 +3111,7 @@ done:
         close(fd);
     free(mem);
     free(mem2);
+    free(sc);
     pthread_mutex_lock(&g_relay_lock);
     g_relay_active--;
     if (uploading)

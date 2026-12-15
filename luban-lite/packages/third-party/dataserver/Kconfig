@@ -135,6 +135,28 @@ if LPKG_USING_DATASERVER
           a time, 60 s for each read and write. The module checks the signature
           of what it receives: the board is no trust anchor.
 
+    config DATASERVER_RELAY_UPLOAD_HASH
+        bool "An upload must carry its SHA-256, and only a checked upload can be committed"
+        default y
+        depends on DATASERVER_HTTP && DATASERVER_RELAY_UPLOAD_MAX_KB > 0
+        help
+          The phone (or the PC that stands in for it) sends X-Content-SHA256 with the
+          upload. The board adds up the hash while the body goes on to the module and
+          answers 422 if it is not the announced one. The header is handed on to the
+          module as well, so it can check for itself. Nothing is applied by the board:
+          a checked upload is only recorded, and POST /adas/_upgrade/commit (same
+          header, 10 minutes, once) tells the module to switch to it. The module keeps
+          what it received until then, and does its own signature check and rollback.
+          GET /adas/_upgrade/status shows what a commit could refer to.
+
+    config DATASERVER_UPGRADE_COMMIT_PATH
+        string "Path on the ADAS module that a commit is handed on to"
+        default "upgrade/commit"
+        depends on DATASERVER_RELAY_UPLOAD_HASH
+        help
+          The board sends POST /PATH with an empty body and the X-Content-SHA256 of the
+          checked upload to the module. Without a leading slash.
+
     config DATASERVER_HTTP_ACL
         string "HTTP access control list"
         default "-0.0.0.0/0,+192.168.1.0/24,+192.168.169.0/24"

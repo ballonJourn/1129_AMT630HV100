@@ -1494,6 +1494,7 @@ class FakeAdas(http.server.ThreadingHTTPServer):
     def __init__(self):
         self.seen = []
         self.uploads = []
+        self.hashes = []
         rnd = random.Random(7)
         self.song = bytes(rnd.getrandbits(8) for _ in range(3 * 1024 * 1024))
         self.small = b"A" * 1000 + b"B" * 1000
@@ -1529,6 +1530,7 @@ class AdasHandler(http.server.BaseHTTPRequestHandler):
         if path == "/slowup":
             time.sleep(2.0)
         data = self.rfile.read(n) if n >= 0 else b""
+        self.server.hashes.append((path, self.headers.get("X-Content-SHA256")))
         self.server.uploads.append((self.command, path, n, hashlib.sha256(data).hexdigest(),
                                     self.headers.get("Content-Type"), len(data)))
         if path == "/upload-boom":
@@ -1880,6 +1882,144 @@ class AdasRelayTest(unittest.TestCase):
         t.join(timeout=30)
         self.assertEqual(first, [201])
         self.assertEqual(self.login(port, "PUT", "/adas/other", b"x")[0], 201)
+
+    # ---- the upgrade path: an upload is checked by its SHA-256 and committed in a second step ----
+    UP = ["-N", "4194304", "-G", "1"]
+
+    def put_hashed(self, port, name, body, digest=None, method="PUT"):
+        digest = digest if digest is not None else hashlib.sha256(body).hexdigest()
+        return self.login(port, method, "/adas/" + name, body,
+                          {"Content-Type": "application/octet-stream", "X-Content-SHA256": digest})
+
+    def up_status(self, port):
+        status, answer = self.login(port, "GET", "/adas/_upgrade/status")
+        self.assertEqual(status, 200)
+        return json.loads(answer)
+
+    def commit(self, port, digest):
+        return self.login(port, "POST", "/adas/_upgrade/commit", None, {"X-Content-SHA256": digest})
+
+    def test_the_hash_is_computed_right_at_every_block_edge(self):
+        port = self.hotspot(extra=self.UP)
+        for n in (0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 121, 4095, 4096, 4097, 8192, 300001):
+            body = os.urandom(n)
+            status, _ = self.put_hashed(port, "fw/edge.bin", body)
+            self.assertEqual(status, 201, n)
+            self.assertEqual(self.adas.hashes[-1][1], hashlib.sha256(body).hexdigest(), n)
+        self.assertEqual(self.up_status(port)["sha256"], hashlib.sha256(body).hexdigest())
+
+    def test_the_hash_is_needed_when_it_is_switched_on(self):
+        port = self.hotspot(extra=self.UP)
+        before = len(self.adas.uploads)
+        status, _ = self.login(port, "PUT", "/adas/fw/a.bin", b"abc")
+        self.assertEqual(status, 428)
+        status, _ = self.login(port, "PUT", "/adas/fw/a.bin", b"abc", {"X-Content-SHA256": "12345"})
+        self.assertEqual(status, 400)
+        status, _ = self.login(port, "PUT", "/adas/fw/a.bin", b"abc", {"X-Content-SHA256": "g" * 64})
+        self.assertEqual(status, 400)
+        self.assertEqual(len(self.adas.uploads), before)
+        # switched off, the same upload goes through, and nothing is recorded
+        port = self.hotspot(extra=["-N", "4194304"])
+        self.assertEqual(self.login(port, "PUT", "/adas/fw/a.bin", b"abc")[0], 201)
+        self.assertFalse(self.up_status(port)["verified"])
+
+    def test_a_body_that_is_not_the_announced_one_is_refused_and_cannot_be_committed(self):
+        port = self.hotspot(extra=self.UP)
+        body = os.urandom(200000)
+        wrong = hashlib.sha256(body + b"x").hexdigest()
+        status, answer = self.put_hashed(port, "fw/bad.bin", body, wrong)
+        self.assertEqual(status, 422)
+        st = self.up_status(port)
+        self.assertFalse(st["verified"])
+        self.assertEqual((st["uploads_ok"], st["uploads_hash_mismatch"]), (0, 1))
+        for h in (wrong, hashlib.sha256(body).hexdigest()):
+            before = len(self.adas.uploads)
+            self.assertEqual(self.commit(port, h)[0], 409)
+            self.assertEqual(len(self.adas.uploads), before)
+
+    def test_a_checked_upload_is_committed_once(self):
+        port = self.hotspot(extra=self.UP)
+        body = os.urandom(150000)
+        h = hashlib.sha256(body).hexdigest()
+        self.assertEqual(self.put_hashed(port, "fw/app.bin", body)[0], 201)
+        st = self.up_status(port)
+        self.assertEqual((st["verified"], st["sha256"], st["bytes"]), (True, h, 150000))
+        self.assertEqual(st["valid_for_s"], 600)
+        # the module has what was sent, with the hash beside it
+        self.assertEqual(self.adas.uploads[-1][1:3], ("/fw/app.bin", 150000))
+        self.assertEqual(self.adas.hashes[-1], ("/fw/app.bin", h))
+        # a commit that names another hash does nothing
+        before = len(self.adas.uploads)
+        self.assertEqual(self.commit(port, hashlib.sha256(b"other").hexdigest())[0], 409)
+        self.assertEqual(len(self.adas.uploads), before)
+        # the right one is handed on: POST, empty body, the hash
+        status, answer = self.commit(port, h)
+        self.assertEqual(status, 201)
+        self.assertEqual(self.adas.uploads[-1][0:3], ("POST", "/upgrade/commit", 0))
+        self.assertEqual(self.adas.hashes[-1], ("/upgrade/commit", h))
+        # and once only
+        before = len(self.adas.uploads)
+        self.assertEqual(self.commit(port, h)[0], 409)
+        self.assertEqual(len(self.adas.uploads), before)
+        st = self.up_status(port)
+        self.assertEqual((st["verified"], st["commits"], st["uploads_ok"]), (False, 1, 1))
+
+    def test_a_new_upload_replaces_the_checked_one(self):
+        port = self.hotspot(extra=self.UP)
+        a = os.urandom(5000)
+        self.assertEqual(self.put_hashed(port, "fw/a.bin", a)[0], 201)
+        self.assertEqual(self.put_hashed(port, "fw/b.bin", b"b" * 100, hashlib.sha256(b"c").hexdigest())[0], 422)
+        self.assertFalse(self.up_status(port)["verified"])
+        before = len(self.adas.uploads)
+        self.assertEqual(self.commit(port, hashlib.sha256(a).hexdigest())[0], 409)
+        self.assertEqual(len(self.adas.uploads), before)
+        # an upload the module refuses is not checked either
+        self.assertEqual(self.put_hashed(port, "upload-boom", b"zz")[0], 502)
+        self.assertFalse(self.up_status(port)["verified"])
+
+    def test_the_commit_needs_the_login_the_right_method_and_no_body(self):
+        port = self.hotspot(extra=self.UP)
+        h = hashlib.sha256(b"abc").hexdigest()
+        self.assertEqual(self.put_hashed(port, "fw/a.bin", b"abc")[0], 201)
+        before = len(self.adas.uploads)
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("POST", "/adas/_upgrade/commit", headers={"X-Content-SHA256": h})
+        self.assertEqual(c.getresponse().status, 401)
+        c.close()
+        self.assertEqual(self.get(port, "/adas/_upgrade/status")[0], 401)
+        self.assertEqual(self.login(port, "PUT", "/adas/_upgrade/commit", b"", {"X-Content-SHA256": h})[0], 405)
+        self.assertEqual(self.login(port, "POST", "/adas/_upgrade/commit", b"x", {"X-Content-SHA256": h})[0], 400)
+        self.assertEqual(self.login(port, "POST", "/adas/_upgrade/commit")[0], 428)
+        self.assertEqual(self.commit(port, "nothex")[0], 400)
+        self.assertEqual(len(self.adas.uploads), before)
+        self.assertTrue(self.up_status(port)["verified"])
+
+    def test_a_commit_the_module_does_not_take_can_be_tried_again(self):
+        port = self.hotspot(extra=self.UP + ["-J", "upload-boom"])
+        body = b"firmware"
+        h = hashlib.sha256(body).hexdigest()
+        self.assertEqual(self.put_hashed(port, "fw/a.bin", body)[0], 201)
+        self.assertEqual(self.commit(port, h)[0], 502)
+        self.assertTrue(self.up_status(port)["verified"])
+        self.assertEqual(self.up_status(port)["commits"], 0)
+
+    def test_the_commit_path_on_the_module_can_be_set(self):
+        port = self.hotspot(extra=self.UP + ["-J", "/fw/apply"])
+        h = hashlib.sha256(b"q").hexdigest()
+        self.assertEqual(self.put_hashed(port, "fw/a.bin", b"q")[0], 201)
+        self.assertEqual(self.commit(port, h)[0], 201)
+        self.assertEqual(self.adas.uploads[-1][0:2], ("POST", "/fw/apply"))
+        # a path that cannot be used falls back to the default
+        port = self.hotspot(extra=self.UP + ["-J", "a/../b"])
+        self.assertEqual(self.put_hashed(port, "fw/a.bin", b"q")[0], 201)
+        self.assertEqual(self.commit(port, h)[0], 201)
+        self.assertEqual(self.adas.uploads[-1][0:2], ("POST", "/upgrade/commit"))
+
+    def test_the_hotspot_side_cannot_reach_the_upgrade_path_when_zones_are_off_for_it(self):
+        port = self.start("garbage", extra=self.UP)
+        self.assertEqual(self.get(port, "/adas/_upgrade/status")[0], 403)
+        self.assertEqual(self.get(port, "/adas/_upgrade/commit", method="POST")[0], 403)
+
 
     def test_uploads_get_the_same_path_checks_as_downloads(self):
         port = self.hotspot(extra=["-N", "4194304"])

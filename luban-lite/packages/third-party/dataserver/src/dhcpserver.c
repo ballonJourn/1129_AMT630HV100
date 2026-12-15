@@ -41,6 +41,13 @@
 
 static const char *TAG = "custom_dhcps";
 
+/* an answer that lwIP cannot send is said, the original ignored it; the same for the first messages of the clients */
+#define DHCPS_SEND(what) do { \
+        err_t e_ = udp_sendto(dhcps->dhcps_pcb, p, &ip_temp, DHCPS_CLIENT_PORT); \
+        if (e_ != ERR_OK) \
+            ESP_LOGI(TAG, "%s not sent: lwIP error %d", what, (int)e_); \
+    } while (0)
+
 #ifdef LWIP_HOOK_FILENAME
 #include LWIP_HOOK_FILENAME
 #endif
@@ -720,7 +727,7 @@ static void send_offer(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
     SendOffer_err_t = udp_sendto(dhcps->dhcps_pcb, p, &ip_temp, DHCPS_CLIENT_PORT);
     DHCPS_LOG("dhcps: send_offer>>udp_sendto result %x\n", SendOffer_err_t);
 #else
-    udp_sendto(dhcps->dhcps_pcb, p, &ip_temp, DHCPS_CLIENT_PORT);
+    DHCPS_SEND("offer");
 #endif
 
 #if ETHARP_SUPPORT_STATIC_ENTRIES
@@ -821,7 +828,7 @@ static void send_nak(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
     SendNak_err_t = udp_sendto(dhcps->dhcps_pcb, p, &ip_temp, DHCPS_CLIENT_PORT);
     DHCPS_LOG("dhcps: send_nak>>udp_sendto result %x\n", SendNak_err_t);
 #else
-    udp_sendto(dhcps->dhcps_pcb, p, &ip_temp, DHCPS_CLIENT_PORT);
+    DHCPS_SEND("nak");
 #endif
 
 #if ETHARP_SUPPORT_STATIC_ENTRIES
@@ -900,6 +907,8 @@ static void send_ack(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
     ip_addr_t ip_temp = IPADDR4_INIT(0x0);
     dhcps_response_ip_set(dhcps, m, ip_2_ip4(&ip_temp));
     SendAck_err_t = udp_sendto(dhcps->dhcps_pcb, p, &ip_temp, DHCPS_CLIENT_PORT);
+    if (SendAck_err_t != ERR_OK)
+        ESP_LOGI(TAG, "ack not sent: lwIP error %d", (int)SendAck_err_t);
 #if DHCPS_DEBUG
     DHCPS_LOG("dhcps: send_ack>>udp_sendto result %x\n", SendAck_err_t);
 #endif
@@ -1348,6 +1357,18 @@ static void handle_dhcp(void *arg,
 #ifdef LWIP_HOOK_DHCPS_POST_STATE
     state = LWIP_HOOK_DHCPS_POST_STATE(pmsg_dhcps, malloc_len, state);
 #endif /* LWIP_HOOK_DHCPS_POST_STATE */
+
+    {
+        static int said;
+
+        if (said < 24) {
+            said++;
+            ESP_LOGI(TAG, "message from %02X:%02X:%02X:%02X:%02X:%02X: %s", pmsg_dhcps->chaddr[0], pmsg_dhcps->chaddr[1],
+                     pmsg_dhcps->chaddr[2], pmsg_dhcps->chaddr[3], pmsg_dhcps->chaddr[4], pmsg_dhcps->chaddr[5],
+                     state == DHCPS_STATE_OFFER ? "offer" : state == DHCPS_STATE_ACK ? "ack" :
+                     state == DHCPS_STATE_NAK ? "nak" : "no answer");
+        }
+    }
 
     switch (state) {
         case DHCPS_STATE_OFFER://1

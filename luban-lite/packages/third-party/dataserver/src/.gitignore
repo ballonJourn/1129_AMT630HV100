@@ -5,3 +5,4 @@ __pycache__/
 host/dataserver_c_misalign
 host/test_dhcps
 host/test_netkit
+host/test_syslog

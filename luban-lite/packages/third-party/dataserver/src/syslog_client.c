@@ -83,7 +83,7 @@ static uint16_t s_port = SYSLOG_DEFAULT_PORT;
 /* Sender task state */
 static QueueHandle_t s_queue = NULL;
 /* Cleared by sender_task on its way out; stop_sender() polls it. */
-static TaskHandle_t volatile s_sender_task = NULL;
+static _Atomic(TaskHandle_t) s_sender_task = NULL; /* atomic: the sender clears it as its last act, stop_sender waits for that */
 static int s_sock = -1;
 static struct sockaddr_in s_dest_addr;
 static atomic_bool s_resolved = false;
@@ -214,7 +214,7 @@ static void sender_task(void *arg)
         s_sock = -1;
     }
     atomic_store(&s_resolved, false);
-    s_sender_task = NULL;
+    atomic_store(&s_sender_task, NULL);
     vTaskDelete(NULL);
 }
 
@@ -319,26 +319,26 @@ static void start_sender(void)
     if (!s_rawbuf) { s_rawbuf = malloc(SYSLOG_PKT_MAX); s_rawpos = 0; }
     if (!s_pktbuf) s_pktbuf = malloc(SYSLOG_PKT_MAX);
 
-    if (!s_sender_task && s_queue) {
+    if (!atomic_load(&s_sender_task) && s_queue) {
         xTaskCreate(sender_task, "syslog_tx", 3072, NULL, 5, (TaskHandle_t *)&s_sender_task);
     }
 }
 
 static void stop_sender(void)
 {
-    if (s_queue && s_sender_task) {
+    if (s_queue && atomic_load(&s_sender_task)) {
         /* Send poison pill to stop the sender task */
         syslog_msg_t msg = { .len = 0 };
         xQueueSend(s_queue, &msg, pdMS_TO_TICKS(100));
         /* Wait for the task to clear its own handle.  A fixed delay could
          * expire while it was still blocked in xQueueReceive(), and the
          * vQueueDelete() below would then pull the queue out from under it. */
-        for (int waited = 0; s_sender_task && waited < SYSLOG_STOP_TIMEOUT_MS;
+        for (int waited = 0; atomic_load(&s_sender_task) && waited < SYSLOG_STOP_TIMEOUT_MS;
              waited += SYSLOG_STOP_POLL_MS) {
             vTaskDelay(pdMS_TO_TICKS(SYSLOG_STOP_POLL_MS));
         }
     }
-    if (s_sender_task) {
+    if (atomic_load(&s_sender_task)) {
         ESP_LOGW(TAG, "syslog sender still running; keeping its queue");
         return;
     }

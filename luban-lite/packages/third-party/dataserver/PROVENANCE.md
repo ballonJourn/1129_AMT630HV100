@@ -42,6 +42,8 @@ Changed in the files that were taken over:
   - the result of udp_bind is looked at and given back (a server whose port 67 was taken reported success and was deaf);
   - the default of LWIP_HOOK_DHCPS_POST_APPEND_OPTS calls ds_dhcps_post_opts (ds_dhcp.c).
 - dhcpserver.h: its include.
+- syslog_client.c (MIT): the handle of the sender task is atomic (it was volatile, the only link between the sender that
+  ends and stop_sender that then deletes the queue and the socket the sender last used; found by TSAN on the host).
 
 ## What is built
 

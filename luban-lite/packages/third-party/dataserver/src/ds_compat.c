@@ -348,7 +348,13 @@ BaseType_t xTaskCreate(TaskFunction_t fn, const char *name, uint32_t stack_bytes
     b->arg = arg;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, stack_bytes < 8192 ? 8192 : stack_bytes);
+    /* as in FreeRTOS the handle is valid when the task starts: a task that ends at once and clears the variable
+     * that holds it must not find it filled again afterwards */
+    if (out != NULL)
+        __atomic_store_n(out, t, __ATOMIC_RELEASE);
     if (pthread_create(&t->t, &attr, task_main, b) != 0) {
+        if (out != NULL)
+            __atomic_store_n(out, NULL, __ATOMIC_RELEASE);
         pthread_attr_destroy(&attr);
         free(b);
         free(t);
@@ -356,9 +362,7 @@ BaseType_t xTaskCreate(TaskFunction_t fn, const char *name, uint32_t stack_bytes
     }
     pthread_detach(t->t);
     pthread_attr_destroy(&attr);
-    if (out != NULL)
-        *out = t;
-    else
+    if (out == NULL)
         free(t);
     return pdPASS;
 }

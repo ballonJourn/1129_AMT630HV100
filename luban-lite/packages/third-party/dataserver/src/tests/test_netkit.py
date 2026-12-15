@@ -52,5 +52,21 @@ class CompatLayerAndModulesTest(unittest.TestCase):
         self.assertIn("FAILED: 0", r.stdout)
 
 
+class SyslogClientTest(unittest.TestCase):
+    """The syslog client on the layer of ds_compat.c: log lines through the hook, the queue and the sender task to a
+    UDP listener; levels; nothing while it is off or while the hotspot is down (test_syslog.c)."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "test_syslog"], stdout=subprocess.DEVNULL)
+
+    def test_log_lines_reach_a_syslog_server(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, DS_NVS_FILE=os.path.join(d, "nvs.dat"))
+            r = subprocess.run([os.path.join(HOST, "test_syslog")], capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

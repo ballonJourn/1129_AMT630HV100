@@ -17,7 +17,8 @@
 #define DS_PARAM_NAMESPACE "esp32_nat"
 
 /* ---- wifi_config.h ---- */
-WEAK char *hostname;
+static char ds_default_hostname[] = "d211-adas";
+WEAK char *hostname = ds_default_hostname; /* the name in the header of a syslog line; the main program sets its own */
 WEAK bool ap_connect;          /* the hotspot is up and has clients to serve: set by whoever starts it */
 WEAK uint16_t connect_count;  /* clients of the hotspot; netif_hooks.c counts them (resync_connect_count) */
 WEAK uint32_t my_ap_ip;        /* the address of the hotspot, as lwIP holds it (network byte order) */

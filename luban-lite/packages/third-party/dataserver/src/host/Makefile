@@ -23,9 +23,13 @@ remoteClient:
 	$(MAKE) -C $(UPSTREAM) client
 	cp $(UPSTREAM)/remoteClient $@
 
+# a sanitizer makes every stack frame several times larger, so the worker threads of these builds get
+# 256 KB instead of 64 KB; the margin of the real 64 KB is checked on its own with gcc -fstack-usage
+asan: CIVET_CFLAGS += -DUSE_STACK_SIZE=262144
 asan: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 asan: clean-server dataserver_c
 
+tsan: CIVET_CFLAGS += -DUSE_STACK_SIZE=262144
 tsan: CFLAGS += -fsanitize=thread
 tsan: clean-server dataserver_c
 

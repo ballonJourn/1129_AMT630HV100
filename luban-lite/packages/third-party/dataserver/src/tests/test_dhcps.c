@@ -312,6 +312,22 @@ int main(void)
     }
     exchange(&nif, macC, 1, NULL, NULL, 0x3003);
     CHECK(no_offer(), "no offer for the third client while the pool is taken (frames %d, type %d)", g_nout, g_nout ? msg_type(0) : -1);
+    {
+        dhcp_lease_info_t l[8];
+        int n = dhcps_get_active_leases(l, 8), i, a = 0, b = 0;
+
+        CHECK(n == 2, "the server lists the two leases it has given (%d)", n);
+        for (i = 0; i < n; i++) {
+            uint32_t ipv = lwip_ntohl(l[i].ip);
+
+            if (memcmp(l[i].mac, macA, 6) == 0 && ipv == ((192u << 24) | (168u << 16) | (1u << 8) | 100u))
+                a = 1;
+            if (memcmp(l[i].mac, macB, 6) == 0 && ipv == ((192u << 24) | (168u << 16) | (1u << 8) | 101u))
+                b = 1;
+            CHECK(l[i].lease_timer > 0 && l[i].lease_timer <= 60, "the time left is a minute at most (%u s)", l[i].lease_timer);
+        }
+        CHECK(a && b, "with the address and the MAC of each client");
+    }
 
     /* 4: the leases run out after a minute (the timer of the leases ticks once a second) */
     for (t = 0; t < 30; t++) { g_now += 1000; sys_check_timeouts(); }

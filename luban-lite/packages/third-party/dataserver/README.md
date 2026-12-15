@@ -100,11 +100,18 @@ such entry, 409 clash, 507 table full). What is changed is saved in the settings
 | `/api/router/pcap` | mode, snap length, client connected, counters, buffer | `{"mode":"off\|acl\|promisc","snaplen":128}`, either one or both (a refused request changes nothing) | |
 | `/api/router/clients` | clients of the hotspot: MAC, address if known, name, signal, and the counters when they are on | `{"stats":true}` (saved), `{"reset":true}` | |
 
+**The page.** `GET /router` (same login, same zone, same limits) is a page that works all of these routes: status, clients and their counters,
+the four lists of the firewall with a form for a rule, port maps, fixed and blocked addresses, the capture, syslog, the log level. Everything that comes
+from the board or from a client is put into the page as text, never as markup (a host name that a client made up with `<img onerror=...>` in it is
+shown as that text and runs nothing); the answer carries a Content-Security-Policy that allows the one script of the page and requests to this server
+only, no frames, no referrer. The page is `src/router_page.html`; `python3 src/gen_router_page.py` makes the C header `ds_router_page.h` from it
+(`test_router_page.py` fails if the two differ). It takes about 22 KB of the image together with the routes.
+
 The leases are those of the DHCP server of the gateway itself (the cable side, `DATASERVER_E0_DHCP`); the hotspot has the
 server of the SDK, whose leases the gateway does not see. The handlers take turns among themselves; the console of
 `router ...` is not in that queue.
 
-**Tests.** `python3 src/tests/test_api.py` (25 tests against `host/dataserver_api`, the real server with the modules on the lwIP core:
+**Tests.** `python3 src/tests/test_router_page.py` loads the page into jsdom (`npm install` in `src/tests` the first time) and works it against the same server: forms filled in, buttons pressed, what the page did asked of the server each time, and the made-up host name above. `python3 src/tests/test_api.py` (25 tests against `host/dataserver_api`, the real server with the modules on the lwIP core:
 login and zones, every route, every refusal, what is kept over a restart, six clients at once) and the same with
 `DS_API_SERVER=host/dataserver_api_asan` or `..._tsan` (`make -C src/host dataserver_api_asan`). ASAN and UBSan are clean. TSAN
 reports only places in CivetWeb itself (its memory statistics, `localtime` in the access log, the nonce of the digest login); none in

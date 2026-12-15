@@ -1,0 +1,6 @@
+{
+  "name": "dataserver-router-page-test",
+  "private": true,
+  "description": "loads the page /router in jsdom and works it against the real server (test_router_page.py)",
+  "dependencies": { "jsdom": "^24.1.0" }
+}

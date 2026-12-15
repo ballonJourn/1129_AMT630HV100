@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Router modules</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1c1e21;--mut:#65676b;--line:#d0d3d8;--acc:#0b63ce;--bad:#b3261e;--ok:#146c2e;--card:#f5f6f8}
+@media (prefers-color-scheme:dark){:root{--bg:#18191a;--fg:#e4e6eb;--mut:#a8abaf;--line:#3a3b3c;--acc:#6aa9ff;--bad:#ff8a80;--ok:#7bd88f;--card:#242526}}
+body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:980px;margin:0 auto;padding:12px 14px 40px}
+h1{font-size:20px;margin:8px 0}h1 small{font-weight:400;color:var(--mut);font-size:13px}
+h2{font-size:16px;margin:0 0 8px}h3{font-size:14px;margin:14px 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top;word-break:break-word}
+th{color:var(--mut);font-weight:600}
+.scroll{overflow-x:auto}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
+input,select,button{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg)}
+input[type=checkbox]{padding:0}
+button{cursor:pointer;background:var(--acc);color:#fff;border-color:var(--acc)}
+button.plain{background:transparent;color:var(--acc)}button.danger{background:transparent;color:var(--bad);border-color:var(--bad)}
+#msg{position:sticky;top:0;z-index:2;padding:8px 10px;border-radius:6px;margin:8px 0;display:none}
+#msg.ok{display:block;background:var(--card);border:1px solid var(--ok);color:var(--ok)}
+#msg.bad{display:block;background:var(--card);border:1px solid var(--bad);color:var(--bad)}
+.mut{color:var(--mut)}.nowrap{white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<h1>Router modules <small id="prod"></small></h1>
+<div id="msg" role="status" aria-live="polite"></div>
+<div id="root"></div>
+</main>
+<script>
+"use strict";
+/* Everything that comes from the board is put into the page as text (textContent), never as markup: names of clients are made by clients. */
+var root = document.getElementById("root"), msgBox = document.getElementById("msg"), modules = {};
+
+function el(tag, attrs) {
+  var e = document.createElement(tag), i;
+  for (var k in (attrs || {})) {
+    if (k === "class") e.className = attrs[k];
+    else if (k === "text") e.textContent = attrs[k];
+    else if (k === "on") { for (var ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); }
+    else if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
+  }
+  function add(c) {
+    if (c === null || c === undefined) return;
+    if (Array.isArray(c)) { c.forEach(add); return; }
+    e.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+  }
+  for (i = 2; i < arguments.length; i++) add(arguments[i]);
+  return e;
+}
+
+function say(text, bad) { msgBox.textContent = text; msgBox.className = bad ? "bad" : "ok"; }
+
+function api(method, path, body) {
+  var opt = { method: method, credentials: "same-origin", headers: {} };
+  if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  return fetch(path, opt).then(function (r) {
+    return r.text().then(function (t) {
+      var j = null;
+      try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+      if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+      return j;
+    });
+  });
+}
+
+/* a change: do it, say so, show the section again */
+function act(promise, okText, reload) {
+  return promise.then(function (j) { say(okText, false); return reload ? reload() : j; }, function (e) { say(e.message, true); });
+}
+
+function table(head, rows) {
+  var t = el("table"), tr = el("tr");
+  head.forEach(function (h) { tr.appendChild(el("th", { text: h })); });
+  t.appendChild(el("thead", {}, tr));
+  var tb = el("tbody");
+  rows.forEach(function (r) {
+    var row = el("tr");
+    r.forEach(function (c) { row.appendChild(el("td", {}, c)); });
+    tb.appendChild(row);
+  });
+  t.appendChild(tb);
+  return el("div", { class: "scroll" }, t);
+}
+
+function field(label, input) { return el("label", {}, label, input); }
+function select(name, options) {
+  return el("select", { name: name }, options.map ? options.map(function (o) { return el("option", { value: o, text: o }); }) : null);
+}
+function box(id, title) {
+  var s = document.getElementById(id);
+  if (!s) { s = el("section", { id: id }); root.appendChild(s); }
+  while (s.firstChild) s.removeChild(s.firstChild);
+  s.appendChild(el("h2", { text: title }));
+  return s;
+}
+function val(form, name) { return form.elements[name].value.trim(); }
+function num(v) { return v === "" ? undefined : Number(v); }
+
+/* ---- status ---- */
+function loadStatus() {
+  return api("GET", "/api/router").then(function (j) {
+    modules = j.modules;
+    document.getElementById("prod").textContent = j.product;
+    var s = box("status", "Status");
+    s.appendChild(table(["Up for", "Free heap", "Host name", "Hotspot", "NAT"], [[
+      Math.floor(j.uptime_s / 3600) + "h " + Math.floor(j.uptime_s % 3600 / 60) + "m", Math.round(j.free_heap / 1024) + " KB", j.hostname || "-",
+      j.hotspot.up ? "up, " + j.hotspot.ip : "not up", j.nat ? "yes" : "no: port maps are stored, nothing is forwarded"]]));
+    return j;
+  });
+}
+
+/* ---- clients of the hotspot ---- */
+function loadClients() {
+  if (!modules.clients) return Promise.resolve();
+  return api("GET", "/api/router/clients").then(function (j) {
+    var s = box("clients", "Clients of the hotspot");
+    s.appendChild(table(["MAC", "Address", "Name", "Signal", "Sent", "Received"], j.clients.map(function (c) {
+      return [c.mac, c.ip || "?", c.name || "", c.rssi === null ? "?" : c.rssi + " dBm",
+              c.bytes_sent === undefined ? "-" : c.bytes_sent + " B (" + c.packets_sent + ")", c.bytes_received === undefined ? "-" : c.bytes_received + " B (" + c.packets_received + ")"];
+    })));
+    s.appendChild(el("p", { class: "mut", text: "Counters per client: " + (j.stats_enabled ? "on" : "off") }));
+    s.appendChild(el("button", { type: "button", id: "stats-toggle", text: j.stats_enabled ? "Switch counters off" : "Switch counters on", on: { click: function () {
+      act(api("POST", "/api/router/clients", { stats: !j.stats_enabled }), "Counters " + (j.stats_enabled ? "off" : "on"), loadClients); } } }));
+    s.appendChild(document.createTextNode(" "));
+    s.appendChild(el("button", { type: "button", class: "plain", id: "stats-reset", text: "Reset counters", on: { click: function () {
+      act(api("POST", "/api/router/clients", { reset: true }), "Counters reset", loadClients); } } }));
+  });
+}
+
+/* ---- firewall ---- */
+function loadAcl() {
+  if (!modules.firewall) return Promise.resolve();
+  return api("GET", "/api/router/acl").then(function (j) {
+    var s = box("acl", "Firewall");
+    s.appendChild(el("p", { class: "mut", text: "Rules are checked from the top; a packet that no rule matches goes through. At most " + j.max_rules + " rules a list. The numbers move up when a rule is deleted." }));
+    j.lists.forEach(function (l) {
+      var armed = false;
+      s.appendChild(el("h3", { text: l.name + "  (allowed " + l.stats.allowed + ", denied " + l.stats.denied + ", no match " + l.stats.no_match + ")" }));
+      s.appendChild(table(["#", "Proto", "From", "Port", "To", "Port", "Action", "Hits", ""], l.rules.map(function (r) {
+        return [r.index, r.proto, r.src, r.sport || "*", r.dst, r.dport || "*", r.action + (r.monitor ? " + capture" : ""), r.hits,
+                el("button", { type: "button", class: "danger", "data-list": l.name, "data-index": r.index, text: "Delete", on: { click: function () {
+                  act(api("DELETE", "/api/router/acl?list=" + encodeURIComponent(l.name) + "&index=" + r.index), "Rule deleted", loadAcl); } } })];
+      })));
+      if (l.rules.length) {
+        var b = el("button", { type: "button", class: "danger", "data-clear": l.name, text: "Clear " + l.name });
+        b.addEventListener("click", function () {
+          if (!armed) { armed = true; b.textContent = "Really clear " + l.name + "?"; return; }
+          act(api("DELETE", "/api/router/acl?list=" + encodeURIComponent(l.name) + "&all=1"), "List cleared", loadAcl);
+        });
+        s.appendChild(b);
+      }
+    });
+    s.appendChild(el("h3", { text: "Add a rule" }));
+    var f = el("form", { id: "acl-form" },
+      field("List", select("list", j.lists.map(function (l) { return l.name; }))), field("Protocol", select("proto", ["TCP", "UDP", "ICMP", "IP"])),
+      field("From (any, address, address/mask, name)", el("input", { name: "src", value: "any" })), field("Source port", el("input", { name: "sport", size: 5, placeholder: "any" })),
+      field("To", el("input", { name: "dst", value: "any" })), field("Destination port", el("input", { name: "dport", size: 5, placeholder: "any" })),
+      field("Action", select("action", ["deny", "allow", "deny_monitor", "allow_monitor"])), el("button", { type: "submit", text: "Add" }));
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var body = { list: val(f, "list"), proto: val(f, "proto"), src: val(f, "src"), dst: val(f, "dst"), action: val(f, "action") };
+      if (val(f, "sport") !== "") body.sport = num(val(f, "sport"));
+      if (val(f, "dport") !== "") body.dport = num(val(f, "dport"));
+      act(api("POST", "/api/router/acl", body), "Rule added", loadAcl);
+    });
+    s.appendChild(f);
+  });
+}
+
+/* ---- port maps ---- */
+function loadPortmap() {
+  if (!modules.portmap) return Promise.resolve();
+  return api("GET", "/api/router/portmap").then(function (j) {
+    var s = box("portmap", "Port maps");
+    if (!j.forwarding) s.appendChild(el("p", { class: "bad", text: "This image has no NAT engine: a map is stored and listed, nothing is forwarded." }));
+    s.appendChild(table(["Protocol", "Outside port", "Inside address", "Inside port", ""], j.maps.map(function (m) {
+      return [m.proto, m.ext_port, m.int_ip, m.int_port, el("button", { type: "button", class: "danger", "data-ext": m.ext_port, text: "Delete", on: { click: function () {
+        act(api("DELETE", "/api/router/portmap?proto=" + m.proto + "&ext_port=" + m.ext_port), "Map deleted", loadPortmap); } } })];
+    })));
+    var f = el("form", { id: "portmap-form" }, field("Protocol", select("proto", ["TCP", "UDP"])), field("Outside port", el("input", { name: "ext_port", size: 6 })),
+      field("Inside address (hotspot network)", el("input", { name: "int_ip" })), field("Inside port", el("input", { name: "int_port", size: 6 })), el("button", { type: "submit", text: "Add" }));
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      act(api("POST", "/api/router/portmap", { proto: val(f, "proto"), ext_port: num(val(f, "ext_port")), int_ip: val(f, "int_ip"), int_port: num(val(f, "int_port")) }), "Map added", loadPortmap);
+    });
+    s.appendChild(f);
+  });
+}
+
+/* ---- DHCP ---- */
+function loadDhcp() {
+  if (!modules.dhcp) return Promise.resolve();
+  return api("GET", "/api/router/dhcp").then(function (j) {
+    var s = box("dhcp", "DHCP");
+    s.appendChild(el("h3", { text: "Leases of the gateway's own server (cable side)" }));
+    s.appendChild(table(["MAC", "Address", "Host name", "Time left"], j.leases.map(function (l) { return [l.mac, l.ip, l.hostname || "", l.remaining_s + " s"]; })));
+    s.appendChild(el("h3", { text: "Fixed addresses and blocked clients (" + j.reservations.length + " of " + j.max_reservations + ")" }));
+    s.appendChild(table(["MAC", "Address", "Name", "State", ""], j.reservations.map(function (r) {
+      return [r.mac, r.ip || "-", r.name || "", r.blocked ? "blocked" : "fixed", el("button", { type: "button", class: "danger", "data-mac": r.mac, text: "Delete", on: { click: function () {
+        act(api("DELETE", "/api/router/dhcp/reservations?mac=" + encodeURIComponent(r.mac)), "Entry deleted", loadDhcp); } } })];
+    })));
+    var f = el("form", { id: "dhcp-form" }, field("MAC", el("input", { name: "mac", placeholder: "aa:bb:cc:dd:ee:ff" })), field("Address", el("input", { name: "ip" })), field("Name", el("input", { name: "name" })),
+      field("Block this client", el("input", { type: "checkbox", name: "blocked" })), el("button", { type: "submit", text: "Save" }));
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var body = { mac: val(f, "mac") };
+      if (f.elements.blocked.checked) body.blocked = true; else body.ip = val(f, "ip");
+      if (val(f, "name") !== "") body.name = val(f, "name");
+      act(api("POST", "/api/router/dhcp/reservations", body), "Entry saved", loadDhcp);
+    });
+    s.appendChild(f);
+    s.appendChild(el("p", {}, "Only known clients may join: " + (j.known_only ? "yes" : "no") + " ", el("button", { type: "button", id: "known-toggle", class: "plain", text: j.known_only ? "Let every client join" : "Known clients only", on: { click: function () {
+      act(api("POST", "/api/router/dhcp", { known_only: !j.known_only }), "Setting saved", loadDhcp); } } })));
+  });
+}
+
+/* ---- packet capture ---- */
+function loadPcap() {
+  if (!modules.pcap) return Promise.resolve();
+  return api("GET", "/api/router/pcap").then(function (j) {
+    var s = box("pcap", "Packet capture");
+    s.appendChild(table(["Mode", "Client", "Snap length", "Captured", "Dropped", "Buffer"], [[j.mode, j.client_connected ? "connected" : "none", j.snaplen, j.captured, j.dropped, j.buffer.used + " / " + j.buffer.total + " B"]]));
+    s.appendChild(el("p", { class: "mut", text: "Look at it with: nc <board address> " + j.port + " | wireshark -k -i -" }));
+    var f = el("form", { id: "pcap-form" }, field("Mode", select("mode", ["off", "acl", "promisc"])), field("Snap length (64 to 1600)", el("input", { name: "snaplen", size: 6, value: j.snaplen })), el("button", { type: "submit", text: "Apply" }));
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      act(api("POST", "/api/router/pcap", { mode: val(f, "mode"), snaplen: num(val(f, "snaplen")) }), "Capture set", loadPcap);
+    });
+    s.appendChild(f);
+  });
+}
+
+/* ---- syslog and log level ---- */
+function loadSyslog() {
+  return api("GET", "/api/router/syslog").then(function (j) {
+    var s = box("syslog", "Syslog");
+    var f = el("form", { id: "syslog-form" }, field("Send the log", el("input", { type: "checkbox", name: "enabled" })), field("Server", el("input", { name: "server", value: j.server })),
+      field("Port", el("input", { name: "port", size: 6, value: j.port })), el("button", { type: "submit", text: "Apply" }));
+    f.elements.enabled.checked = j.enabled;
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var body = { enabled: f.elements.enabled.checked };
+      if (body.enabled) { body.server = val(f, "server"); if (val(f, "port") !== "") body.port = num(val(f, "port")); }
+      act(api("POST", "/api/router/syslog", body), "Syslog set", loadSyslog);
+    });
+    s.appendChild(f);
+  });
+}
+
+function loadLog() {
+  return api("GET", "/api/router/log").then(function (j) {
+    var s = box("log", "Log level");
+    s.appendChild(el("p", { class: "mut", text: "All tags: " + j.default + " (saved). One tag: only until the next start." }));
+    var f = el("form", { id: "log-form" }, field("Level", select("level", j.levels)), field("Tag (empty: all)", el("input", { name: "tag" })), el("button", { type: "submit", text: "Apply" }));
+    f.elements.level.value = j.default;
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var body = { level: val(f, "level") };
+      if (val(f, "tag") !== "") body.tag = val(f, "tag");
+      act(api("POST", "/api/router/log", body), "Level set", loadLog);
+    });
+    s.appendChild(f);
+  });
+}
+
+function loadAll() {
+  return loadStatus().then(function () {
+    return Promise.all([loadClients(), loadAcl(), loadPortmap(), loadDhcp(), loadPcap(), loadSyslog(), loadLog()]);
+  }).then(function () { document.body.setAttribute("data-ready", "1"); }, function (e) { say(e.message, true); });
+}
+loadAll();
+setInterval(function () { loadStatus().catch(function () {}); loadClients().catch(function () {}); }, 10000);
+</script>
+</body>
+</html>

@@ -12,6 +12,7 @@
 #include "d211adasweb.h"
 #include "ds_compat.h"
 #include "ds_http_api.h"
+#include "ds_router_page.h"
 #include "router_config.h"
 #include "syslog_client.h"
 #include "wifi_config.h"
@@ -312,8 +313,33 @@ static int api_log(struct mg_connection *conn, void *cb)
     return ds_jbuf_send(conn, 200, &b);
 }
 
+/* ---- GET /router: the page that works the routes above ---- */
+static int api_page(struct mg_connection *conn, void *cb)
+{
+    int g = ds_http_guard(conn);
+    size_t n = sizeof(DS_ROUTER_PAGE) - 1;
+
+    (void)cb;
+    if (g)
+        return g;
+    if (!method_is(conn, "GET") && !method_is(conn, "HEAD"))
+        return ds_http_error(conn, 405, "GET only");
+    /* one page of the gateway, with its own script: nothing else may be loaded into it, it may not be put in a frame, and what it
+     * asks of the server goes to this server only */
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %lu\r\nCache-Control: no-store\r\n"
+              "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
+              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+              "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n\r\n",
+              (unsigned long)n);
+    if (method_is(conn, "GET"))
+        mg_write(conn, DS_ROUTER_PAGE, n);
+    return 200;
+}
+
 void ds_api_register(struct mg_context *ctx)
 {
+    mg_set_request_handler(ctx, "/router$", api_page, NULL);
     mg_set_request_handler(ctx, "/api/router$", api_status, NULL);
     mg_set_request_handler(ctx, "/api/router/syslog$", api_syslog, NULL);
     mg_set_request_handler(ctx, "/api/router/log$", api_log, NULL);

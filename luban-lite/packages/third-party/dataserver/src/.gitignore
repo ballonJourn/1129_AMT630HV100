@@ -15,3 +15,5 @@ host/dataserver_api_tsan
 host/api_obj/
 host/api_obj_asan/
 host/api_obj_tsan/
+tests/node_modules/
+tests/package-lock.json

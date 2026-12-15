@@ -79,7 +79,10 @@ class Server:
         self.out.close()
 
 
-class ApiTest(unittest.TestCase):
+class ApiBase(unittest.TestCase):
+    """a server of its own for every test, the settings in a file that a restart finds again, and calls with the digest login"""
+
+
     @classmethod
     def setUpClass(cls):
         subprocess.check_call(["make", "-C", HOST, os.path.basename(SERVER)], stdout=subprocess.DEVNULL)
@@ -132,6 +135,9 @@ class ApiTest(unittest.TestCase):
         except ValueError:
             return r.status, raw
 
+
+
+class ApiTest(ApiBase):
     GET_ROUTES = ["/api/router", "/api/router/syslog", "/api/router/log", "/api/router/acl", "/api/router/portmap",
                   "/api/router/dhcp", "/api/router/dhcp/reservations", "/api/router/pcap", "/api/router/clients"]
 

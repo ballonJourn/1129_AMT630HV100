@@ -49,6 +49,18 @@ extern int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, 
 #else
 #define DATASERVER_RELAY_UPLOAD_HASH_ON 0
 #endif
+#ifndef DATASERVER_TCP_RELAY_RULES
+#define DATASERVER_TCP_RELAY_RULES ""
+#endif
+#ifndef DATASERVER_TCP_RELAY_MAX
+#define DATASERVER_TCP_RELAY_MAX 4
+#endif
+#ifndef DATASERVER_TCP_RELAY_IDLE_S
+#define DATASERVER_TCP_RELAY_IDLE_S 60
+#endif
+#ifndef DATASERVER_TCP_RELAY_DOOR_S
+#define DATASERVER_TCP_RELAY_DOOR_S 120
+#endif
 #ifndef DATASERVER_UPGRADE_COMMIT_PATH
 #define DATASERVER_UPGRADE_COMMIT_PATH "upgrade/commit"
 #endif
@@ -99,6 +111,10 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->relay_auth = DATASERVER_RELAY_AUTH_ON;
     c->relay_upload_hash = DATASERVER_RELAY_UPLOAD_HASH_ON;
     c->upgrade_commit_path = DATASERVER_UPGRADE_COMMIT_PATH;
+    c->tcp_relay_rules = DATASERVER_TCP_RELAY_RULES;
+    c->tcp_relay_max = DATASERVER_TCP_RELAY_MAX;
+    c->tcp_relay_idle_s = DATASERVER_TCP_RELAY_IDLE_S;
+    c->tcp_relay_door_s = DATASERVER_TCP_RELAY_DOOR_S;
     c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;
     c->http_reboot = relay_reboot;
     c->relay_ap_mask = "255.255.255.0";

@@ -707,6 +707,10 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->relay_auth = 0;
     cfg->relay_upload_hash = 0;
     cfg->upgrade_commit_path = NULL;
+    cfg->tcp_relay_rules = NULL;
+    cfg->tcp_relay_max = 4;
+    cfg->tcp_relay_idle_s = 60;
+    cfg->tcp_relay_door_s = 120;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -1042,6 +1046,17 @@ static int g_relay_auth;
 static int g_relay_upload_hash;
 static char g_commit_path[100];
 
+static int zone_of_ip(uint32_t a)
+{
+    if (!g_zones_on)
+        return ZONE_LAN;
+    if ((a & g_lan_mask) == g_lan_net)
+        return ZONE_LAN;
+    if ((a & g_ap_msk) == g_ap_net)
+        return ZONE_AP;
+    return ZONE_OTHER;
+}
+
 static int http_zone(const struct mg_request_info *ri)
 {
     uint32_t a;
@@ -1050,11 +1065,7 @@ static int http_zone(const struct mg_request_info *ri)
         return ZONE_LAN;
     if (ri == NULL || ip4_parse(ri->remote_addr, &a) != 0)
         return ZONE_OTHER;
-    if ((a & g_lan_mask) == g_lan_net)
-        return ZONE_LAN;
-    if ((a & g_ap_msk) == g_ap_net)
-        return ZONE_AP;
-    return ZONE_OTHER;
+    return zone_of_ip(a);
 }
 
 /* for the statistics port, which has no HTTP in front of it */
@@ -2484,6 +2495,7 @@ static int g_relay_active;
 static int g_relay_uploading;
 
 static int relay_path_ok(const char *p);
+static void tcp_relay_start(const dataserver_config_t *cfg);
 
 static void relay_init(const dataserver_config_t *cfg)
 {
@@ -2512,11 +2524,13 @@ static void relay_init(const dataserver_config_t *cfg)
     }
     memset(&g_up, 0, sizeof(g_up));
     g_up_ok = g_up_bad = g_up_commits = 0;
-    if (cfg->adas_addr != NULL && strlen(cfg->adas_addr) < sizeof(g_adas_addr) && ip4_parse(cfg->adas_addr, &a) == 0 &&
-        cfg->adas_port > 0 && cfg->adas_port < 65536) {
+    g_adas_addr[0] = '\0';
+    if (cfg->adas_addr != NULL && strlen(cfg->adas_addr) < sizeof(g_adas_addr) && ip4_parse(cfg->adas_addr, &a) == 0) {
         strcpy(g_adas_addr, cfg->adas_addr);
-        g_adas_port = cfg->adas_port;
+        if (cfg->adas_port > 0 && cfg->adas_port < 65536)
+            g_adas_port = cfg->adas_port;
     }
+    tcp_relay_start(cfg);
 }
 
 static int cidr_parse(const char *s, uint32_t *net, uint32_t *mask)
@@ -2644,7 +2658,7 @@ static int relay_encode(const char *in, char *out, size_t cap)
 
 /* TCP connect to the ADAS module with a time limit, then 15 s for every read and write */
 /* io_tmo_s: seconds every read and write on the module connection may take */
-static int relay_connect(int io_tmo_s)
+static int relay_connect_port(int port, int io_tmo_s)
 {
     struct sockaddr_in sa;
     struct timeval tv;
@@ -2653,7 +2667,7 @@ static int relay_connect(int io_tmo_s)
     int fd, fl, err = 0;
     socklen_t el = sizeof(err);
 
-    if (g_adas_port <= 0 || ip4_parse(g_adas_addr, &a) != 0)
+    if (port <= 0 || ip4_parse(g_adas_addr, &a) != 0)
         return -1;
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0)
@@ -2665,7 +2679,7 @@ static int relay_connect(int io_tmo_s)
     }
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
-    sa.sin_port = htons((uint16_t)g_adas_port);
+    sa.sin_port = htons((uint16_t)port);
     sa.sin_addr.s_addr = htonl(a);
     if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
         if (errno != EINPROGRESS) {
@@ -2688,6 +2702,11 @@ static int relay_connect(int io_tmo_s)
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     return fd;
+}
+
+static int relay_connect(int io_tmo_s)
+{
+    return relay_connect_port(g_adas_port, io_tmo_s);
 }
 
 static int relay_send_all(int fd, const char *buf, size_t n)
@@ -2772,6 +2791,386 @@ static int relay_ct_ok(const char *v)
     return 1;
 }
 
+/* ---- a TCP relay that does not look into what it carries (Modbus/TCP and the like) ---------
+ * For each rule "LPORT>MPORT" the board listens on LPORT. A phone on the hotspot connects to it, the board
+ * connects to the ADAS module at MPORT (the address of the module is the one of the relay above) and hands
+ * the bytes on, both ways, as they are. Nothing is stored. Because it looks at nothing, three things stand
+ * in front of it:
+ *  - the zone: only the hotspot side is let in (everybody, if the zones are off); the rest is closed at once;
+ *  - the door: a phone has to log in first (POST /adas/_tcp/door, the digest login), which opens the door for
+ *    its address for tcp_relay_door_s seconds; a connection that finds the door shut is closed at once;
+ *    one that is already through stays through;
+ *  - the limits: tcp_relay_max connections at a time, and one that carries nothing for tcp_relay_idle_s
+ *    seconds is closed.
+ * When one side closes, the other side gets what is still on its way and is then shut for writing. */
+#define TCP_RULES_MAX 4
+#define TCP_DOORS_MAX 8
+#define TCP_BUF 1460
+#define TCP_DOOR_NAME "_tcp/door"
+#define TCP_STATUS_NAME "_tcp/status"
+
+typedef struct {
+    int lport, mport, fd;
+} tcp_rule_t;
+typedef struct {
+    uint32_t ip;
+    uint64_t until_ms;
+} tcp_door_t;
+typedef struct {
+    int c, mport;
+} tcp_job_t;
+
+static tcp_rule_t g_tcp_rule[TCP_RULES_MAX];
+static int g_tcp_nrules, g_tcp_started;
+static tcp_door_t g_tcp_door[TCP_DOORS_MAX];
+static int g_tcp_active, g_tcp_max = 4, g_tcp_idle_s = 60, g_tcp_door_s = 120;
+static unsigned g_tcp_accepted, g_tcp_no_door, g_tcp_refused_zone, g_tcp_busy, g_tcp_module_down;
+static unsigned long long g_tcp_up, g_tcp_down;
+
+/* "502>502,8502>502": 0 = rules read, -1 = they cannot be read (then nothing is opened) */
+static int tcp_rules_parse(const char *s, int http_port, int file_port)
+{
+    int n = 0, i;
+
+    g_tcp_nrules = 0;
+    while (s != NULL && *s != '\0') {
+        char *e;
+        long l, m;
+
+        while (*s == ' ' || *s == ',')
+            s++;
+        if (*s == '\0')
+            break;
+        l = strtol(s, &e, 10);
+        if (e == s || *e != '>')
+            return -1;
+        s = e + 1;
+        m = strtol(s, &e, 10);
+        if (e == s || (*e != ',' && *e != ' ' && *e != '\0'))
+            return -1;
+        s = e;
+        if (l < 1 || l > 65535 || m < 1 || m > 65535 || l == http_port || l == file_port || n >= TCP_RULES_MAX)
+            return -1;
+        for (i = 0; i < n; i++) {
+            if (g_tcp_rule[i].lport == l)
+                return -1;
+        }
+        g_tcp_rule[n].lport = (int)l;
+        g_tcp_rule[n].mport = (int)m;
+        g_tcp_rule[n].fd = -1;
+        n++;
+    }
+    g_tcp_nrules = n;
+    return n;
+}
+
+static int tcp_door_is_open(uint32_t ip, uint64_t now)
+{
+    int i;
+
+    for (i = 0; i < TCP_DOORS_MAX; i++) {
+        if (g_tcp_door[i].until_ms > now && g_tcp_door[i].ip == ip)
+            return 1;
+    }
+    return 0;
+}
+
+/* opens (or keeps open) the door for this address: 1, or 0 if all doors are taken by others */
+static int tcp_door_open(uint32_t ip)
+{
+    uint64_t now = ds_ms();
+    int i, slot = -1;
+
+    pthread_mutex_lock(&g_relay_lock);
+    for (i = 0; i < TCP_DOORS_MAX; i++) {
+        if (g_tcp_door[i].until_ms > now && g_tcp_door[i].ip == ip) {
+            slot = i;
+            break;
+        }
+        if (slot < 0 && g_tcp_door[i].until_ms <= now)
+            slot = i;
+    }
+    if (slot >= 0) {
+        g_tcp_door[slot].ip = ip;
+        g_tcp_door[slot].until_ms = now + (uint64_t)g_tcp_door_s * 1000u;
+    }
+    pthread_mutex_unlock(&g_relay_lock);
+    return slot >= 0;
+}
+
+static void *tcp_pump(void *arg)
+{
+    tcp_job_t job = *(tcp_job_t *)arg;
+    int c = job.c, m, c_open = 1, m_open = 1;
+    unsigned long long up = 0, down = 0;
+    uint64_t last = ds_ms();
+    struct timeval tv;
+    char *buf;
+
+    free(arg);
+    m = relay_connect_port(job.mport, g_tcp_idle_s);
+    buf = m >= 0 ? (char *)malloc(TCP_BUF) : NULL;
+    if (m < 0) {
+        pthread_mutex_lock(&g_relay_lock);
+        g_tcp_module_down++;
+        pthread_mutex_unlock(&g_relay_lock);
+    }
+    tv.tv_sec = g_tcp_idle_s;
+    tv.tv_usec = 0;
+    setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    while (buf != NULL && (c_open || m_open)) {
+        fd_set rf;
+        int mx = -1, r, k;
+
+        FD_ZERO(&rf);
+        if (c_open) {
+            FD_SET(c, &rf);
+            mx = c;
+        }
+        if (m_open) {
+            FD_SET(m, &rf);
+            if (m > mx)
+                mx = m;
+        }
+        tv.tv_sec = 1;
+        tv.tv_usec = 0;
+        r = select(mx + 1, &rf, NULL, NULL, &tv);
+        if (r < 0) {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        if (r == 0) {
+            if (ds_ms() - last > (uint64_t)g_tcp_idle_s * 1000u)
+                break;
+            continue;
+        }
+        if (c_open && FD_ISSET(c, &rf)) {
+            k = (int)recv(c, buf, TCP_BUF, 0);
+            if (k <= 0) {
+                c_open = 0;
+                shutdown(m, SHUT_WR);
+            } else {
+                if (relay_send_all(m, buf, (size_t)k) != 0)
+                    break;
+                up += (unsigned)k;
+                last = ds_ms();
+            }
+        }
+        if (m_open && FD_ISSET(m, &rf)) {
+            k = (int)recv(m, buf, TCP_BUF, 0);
+            if (k <= 0) {
+                m_open = 0;
+                shutdown(c, SHUT_WR);
+            } else {
+                if (relay_send_all(c, buf, (size_t)k) != 0)
+                    break;
+                down += (unsigned)k;
+                last = ds_ms();
+            }
+        }
+    }
+    free(buf);
+    if (m >= 0)
+        close(m);
+    close(c);
+    pthread_mutex_lock(&g_relay_lock);
+    g_tcp_up += up;
+    g_tcp_down += down;
+    g_tcp_active--;
+    pthread_mutex_unlock(&g_relay_lock);
+    return NULL;
+}
+
+static void tcp_admit(int c, uint32_t ip, int idx)
+{
+    uint64_t now = ds_ms();
+    int why = 0;
+    tcp_job_t *job;
+    pthread_attr_t attr;
+    pthread_t t;
+
+    pthread_mutex_lock(&g_relay_lock);
+    if (g_zones_on && zone_of_ip(ip) != ZONE_AP) {
+        g_tcp_refused_zone++;
+        why = 1;
+    } else if (!tcp_door_is_open(ip, now)) {
+        g_tcp_no_door++;
+        why = 2;
+    } else if (g_tcp_active >= g_tcp_max) {
+        g_tcp_busy++;
+        why = 3;
+    } else {
+        g_tcp_active++;
+        g_tcp_accepted++;
+    }
+    pthread_mutex_unlock(&g_relay_lock);
+    if (why != 0) {
+        close(c);
+        return;
+    }
+    job = (tcp_job_t *)malloc(sizeof(*job));
+    if (job != NULL) {
+        job->c = c;
+        job->mport = g_tcp_rule[idx].mport;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 10240);
+        if (pthread_create(&t, &attr, tcp_pump, job) == 0) {
+            pthread_detach(t);
+            pthread_attr_destroy(&attr);
+            return;
+        }
+        pthread_attr_destroy(&attr);
+        free(job);
+    }
+    close(c);
+    pthread_mutex_lock(&g_relay_lock);
+    g_tcp_active--;
+    pthread_mutex_unlock(&g_relay_lock);
+}
+
+static void *tcp_acceptor(void *arg)
+{
+    int idx = (int)(intptr_t)arg;
+
+    for (;;) {
+        struct sockaddr_in pa;
+        socklen_t l = sizeof(pa);
+        int c = accept(g_tcp_rule[idx].fd, (struct sockaddr *)&pa, &l);
+
+        if (c < 0) {
+            if (errno != EINTR)
+                ds_sleep_ms(100);
+            continue;
+        }
+        tcp_admit(c, ntohl(pa.sin_addr.s_addr), idx);
+    }
+    return NULL;
+}
+
+static void tcp_relay_start(const dataserver_config_t *cfg)
+{
+    int i, ok = 0;
+
+    if (g_tcp_started)
+        return;
+    g_tcp_max = cfg->tcp_relay_max > 0 ? (cfg->tcp_relay_max > 8 ? 8 : cfg->tcp_relay_max) : 4;
+    g_tcp_idle_s = cfg->tcp_relay_idle_s > 0 ? cfg->tcp_relay_idle_s : 60;
+    g_tcp_door_s = cfg->tcp_relay_door_s > 0 ? cfg->tcp_relay_door_s : 120;
+    if (cfg->tcp_relay_rules == NULL || cfg->tcp_relay_rules[0] == '\0')
+        return;
+    if (g_adas_addr[0] == '\0') {
+        ds_log("tcp relay: there is no ADAS module address, the relay stays off");
+        return;
+    }
+    if (tcp_rules_parse(cfg->tcp_relay_rules, cfg->http_port, cfg->port) < 0) {
+        ds_log("tcp relay: the rules '%s' cannot be read, the relay stays off", cfg->tcp_relay_rules);
+        g_tcp_nrules = 0;
+        return;
+    }
+    for (i = 0; i < g_tcp_nrules; i++) {
+        pthread_attr_t attr;
+        pthread_t t;
+
+        g_tcp_rule[i].fd = create_listen(g_tcp_rule[i].lport);
+        if (g_tcp_rule[i].fd < 0) {
+            ds_log("tcp relay: port %d cannot be opened", g_tcp_rule[i].lport);
+            g_tcp_rule[i].lport = 0;
+            continue;
+        }
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 8192);
+        if (pthread_create(&t, &attr, tcp_acceptor, (void *)(intptr_t)i) == 0) {
+            pthread_detach(t);
+            ok++;
+        } else {
+            close(g_tcp_rule[i].fd);
+            g_tcp_rule[i].lport = 0;
+        }
+        pthread_attr_destroy(&attr);
+    }
+    g_tcp_started = ok > 0;
+    if (!g_tcp_started)
+        g_tcp_nrules = 0;
+    else
+        ds_log("tcp relay: %d port(s) to %s, %d connections, %d s idle, door open %d s", ok, g_adas_addr, g_tcp_max,
+               g_tcp_idle_s, g_tcp_door_s);
+}
+
+/* POST /adas/_tcp/door: the login opens the door of the TCP relay for the address of the phone */
+static int __attribute__((noinline)) relay_tcp_door(struct mg_connection *conn, const struct mg_request_info *ri)
+{
+    char json[160];
+    uint32_t ip;
+    int n, i;
+
+    if (g_tcp_nrules <= 0)
+        return http_reply(conn, 404, "the TCP relay is not configured");
+    if (strcmp(ri->request_method, "POST") != 0)
+        return http_reply(conn, 405, "POST");
+    if (!http_require_auth(conn))
+        return 401;
+    if (ri->content_length > 0)
+        return http_reply(conn, 400, "a door request has no body");
+    if (ip4_parse(ri->remote_addr, &ip) != 0 || !tcp_door_open(ip))
+        return http_reply(conn, 503, "no door is free, try again in a moment");
+    n = snprintf(json, sizeof(json), "{\"open_for_s\":%d,\"ports\":[", g_tcp_door_s);
+    for (i = 0; i < g_tcp_nrules && n < (int)sizeof(json) - 12; i++)
+        n += snprintf(json + n, sizeof(json) - (size_t)n, "%s%d", i > 0 ? "," : "", g_tcp_rule[i].lport);
+    n += snprintf(json + n, sizeof(json) - (size_t)n, "]}");
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+              "Content-Length: %d\r\n\r\n%s", n, json);
+    return 200;
+}
+
+/* GET /adas/_tcp/status */
+static int __attribute__((noinline)) relay_tcp_status(struct mg_connection *conn, const struct mg_request_info *ri)
+{
+    char json[620];
+    uint64_t now = ds_ms();
+    uint32_t ip = 0;
+    int n, i, doors = 0, active, mine = 0;
+    unsigned acc, nodoor, zone, busy, down_m;
+    unsigned long long up, down;
+
+    if (g_tcp_nrules <= 0)
+        return http_reply(conn, 404, "the TCP relay is not configured");
+    if (!http_require_auth(conn))
+        return 401;
+    (void)ip4_parse(ri->remote_addr, &ip);
+    pthread_mutex_lock(&g_relay_lock);
+    for (i = 0; i < TCP_DOORS_MAX; i++) {
+        if (g_tcp_door[i].until_ms > now) {
+            doors++;
+            if (g_tcp_door[i].ip == ip)
+                mine = (int)((g_tcp_door[i].until_ms - now) / 1000u) + 1;
+        }
+    }
+    active = g_tcp_active;
+    acc = g_tcp_accepted;
+    nodoor = g_tcp_no_door;
+    zone = g_tcp_refused_zone;
+    busy = g_tcp_busy;
+    down_m = g_tcp_module_down;
+    up = g_tcp_up;
+    down = g_tcp_down;
+    pthread_mutex_unlock(&g_relay_lock);
+    n = snprintf(json, sizeof(json), "{\"rules\":[");
+    for (i = 0; i < g_tcp_nrules && n < 200; i++)
+        n += snprintf(json + n, sizeof(json) - (size_t)n, "%s{\"listen\":%d,\"module\":%d}", i > 0 ? "," : "",
+                      g_tcp_rule[i].lport, g_tcp_rule[i].mport);
+    n += snprintf(json + n, sizeof(json) - (size_t)n,
+                  "],\"max\":%d,\"idle_s\":%d,\"door_s\":%d,\"your_door_s\":%d,\"doors_open\":%d,\"active\":%d,"
+                  "\"accepted\":%u,\"refused_no_door\":%u,\"refused_zone\":%u,\"refused_busy\":%u,"
+                  "\"module_unreachable\":%u,\"bytes_to_module\":%llu,\"bytes_to_phone\":%llu}",
+                  g_tcp_max, g_tcp_idle_s, g_tcp_door_s, mine, doors, active, acc, nodoor, zone, busy, down_m, up, down);
+    mg_printf(conn,
+              "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+              "Content-Length: %d\r\n\r\n%s", n, json);
+    return 200;
+}
+
 /* GET /adas/_upgrade/status: what a commit could refer to right now. The board answers it
  * itself, the module is not asked. */
 static int __attribute__((noinline)) relay_up_status(struct mg_connection *conn)
@@ -2841,6 +3240,10 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
     (void)cbdata;
     if (http_zone(ri) == ZONE_OTHER)
         return http_reply(conn, 403, "not for this network");
+    if (strcmp(path, TCP_DOOR_NAME) == 0)
+        return relay_tcp_door(conn, ri);
+    if (strcmp(path, TCP_STATUS_NAME) == 0 && strcmp(ri->request_method, "GET") == 0)
+        return relay_tcp_status(conn, ri);
     upload = strcmp(ri->request_method, "PUT") == 0 || strcmp(ri->request_method, "POST") == 0;
     if (!upload && strcmp(ri->request_method, "GET") != 0 && strcmp(ri->request_method, "HEAD") != 0)
         return http_reply(conn, 405, "GET or HEAD");

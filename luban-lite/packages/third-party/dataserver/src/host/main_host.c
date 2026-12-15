@@ -167,6 +167,10 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "-Y") == 0) cfg.relay_auth = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-G") == 0) cfg.relay_upload_hash = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-J") == 0) cfg.upgrade_commit_path = argv[i + 1];
+        else if (strcmp(argv[i], "-X") == 0) cfg.tcp_relay_rules = argv[i + 1];
+        else if (strcmp(argv[i], "-B") == 0) cfg.tcp_relay_max = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-E") == 0) cfg.tcp_relay_idle_s = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "-D") == 0) cfg.tcp_relay_door_s = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "-O") == 0) {
             char *colon = strchr(argv[i + 1], ':');
 
@@ -177,7 +181,7 @@ int main(int argc, char **argv)
             }
         }
         else {
-            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-Z lan_cidr,ap_cidr] [-O adas_addr:port] [-N upload_max_bytes] [-Y 1] [-G 1] [-J commit_path] [-L] [-R]\n", argv[0]);
+            fprintf(stderr, "usage: %s -p port -s pool -q queue -b block [-r root] [-S stats_port] [-H http_port] [-A acl] [-T http_threads] [-C config_file] [-M rate_mbit] [-F offered_pps] [-P passwd_file] [-U user] [-W password] [-V log_level] [-K ap_password] [-Z lan_cidr,ap_cidr] [-O adas_addr:port] [-N upload_max_bytes] [-Y 1] [-G 1] [-J commit_path] [-X lport>mport,...] [-B max] [-E idle_s] [-D door_s] [-L] [-R]\n", argv[0]);
             return 2;
         }
     }

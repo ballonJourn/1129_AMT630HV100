@@ -25,6 +25,7 @@ sys.path.insert(0, SRC)
 
 import remote_client
 import http.server
+import socketserver
 import urllib.parse
 import random
 
@@ -1485,6 +1486,40 @@ class HotspotPasswordTest(unittest.TestCase):
             self.assertEqual(pw, good)
 
 
+class FakeTcp(socketserver.ThreadingTCPServer):
+    """The ADAS module as a TCP service that is not HTTP: it echoes. mode echo_end: when the other side has
+    finished writing, it says END and closes. mode banner: it says a line and closes."""
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, mode="echo"):
+        self.mode = mode
+        self.connections = 0
+        super().__init__(("127.0.0.1", 0), TcpEchoHandler)
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+class TcpEchoHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.server.connections += 1
+        s = self.request
+        if self.server.mode == "banner":
+            s.sendall(b"hello from the module")
+            return
+        while True:
+            try:
+                d = s.recv(65536)
+            except OSError:
+                return
+            if not d:
+                break
+            s.sendall(d)
+        if self.server.mode == "echo_end":
+            s.sendall(b"END")
+
+
 class FakeAdas(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
@@ -2032,6 +2067,208 @@ class AdasRelayTest(unittest.TestCase):
         self.assertEqual(self.get(port, "/adas/_upgrade/status")[0], 403)
         self.assertEqual(self.get(port, "/adas/_upgrade/commit", method="POST")[0], 403)
 
+
+    # ---- the TCP relay: bytes that go on as they are, behind a zone, a door and limits ----
+    def tcp_relay(self, mode="echo", extra=(), zones=None, mport=None):
+        if mport is None:
+            mod = FakeTcp(mode)
+            threading.Thread(target=mod.serve_forever, daemon=True).start()
+            self.addCleanup(mod.server_close)
+            self.addCleanup(mod.shutdown)
+            mport = mod.server_address[1]
+        else:
+            mod = None
+        lport = free_port()
+        port = self.start(zones if zones is not None else self.AP + "," + self.LOOP,
+                          extra=["-X", "%d>%d" % (lport, mport)] + list(extra))
+        return port, lport, mod
+
+    def open_door(self, port):
+        status, answer = self.login(port, "POST", "/adas/_tcp/door")
+        self.assertEqual(status, 200)
+        return json.loads(answer)
+
+    def tcp_status(self, port):
+        status, answer = self.login(port, "GET", "/adas/_tcp/status")
+        self.assertEqual(status, 200)
+        return json.loads(answer)
+
+    def tcp_connect(self, lport):
+        sock = socket.create_connection(("127.0.0.1", lport), timeout=6)
+        self.addCleanup(sock.close)
+        return sock
+
+    @staticmethod
+    def closed(sock, wait=6):
+        """True if the other side closes without a byte (or resets) within the time"""
+        sock.settimeout(wait)
+        try:
+            return sock.recv(10) == b""
+        except ConnectionResetError:
+            return True
+        except socket.timeout:
+            return False
+
+    def echo_once(self, sock, data=b"ping"):
+        sock.settimeout(6)
+        sock.sendall(data)
+        got = b""
+        while len(got) < len(data):
+            d = sock.recv(65536)
+            if not d:
+                break
+            got += d
+        self.assertEqual(got, data)
+
+    def wait_for(self, check, seconds=5):
+        end = time.time() + seconds
+        while time.time() < end:
+            if check():
+                return True
+            time.sleep(0.1)
+        return check()
+
+    def test_a_tcp_connection_without_a_door_is_closed_at_once(self):
+        port, lport, mod = self.tcp_relay()
+        self.assertTrue(self.closed(self.tcp_connect(lport)))
+        time.sleep(0.3)
+        self.assertEqual(mod.connections, 0)
+        st = self.tcp_status(port)
+        self.assertEqual((st["accepted"], st["refused_no_door"]), (0, 1))
+
+    def test_the_door_needs_the_login(self):
+        port, lport, mod = self.tcp_relay()
+        self.assertEqual(self.get(port, "/adas/_tcp/door", method="POST")[0], 401)
+        self.assertEqual(self.get(port, "/adas/_tcp/status")[0], 401)
+        self.assertTrue(self.closed(self.tcp_connect(lport)))
+        self.assertEqual(mod.connections, 0)
+        door = self.open_door(port)
+        self.assertEqual(door, {"open_for_s": 120, "ports": [lport]})
+        self.assertEqual(self.login(port, "POST", "/adas/_tcp/door", b"x")[0], 400)
+        self.assertEqual(self.login(port, "PUT", "/adas/_tcp/door", b"")[0], 405)
+
+    def test_after_the_login_the_bytes_go_both_ways_unchanged(self):
+        port, lport, mod = self.tcp_relay()
+        self.open_door(port)
+        s = self.tcp_connect(lport)
+        data = os.urandom(1000000)
+        got = bytearray()
+
+        def reader():
+            while len(got) < len(data):
+                d = s.recv(65536)
+                if not d:
+                    break
+                got.extend(d)
+        t = threading.Thread(target=reader)
+        t.start()
+        s.sendall(data)
+        t.join(timeout=40)
+        self.assertEqual(hashlib.sha256(bytes(got)).digest(), hashlib.sha256(data).digest())
+        s.close()
+        self.assertTrue(self.wait_for(lambda: self.tcp_status(port)["active"] == 0))
+        st = self.tcp_status(port)
+        self.assertEqual((st["accepted"], st["bytes_to_module"], st["bytes_to_phone"]), (1, 1000000, 1000000))
+        self.assertGreater(st["your_door_s"], 100)
+
+    def test_the_door_shuts_after_its_time_but_a_connection_that_is_through_stays(self):
+        port, lport, mod = self.tcp_relay(extra=["-D", "2"])
+        self.open_door(port)
+        s = self.tcp_connect(lport)
+        self.echo_once(s, b"a")
+        time.sleep(2.7)
+        self.echo_once(s, b"b")
+        self.assertTrue(self.closed(self.tcp_connect(lport)))
+        self.open_door(port)
+        s2 = self.tcp_connect(lport)
+        self.echo_once(s2, b"again")
+        s.close()
+        s2.close()
+
+    def test_a_connection_that_carries_nothing_is_closed(self):
+        port, lport, mod = self.tcp_relay(extra=["-E", "2"])
+        self.open_door(port)
+        s = self.tcp_connect(lport)
+        self.echo_once(s, b"x")
+        t0 = time.time()
+        self.assertTrue(self.closed(s, wait=8))
+        self.assertTrue(2 <= time.time() - t0 <= 6, time.time() - t0)
+
+    def test_the_number_of_connections_is_limited(self):
+        port, lport, mod = self.tcp_relay(extra=["-B", "2"])
+        self.open_door(port)
+        a, b = self.tcp_connect(lport), self.tcp_connect(lport)
+        self.echo_once(a)
+        self.echo_once(b)
+        self.assertTrue(self.closed(self.tcp_connect(lport)))
+        self.assertEqual(self.tcp_status(port)["refused_busy"], 1)
+        a.close()
+        self.assertTrue(self.wait_for(lambda: self.tcp_status(port)["active"] == 1))
+        c = self.tcp_connect(lport)
+        self.echo_once(c)
+        b.close()
+        c.close()
+
+    def test_one_side_that_has_finished_writing_gets_the_rest_and_the_end(self):
+        port, lport, mod = self.tcp_relay(mode="echo_end")
+        self.open_door(port)
+        s = self.tcp_connect(lport)
+        s.sendall(b"hello")
+        s.shutdown(socket.SHUT_WR)
+        s.settimeout(6)
+        got = b""
+        while True:
+            d = s.recv(65536)
+            if not d:
+                break
+            got += d
+        self.assertEqual(got, b"helloEND")
+
+    def test_when_the_module_closes_the_phone_gets_what_was_sent_and_the_end(self):
+        port, lport, mod = self.tcp_relay(mode="banner")
+        self.open_door(port)
+        s = self.tcp_connect(lport)
+        s.settimeout(6)
+        got = b""
+        while True:
+            d = s.recv(1000)
+            if not d:
+                break
+            got += d
+        self.assertEqual(got, b"hello from the module")
+
+    def test_a_module_that_cannot_be_reached_closes_the_phone_side(self):
+        port, lport, _ = self.tcp_relay(mport=free_port())
+        self.open_door(port)
+        self.assertTrue(self.closed(self.tcp_connect(lport)))
+        self.assertTrue(self.wait_for(lambda: self.tcp_status(port)["module_unreachable"] == 1))
+        self.assertEqual(self.tcp_status(port)["active"], 0)
+
+    def test_only_the_hotspot_side_gets_through(self):
+        # loopback is on the Ethernet side here: it may log in, but the relay is not for it
+        port, lport, mod = self.tcp_relay(zones=self.LOOP + "," + self.AP)
+        self.open_door(port)
+        self.assertTrue(self.closed(self.tcp_connect(lport)))
+        time.sleep(0.3)
+        self.assertEqual(mod.connections, 0)
+        self.assertEqual(self.tcp_status(port)["refused_zone"], 1)
+
+    def test_rules_that_cannot_be_read_leave_the_relay_off(self):
+        for rules in ("abc", "0>5", "5>70000", "7>8,7>9", "1>2,3>4,5>6,7>8,9>10"):
+            port = self.start(self.AP + "," + self.LOOP, extra=["-X", rules])
+            self.assertEqual(self.login(port, "POST", "/adas/_tcp/door")[0], 404, rules)
+            self.assertEqual(self.login(port, "GET", "/adas/_tcp/status")[0], 404, rules)
+        # off by default
+        port = self.hotspot()
+        self.assertEqual(self.login(port, "POST", "/adas/_tcp/door")[0], 404)
+
+    def test_the_status_names_the_rules_and_the_limits(self):
+        port, lport, mod = self.tcp_relay(extra=["-B", "3", "-E", "30", "-D", "90"])
+        st = self.tcp_status(port)
+        self.assertEqual(st["rules"], [{"listen": lport, "module": mod.server_address[1]}])
+        self.assertEqual((st["max"], st["idle_s"], st["door_s"], st["your_door_s"], st["active"]), (3, 30, 90, 0, 0))
+        self.open_door(port)
+        self.assertEqual(self.tcp_status(port)["doors_open"], 1)
 
     def test_uploads_get_the_same_path_checks_as_downloads(self):
         port = self.hotspot(extra=["-N", "4194304"])

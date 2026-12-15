@@ -39,6 +39,10 @@ typedef struct {
     int         relay_auth;       /* 1: every relay request needs the web login */
     int         relay_upload_hash; /* 1: an upload must carry X-Content-SHA256 and is only committed when the hash fits */
     const char *upgrade_commit_path; /* path on the ADAS module that POST /adas/_upgrade/commit is handed on to */
+    const char *tcp_relay_rules;  /* "LPORT>MPORT,...": ports of the board whose bytes go on to the ADAS module as they are; NULL = off */
+    int         tcp_relay_max;    /* connections at a time */
+    int         tcp_relay_idle_s; /* a connection that carries nothing for this long is closed */
+    int         tcp_relay_door_s; /* how long a login keeps the door open for the address of the phone */
     const char *relay_ap_ip;
     const char *relay_ap_mask;
     void      (*http_reboot)(void);

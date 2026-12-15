@@ -186,6 +186,36 @@ if LPKG_USING_DATASERVER
         help
           The port of the HTTP server on the ADAS module. 0 switches the relay off.
 
+    config DATASERVER_TCP_RELAY_RULES
+        string "TCP relay: \"BOARDPORT>MODULEPORT,...\" (empty = off)"
+        default ""
+        depends on DATASERVER_HTTP
+        help
+          For what is not HTTP, Modbus/TCP for instance. The board listens on BOARDPORT,
+          connects to the ADAS module (DATASERVER_ADAS_ADDR) at MODULEPORT and hands the bytes on
+          as they are, both ways, without looking at them. Up to four rules, for example
+          "502>502,8000>8000". A phone on the hotspot is let in only after the web login
+          (POST /adas/_tcp/door opens the door for its address for DATASERVER_TCP_RELAY_DOOR_S
+          seconds); everything else is closed at once. GET /adas/_tcp/status shows the counters.
+
+    config DATASERVER_TCP_RELAY_MAX
+        int "TCP relay: connections at a time"
+        range 1 8
+        default 4
+        depends on DATASERVER_TCP_RELAY_RULES != ""
+
+    config DATASERVER_TCP_RELAY_IDLE_S
+        int "TCP relay: a connection that carries nothing is closed after (s)"
+        range 5 3600
+        default 60
+        depends on DATASERVER_TCP_RELAY_RULES != ""
+
+    config DATASERVER_TCP_RELAY_DOOR_S
+        int "TCP relay: how long a login keeps the door open (s)"
+        range 10 3600
+        default 120
+        depends on DATASERVER_TCP_RELAY_RULES != ""
+
     config DATASERVER_HTTP_LOG_LEVEL
         int "HTTP log level (0 off, 1 errors, 2 errors and access lines)"
         range 0 2

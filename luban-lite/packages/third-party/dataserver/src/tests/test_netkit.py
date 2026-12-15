@@ -84,5 +84,29 @@ class PacketCaptureTest(unittest.TestCase):
         self.assertIn("FAILED: 0", r.stdout)
 
 
+class ConsoleTest(unittest.TestCase):
+    """The argtable subset and the table of console commands that stand in for esp_console (test_console.c), and the
+    commands of cmd_router.c run by name against the modules behind them (test_router.c)."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "test_console", "test_router"], stdout=subprocess.DEVNULL)
+
+    def run_bench(self, name):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, DS_NVS_FILE=os.path.join(d, "nvs.dat"))
+            return subprocess.run([os.path.join(HOST, name)], capture_output=True, text=True, env=env, timeout=120)
+
+    def test_argtable_and_the_table_of_commands(self):
+        r = self.run_bench("test_console")
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+    def test_the_commands_of_the_router_console(self):
+        r = self.run_bench("test_router")
+        self.assertEqual(r.returncode, 0, r.stdout[-2500:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

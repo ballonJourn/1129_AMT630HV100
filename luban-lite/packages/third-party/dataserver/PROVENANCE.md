@@ -23,6 +23,9 @@ New files, not from the repository, that make the files below run on RT-Thread:
   the wlan framework), GPIO (from the pin driver).
 - ds_router_state.c: the global variables that esp32_nat_router.c keeps and the other modules read, and its settings
   store (get/set_config_param_blob) on that NVS. All weak: the definitions of the real main program win.
+- ds_argtable.h / ds_argtable.c: the part of argtable3 that the set_* commands use (arg_str/int/lit 0, 1 and n, arg_end, arg_parse,
+  arg_print_errors); ds_console.h / ds_console.c: esp_console_cmd_register into a table, and the dispatch of one line or one
+  argv. The msh command "router <command> ..." (dataserver_rtt.c) runs them on a thread with a stack of 16 KB.
 - ds_dhcp.h / ds_dhcp.c: the DHCP server of the cable side (e0): pool, no default gateway, no DNS, the route to the
   hotspot network in option 121 (RFC 3442).
 
@@ -42,6 +45,12 @@ Changed in the files that were taken over:
   - the result of udp_bind is looked at and given back (a server whose port 67 was taken reported success and was deaf);
   - the default of LWIP_HOOK_DHCPS_POST_APPEND_OPTS calls ds_dhcps_post_opts (ds_dhcp.c).
 - dhcpserver.h: its include.
+- cmd_router.c (no licence statement): argtable3, esp_console, esp_random, esp_ota and the sleep, UART, RTC and flash headers are
+  replaced by ds_argtable.h, ds_console.h and ds_compat.h (or dropped where nothing uses them); the check for IP_NAPT and
+  lwip_napt.h are gone (the file calls no NAT function); `acl_token_is_port`: a word is a port only when it is all digits and at most
+  65535 (it was "starts with a digit", and every numeric address starts with one: "192.168.1.2/32" was read as the source port 192 and
+  the rule came out as another one); `portmap add` says that nothing is forwarded when DS_HAS_NAPT is 0; one `%d` for a size_t.
+- portmap.c, esp32_nat_router.c, http_server.c: lwip/lwip_napt.h is replaced by ds_compat.h.
 - pcap_capture.c, pcap_ringbuf.c (no licence statement): `<arpa/inet.h>` is included (inet_ntoa had no prototype and its
   result, a pointer, was cut to an int on a 64-bit host); client_connected and capture_mode are atomic (the server task
   writes, the packet path reads); the size of the ring buffer is read under its mutex, the drop counter with atomic builtins;
@@ -62,8 +71,11 @@ by itself:
   makes lwip-dhcpd (kernel/rt-thread/components/net/lwip-dhcpd/dhcp_server_raw.c, under the same switch) bind the
   address of its own interface. kernel/.../lwip/port/lwipopts.h gets 4 more timeouts (MEMP_NUM_SYS_TIMEOUT) for the timers
   of the new server.
-Not in the build, not taken over yet: portmap.c (needs the NAT port-map interface of ESP's lwIP, which RT-Thread's
-lwip-nat does not have), cmd_router, cmd_system, http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
+The console: with DATASERVER_NETKIT_UNLICENSED, cmd_router.c and portmap.c are built and "router <command>" runs the commands of
+esp32_nat_router (acl, syslog, pcap, dhcp_reserve, portmap, client_stats, show, set_hostname and the rest); scan, the Wi-Fi
+uplink, the antenna, the SSH console and the ESP web UI answer "not supported", and a port map is stored but nothing forwards it
+(the lwIP of this SDK has no NAT engine).
+Not in the build, not taken over yet: cmd_system, http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
 led_strip_status, vpn_manager, esp32_nat_router.c.
 
 ## Licence

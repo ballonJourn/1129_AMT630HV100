@@ -4,7 +4,12 @@
 #include <string.h>
 #include "dataserver.h"
 #ifdef DATASERVER_NETKIT
+#include <pthread.h>
 #include "ds_compat.h"
+#include "ds_console.h"
+#ifdef DATASERVER_NETKIT_UNLICENSED
+#include "cmd_router.h"
+#endif
 #endif
 #ifdef DATASERVER_HTTP
 #include <lwip/ip_addr.h>
@@ -476,5 +481,66 @@ static int dataserver(int argc, char **argv)
     return 0;
 }
 MSH_CMD_EXPORT(dataserver, dataServer status/start (stats port, file server if built));
+
+#ifdef DATASERVER_NETKIT
+/* "router <command> ...": the console commands of esp32_nat_router (acl, syslog, pcap, dhcp_reserve, portmap, show ...).
+ * msh of this SDK cannot take a command while the program runs and has only 8 KB of stack, 80 characters a line and 10 words:
+ * the commands register in a table (ds_console.c) and are run here, in a thread with a stack of their own. */
+typedef struct
+{
+    int argc;
+    char **argv;
+    int rc;
+} router_job_t;
+
+static void *router_thread(void *arg)
+{
+    router_job_t *j = (router_job_t *)arg;
+
+    j->rc = ds_console_exec(j->argc, j->argv);
+    return NULL;
+}
+
+static int router_cmd(int argc, char **argv)
+{
+    static int ready;
+    router_job_t job;
+    pthread_t t;
+    pthread_attr_t attr;
+
+    if (!ready)
+    {
+        ready = 1;
+#ifdef DATASERVER_NETKIT_UNLICENSED
+        register_router();
+#endif
+    }
+    if (argc < 2 || strcmp(argv[1], "help") == 0)
+    {
+        if (ds_console_count() == 0)
+            rt_kprintf("router: no commands in this image (DATASERVER_NETKIT_UNLICENSED is off)\n");
+        else
+        {
+            rt_kprintf("usage: router <command> [arguments]   (router help <command>)\n");
+            ds_console_help(argc > 2 ? argv[2] : NULL);
+        }
+        return 0;
+    }
+    job.argc = argc - 1;
+    job.argv = argv + 1;
+    job.rc = -1;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 16384);
+    if (pthread_create(&t, &attr, router_thread, &job) == 0)
+        pthread_join(t, NULL);
+    else
+        job.rc = ds_console_exec(job.argc, job.argv); /* no thread: on the stack of msh, as it is */
+    pthread_attr_destroy(&attr);
+    if (job.rc == -1)
+        rt_kprintf("router: no command \"%s\" (router help)\n", argv[1]);
+    return job.rc;
+}
+MSH_CMD_EXPORT_ALIAS(router_cmd, router, console commands of the gateway modules: router help);
+#endif
 
 #endif

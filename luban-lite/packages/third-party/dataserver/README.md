@@ -45,10 +45,41 @@ relays it, in the local network, with nothing stored and no internet.**
 For a product build switch `DATASERVER_RELAY_AUTH` on and give `DATASERVER_RELAY_UPLOAD_MAX_KB` the size of the
 largest firmware file.
 
+## Modules of esp32_nat_router
+
+`src/` also holds every source file of [martin-ger/esp32_nat_router](https://github.com/martin-ger/esp32_nat_router) (commit 8613133),
+moved in with `mv` and adapted one module at a time; `PROVENANCE.md` says where each file comes from, what was changed in
+it and, file by file, what licence it states about itself. **34 of the 52 files state none: they may be read and tried, not
+shipped, and not pushed to a public repository, until their author has said yes.** That is why Kconfig has three switches:
+
+| Switch | Default | What it builds |
+|---|---|---|
+| `DATASERVER_NETKIT` | on | the layer that stands in for ESP-IDF (`ds_compat`: FreeRTOS on pthreads, NVS in the file `/temp/nvs.dat`, the log hook, random numbers from the TRNG), `ds_router_state`, the DHCP server (`dhcpserver.c`, Apache-2.0), the syslog client (MIT), argtable and the console table |
+| `DATASERVER_NETKIT_UNLICENSED` | off | firewall (ACL), packet capture (Wireshark on TCP 19000), fixed DHCP addresses, the hooks on the hotspot interface, port-map table, and the console commands. Needs mbedtls |
+| `DATASERVER_E0_DHCP` | off | a DHCP server on the cable side: a PC gets an address from a pool (`.100`-`.150` of a /24 by default) and, in option 121, the route to the hotspot network through the board, no default gateway and no DNS. Makes `lwip-dhcpd` (the server of the hotspot) bind the address of its own interface, because lwIP does not let two servers have port 67 when one is bound to all addresses |
+
+**Console.** msh of this SDK cannot take a command while the program runs, so the commands of the router console are run by
+one msh command: `router <command> ...` (`router help`, `router help acl`). With the switch on: `acl`, `syslog`, `pcap`,
+`dhcp_reserve`, `portmap`, `client_stats`, `show`, `set_hostname`, `set_ttl`, `version`, `heap`, `restart`, `factory_reset`
+(erases the settings), `log_level` (a real filter, global and per tag) and the other `set_*` commands. msh gives a line
+80 characters and 10 words. The settings are read from the store at boot (`ds_router_boot`), the hooks and the syslog
+server are put on when the hotspot interface has an address.
+
+**What is not there** and says so when asked: `scan`, a Wi-Fi uplink, the antenna switch, the SSH console, the web UI of the
+router, VPN, MQTT, OLED, LED strip, sleep modes, ESP's ping. **Port maps are stored and listed, and nothing forwards them**: the
+lwIP of this SDK has no NAT engine (`portmap add` says so). The `acl` command of the original read a numeric
+destination address as a source port when no source port was given; that is fixed.
+
+**State.** Built and tested on the host against the core of the lwIP of this SDK (`make -C src/host test_dhcps test_netkit
+test_syslog test_pcap test_console test_router`, or `python3 src/tests/test_netkit.py`; all clean under AddressSanitizer,
+UBSan and ThreadSanitizer). Compiled for the board with the real commands of the SDK (rv64, `scons --verbose` on the D211
+defconfig with the three switches on). **None of it has run on the board.**
+
 ## Tests
 
-`python3 src/tests/test_dataserver.py` (106 tests: the relay against a fake module and against `adas-sim.js`, zones,
-login, uploads, hotspot, log, statistics, hardware random number reader against a stand-in engine), and
+`python3 src/tests/test_dataserver.py` (128 tests: the relay against a fake module and against `adas-sim.js`, zones,
+login, uploads with their SHA-256 and commit, the TCP relay with its door, zone and limits, hotspot, log, statistics, hardware random
+number reader against a stand-in engine), `src/tests/test_netkit.py` (the modules of esp32_nat_router, see above) and
 `src/tests/test_dashboard.py`, `src/tests/test_dsstat.py`, `src/tests/test_wlan_channel.py`. They need `gcc`, `make`, Python 3
 and Node.js. The code has also been run under AddressSanitizer and UBSan (with a 256 KB worker stack: with the
 production 64 KB the sanitizer's own stack frames overflow).
@@ -235,6 +266,24 @@ on the hotspot has no IP path to the module: it can reach the board and nothing 
   subnet gets `/adas/` and a redirect from `/` to it, and 403 on everything else, the WebSocket and the
   statistics port (9001) included; a client in neither gets 403. The subnets are the Ethernet address and mask of
   the boot settings and the fixed hotspot subnet. If they cannot be read, every route is closed.
+
+* **Checked upload and commit** (`CONFIG_DATASERVER_RELAY_UPLOAD_HASH`, on by default). An upload must carry
+  `X-Content-SHA256` (428 without it, 400 if it is not 64 hex digits). The board computes the SHA-256 of the bytes while it
+  passes them on and answers 422 if they differ; the module is told nothing before the bytes are known to be what the app
+  said. The last checked upload is kept in memory for 10 minutes and can be committed **once**:
+  `POST /adas/_upgrade/commit` with the same header and no body (login) is handed on to the module at
+  `CONFIG_DATASERVER_UPGRADE_COMMIT_PATH` (default `upgrade/commit`). If the module does not take it, the state stays
+  and the commit can be tried again. `GET /adas/_upgrade/status` (login) shows what a commit could refer to.
+  What the module does with the file, signature and rollback included, is its own matter.
+* **TCP relay** (not HTTP: Modbus/TCP and the like; `CONFIG_DATASERVER_TCP_RELAY_RULES`, empty = off). A rule
+  `"502>502,8000>8000"` (up to four) makes the board listen on the first port and connect to the module (the address of
+  the relay above) at the second, and pass the bytes both ways as they are, without looking into them and without storing
+  anything. Because it looks at nothing, three things stand in front of it: only the hotspot side is let in (everybody, if the
+  zones are off); the phone has to log in first, `POST /adas/_tcp/door` (digest login) opens the door for its address for
+  `..._DOOR_S` seconds (default 120) and a connection that finds it shut is closed at once, while one that is already
+  through stays; and there is a limit, `..._MAX` connections (default 4) and `..._IDLE_S` seconds without a byte (default
+  60). When one side closes, the other gets what is on its way and is shut for writing. `GET /adas/_tcp/status` (login) has
+  the rules, the limits and the counters. Rules that cannot be read leave the relay off.
 
 **On the bench** without the module: `node src/adas-sim.js FOLDER` on the PC behind the cable (Node.js 14 or
 newer, no packages) is a read-only stand-in that serves the whitelisted files of one folder and answers only the

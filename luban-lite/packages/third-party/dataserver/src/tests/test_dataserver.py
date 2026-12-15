@@ -2003,6 +2003,18 @@ class AdasRelayTest(unittest.TestCase):
         self.assertTrue(self.up_status(port)["verified"])
         self.assertEqual(self.up_status(port)["commits"], 0)
 
+    def test_a_phone_that_has_its_answer_never_meets_busy_on_the_next_request(self):
+        # the upload slot is given back before the answer is written: the commit, or the next upload,
+        # follows at once, whether the answer was good or bad
+        port = self.hotspot(extra=self.UP)
+        for i in range(25):
+            body = os.urandom(2000 + i)
+            h = hashlib.sha256(body).hexdigest()
+            self.assertEqual(self.put_hashed(port, "fw/q.bin", body)[0], 201, i)
+            self.assertEqual(self.commit(port, h)[0], 201, i)
+            self.assertEqual(self.put_hashed(port, "fw/q.bin", body, hashlib.sha256(b"no").hexdigest())[0], 422, i)
+            self.assertEqual(self.put_hashed(port, "upload-boom", body)[0], 502, i)
+
     def test_the_commit_path_on_the_module_can_be_set(self):
         port = self.hotspot(extra=self.UP + ["-J", "/fw/apply"])
         h = hashlib.sha256(b"q").hexdigest()

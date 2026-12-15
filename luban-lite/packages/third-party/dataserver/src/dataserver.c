@@ -2813,6 +2813,18 @@ static int http_h_adas_redirect(struct mg_connection *conn, void *cbdata)
     return 301;
 }
 
+/* The upload slot is given back before any answer goes to the phone: a phone that has its answer starts
+ * the next request at once (the commit follows the upload), and that must not meet "busy". */
+static void relay_upload_release(int *uploading)
+{
+    if (*uploading) {
+        pthread_mutex_lock(&g_relay_lock);
+        g_relay_uploading = 0;
+        pthread_mutex_unlock(&g_relay_lock);
+        *uploading = 0;
+    }
+}
+
 static int http_h_adas(struct mg_connection *conn, void *cbdata)
 {
     const struct mg_request_info *ri = mg_get_request_info(conn);
@@ -2905,11 +2917,13 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         cb = hb + RELAY_HEAD_MAX + 1;
     }
     if (mem == NULL || mem2 == NULL) {
+        relay_upload_release(&uploading);
         code = http_reply(conn, 503, "out of memory");
         goto done;
     }
     enc[0] = '/';
     if (relay_encode(path, enc + 1, RELAY_ENC - 1) < 0) {
+        relay_upload_release(&uploading);
         code = http_reply(conn, 400, "path too long");
         goto done;
     }
@@ -2933,6 +2947,7 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
     }
     fd = relay_connect(upload ? 60 : 15);
     if (fd < 0 || n <= 0 || n >= RELAY_REQ || relay_send_all(fd, req, (size_t)n) != 0) {
+        relay_upload_release(&uploading);
         code = http_reply(conn, 502, "ADAS module is not reachable");
         goto done;
     }
@@ -2943,6 +2958,7 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         if (hashed && !commit) {
             sc = (sha256_t *)malloc(sizeof(*sc));
             if (sc == NULL) {
+                relay_upload_release(&uploading);
                 code = http_reply(conn, 503, "out of memory");
                 goto done;
             }
@@ -2953,10 +2969,12 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
             int k = mg_read(conn, cb, (size_t)want);
 
             if (k <= 0) {
+                relay_upload_release(&uploading);
                 code = http_reply(conn, 400, "upload interrupted");
                 goto done;
             }
             if (relay_send_all(fd, cb, (size_t)k) != 0) {
+                relay_upload_release(&uploading);
                 code = http_reply(conn, 502, "ADAS module stopped reading");
                 goto done;
             }
@@ -2972,6 +2990,7 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
                 pthread_mutex_lock(&g_relay_lock);
                 g_up_bad++;
                 pthread_mutex_unlock(&g_relay_lock);
+                relay_upload_release(&uploading);
                 code = http_reply(conn, 422, "SHA-256 of the body is not the one announced: do not commit");
                 goto done;
             }
@@ -2981,11 +3000,13 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         int k;
 
         if (have + 1 >= RELAY_HEAD_MAX) {
+            relay_upload_release(&uploading);
             code = http_reply(conn, 502, "bad answer from the ADAS module");
             goto done;
         }
         k = (int)recv(fd, hb + have, RELAY_HEAD_MAX - 1 - have, 0);
         if (k <= 0) {
+            relay_upload_release(&uploading);
             code = http_reply(conn, 502, "ADAS module closed the connection");
             goto done;
         }
@@ -3001,11 +3022,13 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         }
     }
     if (strncmp(hb, "HTTP/1.", 7) != 0 || hb[8] != ' ') {
+        relay_upload_release(&uploading);
         code = http_reply(conn, 502, "bad answer from the ADAS module");
         goto done;
     }
     code = atoi(hb + 9);
     if (!relay_code_ok(code)) {
+        relay_upload_release(&uploading);
         code = http_reply(conn, 502, "ADAS module refused");
         goto done;
     }
@@ -3023,6 +3046,8 @@ static int http_h_adas(struct mg_connection *conn, void *cbdata)
         }
         pthread_mutex_unlock(&g_relay_lock);
     }
+    /* the module has answered: the next upload, or the commit, may start while the answer is passed on */
+    relay_upload_release(&uploading);
     /* our own header: only what the app needs, taken from the module's */
     off = (size_t)snprintf(out, RELAY_OUT, "HTTP/1.1 %d %s\r\n", code, relay_reason(code));
     pos = 0;

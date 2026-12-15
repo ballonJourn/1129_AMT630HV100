@@ -42,6 +42,10 @@ Changed in the files that were taken over:
   - the result of udp_bind is looked at and given back (a server whose port 67 was taken reported success and was deaf);
   - the default of LWIP_HOOK_DHCPS_POST_APPEND_OPTS calls ds_dhcps_post_opts (ds_dhcp.c).
 - dhcpserver.h: its include.
+- pcap_capture.c, pcap_ringbuf.c (no licence statement): `<arpa/inet.h>` is included (inet_ntoa had no prototype and its
+  result, a pointer, was cut to an int on a 64-bit host); client_connected and capture_mode are atomic (the server task
+  writes, the packet path reads); the size of the ring buffer is read under its mutex, the drop counter with atomic builtins;
+  two log lines print a size_t with %zu. Found by running them against a real client under TSAN.
 - syslog_client.c (MIT): the handle of the sender task is atomic (it was volatile, the only link between the sender that
   ends and stop_sender that then deletes the queue and the socket the sender last used; found by TSAN on the host).
 

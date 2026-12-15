@@ -68,5 +68,21 @@ class SyslogClientTest(unittest.TestCase):
         self.assertIn("FAILED: 0", r.stdout)
 
 
+class PacketCaptureTest(unittest.TestCase):
+    """The packet capture: a client on port 19000 gets a pcap stream; modes off, ACL monitor, everything; the snap
+    length; what happens when the client goes (test_pcap.c)."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "test_pcap"], stdout=subprocess.DEVNULL)
+
+    def test_a_wireshark_client_gets_the_packets(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, DS_NVS_FILE=os.path.join(d, "nvs.dat"))
+            r = subprocess.run([os.path.join(HOST, "test_pcap")], capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

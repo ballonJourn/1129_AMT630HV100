@@ -12,6 +12,8 @@
 #include <unistd.h>
 #include <errno.h>
 
+#include <arpa/inet.h>
+#include <stdatomic.h>
 #include "ds_compat.h"
 
 #include "pcap_capture.h"
@@ -52,8 +54,8 @@ typedef struct __attribute__((packed)) {
 } pcap_packet_header_t;
 
 // State
-static pcap_capture_mode_t capture_mode = PCAP_MODE_OFF;
-static bool client_connected = false;
+static _Atomic(pcap_capture_mode_t) capture_mode = PCAP_MODE_OFF; /* atomic: read by the packet path, set by the console */
+static atomic_bool client_connected = false; /* atomic: written by the server task, read by the packet path */
 static int client_socket = -1;
 static TaskHandle_t pcap_task_handle = NULL;
 static uint32_t captured_packets = 0;

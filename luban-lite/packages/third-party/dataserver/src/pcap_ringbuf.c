@@ -19,7 +19,7 @@ static size_t ringbuf_size = 0;
 static size_t ringbuf_head = 0;      // Write position
 static size_t ringbuf_tail = 0;      // Read position
 static size_t ringbuf_available = 0; // Bytes available to read
-static uint32_t dropped_packets = 0;
+static uint32_t dropped_packets = 0; /* touched with the atomic builtins: the hook counts drops without the mutex */
 static SemaphoreHandle_t ringbuf_mutex = NULL;
 static SemaphoreHandle_t data_ready_sem = NULL;
 
@@ -65,7 +65,7 @@ bool ringbuf_alloc(size_t size)
 
     ringbuf_data = malloc(size);
     if (ringbuf_data == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate ring buffer (%d bytes)", size);
+        ESP_LOGE(TAG, "Failed to allocate ring buffer (%zu bytes)", size);
         xSemaphoreGive(ringbuf_mutex);
         return false;
     }
@@ -74,14 +74,14 @@ bool ringbuf_alloc(size_t size)
     ringbuf_head = 0;
     ringbuf_tail = 0;
     ringbuf_available = 0;
-    dropped_packets = 0;
+    __atomic_store_n(&dropped_packets, 0, __ATOMIC_RELAXED);
 
     xSemaphoreGive(ringbuf_mutex);
 
     // Drain any stale semaphore signal
     xSemaphoreTake(data_ready_sem, 0);
 
-    ESP_LOGI(TAG, "Ring buffer allocated (%d bytes)", size);
+    ESP_LOGI(TAG, "Ring buffer allocated (%zu bytes)", size);
     return true;
 }
 
@@ -104,7 +104,7 @@ void ringbuf_free(void)
         ringbuf_head = 0;
         ringbuf_tail = 0;
         ringbuf_available = 0;
-        dropped_packets = 0;
+        __atomic_store_n(&dropped_packets, 0, __ATOMIC_RELAXED);
         ESP_LOGI(TAG, "Ring buffer freed");
     }
 
@@ -121,7 +121,7 @@ void ringbuf_reset(void)
     ringbuf_head = 0;
     ringbuf_tail = 0;
     ringbuf_available = 0;
-    dropped_packets = 0;
+    __atomic_store_n(&dropped_packets, 0, __ATOMIC_RELAXED);
     xSemaphoreGive(ringbuf_mutex);
 }
 
@@ -134,7 +134,7 @@ bool ringbuf_write(const uint8_t *data, size_t len)
     // Non-blocking take for ISR/hook context
     if (xSemaphoreTake(ringbuf_mutex, 0) != pdTRUE) {
         // Mutex busy, drop packet
-        dropped_packets++;
+        __atomic_fetch_add(&dropped_packets, 1, __ATOMIC_RELAXED);
         return false;
     }
 
@@ -147,7 +147,7 @@ bool ringbuf_write(const uint8_t *data, size_t len)
     size_t free_space = ringbuf_size - ringbuf_available;
     if (len > free_space) {
         // Not enough space, drop packet
-        dropped_packets++;
+        __atomic_fetch_add(&dropped_packets, 1, __ATOMIC_RELAXED);
         xSemaphoreGive(ringbuf_mutex);
         return false;
     }
@@ -295,15 +295,23 @@ size_t ringbuf_free_space(void)
 
 size_t ringbuf_total_size(void)
 {
-    return ringbuf_size;
+    size_t size;
+
+    if (ringbuf_mutex == NULL) {
+        return 0;
+    }
+    xSemaphoreTake(ringbuf_mutex, portMAX_DELAY);
+    size = ringbuf_size;
+    xSemaphoreGive(ringbuf_mutex);
+    return size;
 }
 
 uint32_t ringbuf_get_dropped_count(void)
 {
-    return dropped_packets;
+    return __atomic_load_n(&dropped_packets, __ATOMIC_RELAXED);
 }
 
 void ringbuf_reset_dropped_count(void)
 {
-    dropped_packets = 0;
+    __atomic_store_n(&dropped_packets, 0, __ATOMIC_RELAXED);
 }

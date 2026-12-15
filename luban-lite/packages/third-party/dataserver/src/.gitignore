@@ -6,3 +6,4 @@ host/dataserver_c_misalign
 host/test_dhcps
 host/test_netkit
 host/test_syslog
+host/test_pcap

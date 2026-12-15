@@ -51,11 +51,14 @@ test_netkit: ../tests/test_netkit.c $(NETKIT_SRC) $(LWIP_FILES) ../ds_compat.h
 test_syslog: ../tests/test_syslog.c ../syslog_client.c ../ds_compat.c ../ds_router_state.c ../ds_compat.h
 	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_syslog.c ../syslog_client.c ../ds_compat.c ../ds_router_state.c
 
+test_pcap: ../tests/test_pcap.c ../pcap_capture.c ../pcap_ringbuf.c ../ds_compat.c ../ds_router_state.c $(LWIP_FILES) ../ds_compat.h
+	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_pcap.c ../pcap_capture.c ../pcap_ringbuf.c ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c ../syslog_client.c $(LWIP_FILES)
+
 clean-server:
-	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit test_syslog civet.o civet_mis.o
+	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit test_syslog test_pcap civet.o civet_mis.o
 
 clean: clean-server
 	rm -f remoteClient
 	$(MAKE) -C $(UPSTREAM) clean
 
-.PHONY: all asan tsan clean clean-server test_dhcps test_netkit test_syslog
+.PHONY: all asan tsan clean clean-server test_dhcps test_netkit test_syslog test_pcap

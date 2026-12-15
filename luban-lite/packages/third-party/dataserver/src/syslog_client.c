@@ -30,13 +30,12 @@
 #include <errno.h>
 
 #include "ds_compat.h"
-#include "nvs_flash.h"
-#include "nvs.h"
-#include "lwip/sockets.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-#include "freertos/queue.h"
-#include "freertos/task.h"
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
 
 #include "syslog_client.h"
 #include "router_config.h"

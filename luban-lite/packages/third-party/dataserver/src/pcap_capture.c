@@ -12,10 +12,7 @@
 #include <unistd.h>
 #include <errno.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "ds_compat.h"
-#include "esp_timer.h"
 
 #include "pcap_capture.h"
 #include "pcap_ringbuf.h"

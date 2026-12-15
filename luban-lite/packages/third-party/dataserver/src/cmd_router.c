@@ -13,22 +13,15 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include "ds_compat.h"
-#include "esp_timer.h"
 #include "esp_console.h"
-#include "esp_system.h"
 #include "esp_sleep.h"
 #include "spi_flash_mmap.h"
 #include "driver/rtc_io.h"
 #include "driver/uart.h"
 #include "argtable3/argtable3.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "nvs.h"
-#include "esp_wifi.h"
 
 #include "lwip/ip4_addr.h"
 #include "lwip/netif.h"
-#include "esp_netif.h"
 #if !IP_NAPT
 #error "IP_NAPT must be defined"
 #endif
@@ -37,7 +30,6 @@
 #include "mbedtls/sha256.h"
 #include "esp_random.h"
 
-#include "driver/gpio.h"
 #include "soc/soc_caps.h"
 #if SOC_TEMP_SENSOR_SUPPORTED
 #include "driver/temperature_sensor.h"

@@ -6,7 +6,6 @@
 
 #include <string.h>
 #include "ds_compat.h"
-#include "nvs.h"
 #include "acl.h"
 #include "router_config.h"
 

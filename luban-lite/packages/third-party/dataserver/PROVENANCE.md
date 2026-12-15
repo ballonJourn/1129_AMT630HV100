@@ -16,12 +16,32 @@
 
 ## What was changed
 
-- In every file that had them: `esp_log.h`, `esp_err.h` and `sdkconfig.h` are replaced by `ds_compat.h` (new, not
-  from the repository); the sub-directory of an include path is taken off (`dhcpserver/`, `pages/`), because
-  the files are flat now.
-- dhcpserver.c: the timer of the leases is armed with DHCPS_COARSE_TIMER_SECS (it was lwIP's
-  DHCP_COARSE_TIMER_MSECS, 1 s in ESP-IDF's lwIP and 60 s in ours); `__wrap_` is taken off the names of the
-  functions (they replaced ESP-IDF's DHCP server by the linker option --wrap). dhcpserver.h: its include.
+New files, not from the repository, that make the files below run on RT-Thread:
+- ds_compat.h / ds_compat.c: what the files ask of ESP-IDF, on RT-Thread: the log macros (lines like ESP-IDF writes
+  them, with the hook esp_log_set_vprintf), the error codes, FreeRTOS on pthreads (tasks, mutexes, semaphores, queues),
+  NVS on a file (/temp/nvs.dat), esp_timer, esp_netif (w0 and e0 through netdev), the stations of the hotspot (from
+  the wlan framework), GPIO (from the pin driver).
+- ds_router_state.c: the global variables that esp32_nat_router.c keeps and the other modules read, and its settings
+  store (get/set_config_param_blob) on that NVS. All weak: the definitions of the real main program win.
+- ds_dhcp.h / ds_dhcp.c: the DHCP server of the cable side (e0): pool, no default gateway, no DNS, the route to the
+  hotspot network in option 121 (RFC 3442).
+
+Changed in the files that were taken over:
+- In every file that had them: `esp_log.h`, `esp_err.h`, `sdkconfig.h`, `freertos/*`, `nvs*.h`, `esp_timer.h`,
+  `esp_system.h`, `esp_netif.h`, `esp_wifi.h`, `driver/gpio.h` are replaced by `ds_compat.h`; the sub-directory of an
+  include path is taken off (`dhcpserver/`, `pages/`), because the files are flat now.
+- syslog_client.c, http_server.c: `lwip/sockets.h` is replaced by the socket headers of the C library, as the rest of
+  the gateway has it (the two clash on the host, and the SAL of RT-Thread gives the standard ones).
+- dhcpserver.c (Apache-2.0; the changes are also written at its top):
+  - the timer of the leases is armed with DHCPS_COARSE_TIMER_SECS (it was lwIP's DHCP_COARSE_TIMER_MSECS: 1 s in
+    ESP-IDF's lwIP, 60 s in ours, so leases would have run 60 times too long);
+  - `__wrap_` is off the names of the functions (the linker option --wrap put them in place of ESP-IDF's server);
+  - everything is given back with mem_free (it is taken with mem_calloc; with MEM_LIBC_MALLOC off, as in the lwipopts.h
+    of the board, free() corrupts the heap);
+  - the callback for a new lease is only called when one is set (it went to address 0 with every acknowledgement);
+  - the result of udp_bind is looked at and given back (a server whose port 67 was taken reported success and was deaf);
+  - the default of LWIP_HOOK_DHCPS_POST_APPEND_OPTS calls ds_dhcps_post_opts (ds_dhcp.c).
+- dhcpserver.h: its include.
 
 ## Licence
 

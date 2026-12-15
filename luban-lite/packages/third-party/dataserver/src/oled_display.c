@@ -13,14 +13,8 @@
 #include "oled_display.h"
 #include "font5x7.h"
 #include "ds_compat.h"
-#include "nvs.h"
-#include "nvs_flash.h"
 #include "driver/i2c_master.h"
-#include "driver/gpio.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "esp_netif_ip_addr.h"
-#include "esp_wifi.h"
 #include "lwip/ip4_addr.h"
 
 /* Extern router globals (avoid including router_globals.h to prevent circular deps) */

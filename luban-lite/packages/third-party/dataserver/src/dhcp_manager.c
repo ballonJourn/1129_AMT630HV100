@@ -7,10 +7,8 @@
 #include <string.h>
 #include <strings.h>
 #include "ds_compat.h"
-#include "nvs.h"
 #include "lwip/ip4_addr.h"
 #include "dhcpserver.h"
-#include "esp_wifi.h"
 #include "router_config.h"
 #include "dhcp_reservations.h"
 #include "wifi_config.h"

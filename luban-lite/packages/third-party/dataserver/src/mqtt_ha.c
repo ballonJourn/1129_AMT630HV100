@@ -16,12 +16,8 @@
 
 #include "mqtt_ha.h"
 #include "mqtt_client.h"
-#include "esp_timer.h"
-#include "esp_wifi.h"
-#include "esp_system.h"
 #include "esp_console.h"
 #include "argtable3/argtable3.h"
-#include "nvs.h"
 
 #include "esp_netif_ip_addr.h"
 #include "router_config.h"

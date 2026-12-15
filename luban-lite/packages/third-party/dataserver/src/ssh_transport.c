@@ -12,11 +12,8 @@
 #include <errno.h>
 #include <sys/socket.h>
 
-#include "freertos/FreeRTOS.h"
 #include "ds_compat.h"
 #include "esp_random.h"
-#include "esp_timer.h"
-#include "nvs.h"
 #include "lwip/sockets.h"
 
 #include "mbedtls/ecp.h"

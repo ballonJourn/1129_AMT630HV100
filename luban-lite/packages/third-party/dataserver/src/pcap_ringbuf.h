@@ -9,7 +9,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "freertos/FreeRTOS.h"
+#include "ds_compat.h"
 
 #ifdef __cplusplus
 extern "C" {

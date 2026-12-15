@@ -17,12 +17,9 @@
 #include <inttypes.h>
 #include <time.h>
 #include <pthread.h>
-#include "esp_system.h"
 #include "ds_compat.h"
-#include "esp_timer.h"
 #include "esp_console.h"
 #include "esp_vfs_dev.h"
-#include "driver/gpio.h"
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "driver/usb_serial_jtag.h"
@@ -34,12 +31,9 @@
 #else
 #include "esp_partition.h"
 #endif
-#include "nvs.h"
-#include "nvs_flash.h"
 #include "esp_ota_ops.h"
 
 #include "freertos/event_groups.h"
-#include "esp_wifi.h"
 #if !CONFIG_ETH_UPLINK
 #include "esp_eap_client.h"
 #endif
@@ -65,7 +59,6 @@
 
 #include "router_globals.h"
 #include "lwip/ip_addr.h"
-#include "esp_netif.h"
 #include "client_stats.h"
 #include "pcap_capture.h"
 #include "remote_console.h"

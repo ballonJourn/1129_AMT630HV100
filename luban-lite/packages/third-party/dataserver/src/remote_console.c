@@ -15,14 +15,8 @@
 #include <unistd.h>
 #include <errno.h>
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
 #include "ds_compat.h"
-#include "esp_timer.h"
 #include "esp_console.h"
-#include "nvs_flash.h"
-#include "nvs.h"
 #include "lwip/sockets.h"
 #include "lwip/ip4_addr.h"
 #include "mbedtls/platform_util.h"

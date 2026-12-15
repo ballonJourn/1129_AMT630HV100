@@ -25,11 +25,9 @@ static volatile bool factory_reset_flag = false;
  * ====================================================================== */
 #if CONFIG_IDF_TARGET_ESP32C5
 
-#include "driver/gpio.h"
 #include "soc/gpio_reg.h"
 #include "esp_cpu.h"
 #include "esp_rom_sys.h"
-#include "freertos/FreeRTOS.h"
 
 /* Timing in CPU cycles, derived from the configured CPU frequency. */
 #define WS2812_NS_TO_CYCLES(ns) ((ns) * CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ / 1000)

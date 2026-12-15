@@ -6,10 +6,8 @@
 
 #include <string.h>
 #include "ds_compat.h"
-#include "nvs.h"
 #include "lwip/lwip_napt.h"
 #include "lwip/ip4_addr.h"
-#include "esp_netif.h"
 #include "router_config.h"
 #include "portmap.h"
 #include "vpn_config.h"

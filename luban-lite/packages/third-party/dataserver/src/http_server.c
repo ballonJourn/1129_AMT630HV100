@@ -13,28 +13,24 @@
  */
 #include <stdlib.h>
 #include <string.h>
-#include "driver/gpio.h"
-#include "esp_netif.h"
 #include "lwip/ip_addr.h"
 #include "lwip/inet.h"
 
-#include <esp_wifi.h>
 #include <esp_event.h>
 #include "ds_compat.h"
-#include <esp_system.h>
-#include <esp_timer.h>
 #include <sys/param.h>
-#include "nvs_flash.h"
-#include "esp_netif.h"
 //#include "esp_eth.h"
 //#include "protocol_examples_common.h"
 
 #include <esp_http_server.h>
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 
 #include "lwip/lwip_napt.h"
-#include "lwip/sockets.h"
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
 
 #include "pages.h"
 #include "favicon_png.h"

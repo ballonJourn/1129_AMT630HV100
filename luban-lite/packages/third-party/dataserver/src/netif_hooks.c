@@ -9,10 +9,6 @@
 #include <string.h>
 #include <time.h>
 #include "ds_compat.h"
-#include "esp_timer.h"
-#include "esp_wifi.h"
-#include "esp_netif.h"
-#include "driver/gpio.h"
 #include "lwip/netif.h"
 #include "lwip/ip_addr.h"
 #include "lwip/pbuf.h"

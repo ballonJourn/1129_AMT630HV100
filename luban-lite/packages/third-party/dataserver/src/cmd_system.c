@@ -12,25 +12,18 @@
 #include <ctype.h>
 #include "ds_compat.h"
 #include "esp_console.h"
-#include "esp_system.h"
-#include "esp_wifi.h"
-#include "nvs.h"
 #include "router_config.h"
 #include "esp_sleep.h"
 #include "esp_flash.h"
 #include "esp_chip_info.h"
 #include "driver/rtc_io.h"
 #include "driver/uart.h"
-#include "driver/gpio.h"
 #include "argtable3/argtable3.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "cmd_system.h"
 #include "lwip/inet.h"
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
 #include "ping/ping_sock.h"
-#include "freertos/semphr.h"
 
 #ifdef CONFIG_FREERTOS_USE_STATS_FORMATTING_FUNCTIONS
 #define WITH_TASKS_INFO 1

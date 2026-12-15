@@ -7,9 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "ds_compat.h"
-#include "esp_netif.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include "lwip/ip4.h"
 #include "lwip/ip4_addr.h"
 #include "lwip/inet.h"
@@ -19,7 +16,6 @@
 #include "lwip/prot/udp.h"
 
 #include "acl.h"
-#include "esp_timer.h"
 
 /* Protocol numbers (from IANA) */
 #define IPPROTO_ICMP 1

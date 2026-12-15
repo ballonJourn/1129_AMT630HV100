@@ -9,8 +9,6 @@
 #include "ds_compat.h"
 #include "esp_wireguard.h"
 #include "esp_sntp.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "lwip/ip_addr.h"
 #include "vpn_config.h"
 #include "router_config.h"

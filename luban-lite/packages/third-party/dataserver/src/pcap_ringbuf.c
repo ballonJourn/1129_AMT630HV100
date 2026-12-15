@@ -6,8 +6,6 @@
 */
 
 #include <string.h>
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include "ds_compat.h"
 
 // Internal header for ring buffer

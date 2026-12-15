@@ -77,6 +77,23 @@ int64_t esp_timer_get_time(void); /* microseconds since start */
 void esp_restart(void);
 
 /* ---- the freertos headers, on pthreads; a tick is a millisecond ---- */
+/* the link names carry a prefix: this layer must not meet another FreeRTOS in the image (kernel/freertos and the
+ * FreeRTOS-Wrapper package of the SDK define the same names, for the builds that use them) */
+#define xSemaphoreCreateMutex ds_xSemaphoreCreateMutex
+#define xSemaphoreCreateBinary ds_xSemaphoreCreateBinary
+#define xSemaphoreTake ds_xSemaphoreTake
+#define xSemaphoreGive ds_xSemaphoreGive
+#define vSemaphoreDelete ds_vSemaphoreDelete
+#define xQueueCreate ds_xQueueCreate
+#define xQueueSend ds_xQueueSend
+#define xQueueReceive ds_xQueueReceive
+#define uxQueueMessagesWaiting ds_uxQueueMessagesWaiting
+#define vQueueDelete ds_vQueueDelete
+#define xTaskCreate ds_xTaskCreate
+#define vTaskDelete ds_vTaskDelete
+#define vTaskDelay ds_vTaskDelay
+#define xTaskGetTickCount ds_xTaskGetTickCount
+
 typedef int BaseType_t;
 typedef unsigned UBaseType_t;
 typedef uint32_t TickType_t;

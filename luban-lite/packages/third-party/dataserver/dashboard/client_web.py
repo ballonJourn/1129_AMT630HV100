@@ -7,7 +7,7 @@ from datetime import datetime
 from flask import Flask, jsonify, request, send_from_directory
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "rtthread"))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import remote_client
 
 DEFAULT_BOARD = os.environ.get("DATASERVER_HOST", "192.168.169.1")

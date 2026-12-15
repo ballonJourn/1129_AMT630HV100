@@ -1,11 +1,11 @@
 # D133 dataServer dashboard
 
 Web dashboard for pulling ADAS files off the D133 board over the dataServer
-protocol (NikosMav/System-Programming-3 wire format, see `../rtthread/dataserver.c`).
+protocol (NikosMav/System-Programming-3 wire format, see `../src/dataserver.c`).
 
 The Flask backend (polled at `/api/status`) comes from
 [MusadiqPasha/file_transfer](https://github.com/MusadiqPasha/file_transfer); the transfer
-underneath is replaced by `rtthread/remote_client.py`. The page is skinned with the design
+underneath is replaced by `src/remote_client.py`. The page is skinned with the design
 tokens, Outfit font and card/list/panel components of
 [Niko1221/Strata](https://github.com/Niko1221/Strata) (MIT, `web/LICENSE-Strata.txt`;
 font: SIL OFL, `web/fonts/OFL.txt`). Light and dark themes.
@@ -57,5 +57,5 @@ The protocol itself has no checksum. The SHA-256 is for comparing against
   the unmodified upstream TCP-upload demo. The D133 dashboard does not use
   them; they are kept for reference and can be deleted.
 - `d133_dashboard.png` was taken with headless Chromium against the host build of the
-  C server (`make -C ../rtthread/host`) behind a ~330 KB/s throttle, not against the board.
-- Tests: `python3 -m unittest discover -s ../rtthread/tests -v`
+  C server (`make -C ../src/host`) behind a ~330 KB/s throttle, not against the board.
+- Tests: `python3 -m unittest discover -s ../src/tests -v`

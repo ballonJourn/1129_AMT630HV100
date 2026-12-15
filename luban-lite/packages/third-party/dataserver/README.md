@@ -80,7 +80,7 @@ defconfig with the three switches on). **None of it has run on the board.**
 
 ## Port maps: TCP forwards
 
-A port map (`portmap add TCP 8080 192.168.169.5 80`, or `POST /api/router/portmap`) says: a connection to port 8080 of the board is for the client
+A port map (`portmap add TCP 8081 192.168.169.5 80`, or `POST /api/router/portmap`) says: a connection to port 8081 of the board is for the client
 `192.168.169.5` of the hotspot, port 80. The lwIP of this SDK has no NAT engine to do that, so **the gateway does it itself, for TCP**, the way it does
 the TCP relay of the ADAS module: it listens on the **address of e0** and, for each connection, connects to the client and passes the bytes on both
 ways as they are (a half-close is passed on too). Only the **Ethernet side** is let in (everybody if the zones are off); a connection from the hotspot is
@@ -91,6 +91,7 @@ a time through all the forwards; a connection that carries nothing is closed aft
 * The maps of the table are carried out when e0 has its address (`ds_router_uplink_up`, at the start of the relay on the board), so they are there
   again after a restart. A map whose port the board cannot listen on (taken, e0 without address) is stored and not forwarded: the list says `forwarded:false`.
 * **A UDP map is stored, listed and not forwarded**: there is no UDP forwarder.
+* The outside port must be free on the address of e0: the web server of the gateway itself is on 8080, so a map for 8080 is stored and not forwarded.
 * A map reaches a client of the hotspot from the cable: it is not a hole in the other direction, and nothing is opened on the hotspot side.
 
 ## JSON interface of the router modules: /api/router
@@ -109,7 +110,7 @@ such entry, 409 clash, 507 table full). What is changed is saved in the settings
 | `/api/router/syslog` | `enabled`, `server`, `port` | `{"enabled":true,"server":"192.168.1.5","port":514}` (port optional), `{"enabled":false}` | |
 | `/api/router/log` | level of all tags, `?tag=x` for one | `{"level":"debug"}` (saved) or `{"level":"error","tag":"gateway"}` (this run only); names or 0 to 5 | |
 | `/api/router/acl` | four lists (`to_esp`, `from_esp`, `to_ap`, `from_ap`) with rules (index, proto, src, sport, dst, dport, action, monitor, hits) and counters | `{"list":"to_ap","proto":"TCP","src":"192.168.169.0/24","dst":"192.168.1.2/32","dport":80,"action":"deny"}` -> 201 with the index. `proto` IP, ICMP, TCP, UDP; `src`/`dst` any, an address, address/mask or the name of a fixed address; ports only for TCP and UDP, 0 = any; `action` allow, deny, allow_monitor, deny_monitor | `?list=to_ap&index=2` (the numbers above it move up), `?list=to_ap&all=1` |
-| `/api/router/portmap` | `forwarding` (`tcp` true: the gateway forwards TCP; `udp` false), maps, each with `forwarded` and the connections taken and turned away | `{"proto":"TCP","ext_port":8080,"int_ip":"192.168.169.5","int_port":80}` -> 201 `{"stored":true,"forwarded":true}` (false: UDP, or e0 has no address yet, or the port is taken); the address must lie in the hotspot network | `?proto=TCP&ext_port=8080`, `?all=1` |
+| `/api/router/portmap` | `forwarding` (`tcp` true: the gateway forwards TCP; `udp` false), maps, each with `forwarded` and the connections taken and turned away | `{"proto":"TCP","ext_port":8081,"int_ip":"192.168.169.5","int_port":80}` -> 201 `{"stored":true,"forwarded":true}` (false: UDP, or e0 has no address yet, or the port is taken); the address must lie in the hotspot network | `?proto=TCP&ext_port=8081`, `?all=1` |
 | `/api/router/dhcp` | known-clients-only, leases of the gateway's own DHCP server (e0), fixed addresses | `{"known_only":true}` | |
 | `/api/router/dhcp/reservations` | fixed addresses (`ip` null and `blocked` true for a client that may not join) | `{"mac":"aa:bb:cc:dd:ee:01","ip":"192.168.169.50","name":"dashcam"}` -> 201, or 200 if the MAC was there; `{"mac":...,"blocked":true}`; the address must lie in the hotspot network and not be kept for another MAC | `?mac=aa:bb:cc:dd:ee:01` |
 | `/api/router/pcap` | mode, snap length, client connected, counters, buffer | `{"mode":"off\|acl\|promisc","snaplen":128}`, either one or both (a refused request changes nothing) | |

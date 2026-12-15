@@ -2579,8 +2579,7 @@ static int relay_range_ok(const char *r)
 
 static int relay_code_ok(int c)
 {
-    return c == 200 || c == 201 || c == 202 || c == 204 || c == 206 || c == 301 || c == 304 || c == 400 || c == 404 ||
-           c == 409 || c == 413 || c == 415 || c == 416 || c == 422;
+    return DATASERVER_ADAS_STATUS_OK(c);
 }
 
 static int relay_ct_ok(const char *v)

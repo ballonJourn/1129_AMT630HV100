@@ -5,8 +5,8 @@
             "spl":        { "size": "1m" },
             "env":        { "size": "256k" },
             "env_r":      { "size": "256k" },
-            "os":         { "size": "4m" },
-            "os_r":       { "size": "4m" },
+            "os":         { "size": "6m" },
+            "os_r":       { "size": "6m" },
             "rodata":     { "size": "12m" },
             "rodata_r":   { "size": "12m" },
             "data": {

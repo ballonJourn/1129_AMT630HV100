@@ -9,6 +9,8 @@
 #include "vpn_config.h"
 #include "led_strip_status.h"
 #include "dhcp_reservations.h"
+#include "portmap.h"
+#include "remote_console.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +24,7 @@ extern void init_ap_netif_hooks(void) __attribute__((weak));
 #define DS_PARAM_NAMESPACE "esp32_nat"
 
 /* ---- wifi_config.h ---- */
-static char ds_default_hostname[] = "d211-adas";
-WEAK char *hostname = ds_default_hostname; /* the name in the header of a syslog line; the main program sets its own */
+WEAK char *hostname; /* NULL or a string on the heap: set_hostname frees the old one */
 WEAK bool ap_connect;          /* the hotspot is up and has clients to serve: set by whoever starts it */
 WEAK uint16_t connect_count;  /* clients of the hotspot; netif_hooks.c counts them (resync_connect_count) */
 WEAK uint32_t my_ap_ip;        /* the address of the hotspot, as lwIP holds it (network byte order) */
@@ -72,6 +73,140 @@ int ds_router_ap_up(void)
     if (init_ap_netif_hooks != NULL)
         init_ap_netif_hooks();
     return 0;
+}
+
+/* ---- the Wi-Fi settings of the main program that the console shows and sets. There is no Wi-Fi uplink and no antenna switch
+ * on this board; the hotspot is started by the SDK's own commands, so what is kept here is only what "show" prints. ---- */
+WEAK char wifi_country_code[3];
+WEAK char *ap_dns;
+WEAK uint8_t ap_authmode;
+WEAK int32_t eap_method;
+WEAK int32_t ttls_phase2;
+WEAK int32_t use_cert_bundle;
+WEAK int32_t disable_time_check;
+WEAK bool ap_disabled;
+WEAK int antenna_gpio = -1;
+WEAK int antenna_en_gpio = -1;
+WEAK uint8_t antenna_state;
+WEAK uint16_t reconnect_watchdog_s;
+WEAK bool wifi_scan_active;
+WEAK uint8_t ap_ssid_hidden;
+WEAK uint8_t ap_nat_enabled;
+WEAK uint32_t my_ip;
+
+WEAK void ap_set_enabled(bool enabled)
+{
+    ESP_LOGE("ap", "the hotspot of this board is not started or stopped from here (wanted: %s)", enabled ? "on" : "off");
+}
+
+WEAK esp_err_t antenna_switch_set(int gpio, int state, int en_gpio)
+{
+    (void)gpio;
+    (void)state;
+    (void)en_gpio;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+/* ---- the table of port maps (portmap.c fills and saves it; nothing forwards, see ip_portmap_add) ---- */
+WEAK struct portmap_table_entry portmap_tab[IP_PORTMAP_MAX];
+
+/* ---- no WireGuard: the rest of the settings of vpn_config.h ---- */
+WEAK char *vpn_private_key;
+WEAK char *vpn_public_key;
+WEAK char *vpn_preshared_key;
+WEAK char *vpn_endpoint;
+WEAK char *vpn_address;
+WEAK char *vpn_netmask;
+WEAK int32_t vpn_port = 51820;
+WEAK int32_t vpn_mtu = 1280;
+WEAK int32_t vpn_keepalive;
+WEAK bool vpn_connected;
+WEAK uint32_t vpn_tunnel_ip;
+
+/* ---- the web UI of esp32_nat_router is not here: the gateway has its own, behind the zones of dataserver.c ---- */
+WEAK uint8_t web_ui_get_bind(void)
+{
+    return 0;
+}
+
+WEAK void web_ui_set_bind(uint8_t bind)
+{
+    (void)bind;
+    ESP_LOGE("web_ui", "the web UI of this board follows the zones of the gateway (DATASERVER_HTTP_ACL), not this setting");
+}
+
+/* ---- the SSH console is not taken over yet: every call says so ---- */
+WEAK esp_err_t remote_console_init(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_enable(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_disable(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_set_port(uint16_t port)
+{
+    (void)port;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_set_bind(uint8_t bind)
+{
+    (void)bind;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_set_timeout(uint32_t timeout_sec)
+{
+    (void)timeout_sec;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_kick(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_get_config(remote_console_config_t *config)
+{
+    if (config != NULL)
+        memset(config, 0, sizeof(*config));
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK esp_err_t remote_console_get_status(remote_console_status_t *status)
+{
+    if (status != NULL)
+        memset(status, 0, sizeof(*status));
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+WEAK void remote_console_get_hostkey_fingerprint(char *out, size_t out_len)
+{
+    if (out != NULL && out_len > 0)
+        out[0] = '\0';
+}
+
+WEAK bool remote_console_is_enabled(void)
+{
+    return false;
+}
+
+WEAK bool remote_console_session_active(void)
+{
+    return false;
+}
+
+WEAK bool remote_console_is_capturing(void)
+{
+    return false;
 }
 
 /* ---- the LED strip is not on this board ---- */

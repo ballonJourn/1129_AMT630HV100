@@ -11,6 +11,7 @@
 #define DS_COMPAT_H
 
 #include <assert.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -175,6 +176,111 @@ esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t *list);
 
 typedef int gpio_num_t;
 esp_err_t gpio_set_level(gpio_num_t pin, uint32_t level);
+
+/* ---- esp_random.h: true random numbers or none. On the board they come from the chip's TRNG (trng.c, with its health
+ * check); without one the program stops, it does not make do with something weaker: the bytes are salts and keys. ---- */
+void esp_fill_random(void *buf, size_t len);
+uint32_t esp_random(void);
+
+/* ---- soc/soc_caps.h: what the chip of an ESP32 has and this one does not ---- */
+#define SOC_TEMP_SENSOR_SUPPORTED 0
+
+/* ---- esp_ota_ops.h, esp_app_desc.h: what "show ota" asks. There are no OTA partitions of ESP-IDF here (the upgrade goes
+ * through /adas/_upgrade/... of the gateway), so no partition is ever given; the description of the program is. ---- */
+typedef struct {
+    const char *label;
+    uint32_t address;
+    uint32_t size;
+} esp_partition_t;
+typedef struct {
+    char version[32];
+    char date[16];
+    char time[16];
+    char idf_ver[32];
+} esp_app_desc_t;
+typedef enum {
+    ESP_OTA_IMG_NEW = 0,
+    ESP_OTA_IMG_PENDING_VERIFY = 1,
+    ESP_OTA_IMG_VALID = 2,
+    ESP_OTA_IMG_INVALID = 3,
+    ESP_OTA_IMG_ABORTED = 4,
+    ESP_OTA_IMG_UNDEFINED = -1
+} esp_ota_img_states_t;
+const esp_partition_t *esp_ota_get_running_partition(void);
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *start);
+const esp_partition_t *esp_ota_get_last_invalid_partition(void);
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *state);
+const esp_app_desc_t *esp_app_get_description(void);
+
+/* ---- FreeRTOS critical sections of the ESP32: a mutex here ---- */
+typedef struct {
+    pthread_mutex_t m;
+} portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED {PTHREAD_MUTEX_INITIALIZER}
+#define portENTER_CRITICAL(mux) pthread_mutex_lock(&(mux)->m)
+#define portEXIT_CRITICAL(mux) pthread_mutex_unlock(&(mux)->m)
+
+#define GPIO_NUM_MAX 64
+
+/* ---- lwip/lwip_napt.h: the NAT and the port maps of ESP's lwIP. The lwIP of this SDK has no such engine: the table of
+ * port maps is kept and saved, nothing is forwarded, and every call says so in the log. ---- */
+#define IP_PORTMAP_MAX 32
+#define DS_HAS_NAPT 0 /* 1 when the image has a NAT engine that forwards what ip_portmap_add is given */
+uint8_t ip_portmap_add(uint8_t proto, uint32_t maddr, uint16_t mport, uint32_t daddr, uint16_t dport); /* 0: not done */
+uint8_t ip_portmap_remove(uint8_t proto, uint16_t mport);
+void ip_napt_enable(uint32_t addr, int enable);
+
+/* ---- esp_wifi.h, the part for a station: this product has a hotspot and no uplink ---- */
+typedef enum { WIFI_MODE_NULL = 0, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA } wifi_mode_t;
+typedef enum {
+    WIFI_AUTH_OPEN = 0,
+    WIFI_AUTH_WEP,
+    WIFI_AUTH_WPA_PSK,
+    WIFI_AUTH_WPA2_PSK,
+    WIFI_AUTH_WPA_WPA2_PSK,
+    WIFI_AUTH_WPA2_ENTERPRISE,
+    WIFI_AUTH_WPA3_PSK,
+    WIFI_AUTH_WPA2_WPA3_PSK
+} wifi_auth_mode_t;
+typedef enum { WIFI_SCAN_TYPE_ACTIVE = 0, WIFI_SCAN_TYPE_PASSIVE } wifi_scan_type_t;
+typedef struct {
+    uint8_t bssid[6];
+    uint8_t ssid[33];
+    uint8_t primary;
+    int8_t rssi;
+    wifi_auth_mode_t authmode;
+} wifi_ap_record_t;
+typedef struct {
+    uint8_t *ssid;
+    uint8_t *bssid;
+    uint8_t channel;
+    bool show_hidden;
+    wifi_scan_type_t scan_type;
+} wifi_scan_config_t;
+esp_err_t esp_wifi_get_mode(wifi_mode_t *mode);                 /* WIFI_MODE_AP once the hotspot interface exists */
+esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap_info);  /* not supported */
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block); /* not supported */
+esp_err_t esp_wifi_scan_get_ap_num(uint16_t *number);           /* not supported */
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_records); /* not supported */
+esp_err_t esp_wifi_connect(void);                               /* not supported */
+esp_err_t esp_wifi_disconnect(void);                            /* not supported */
+esp_err_t esp_wifi_get_max_tx_power(int8_t *power);             /* not supported */
+esp_err_t esp_wifi_set_max_tx_power(int8_t power);              /* not supported */
+esp_err_t esp_wifi_set_country_code(const char *country, bool ieee80211d_enabled); /* not supported */
+
+/* ---- esp_system.h, esp_netif.h: the free heap, a function run inside the lwIP core, and the address parser ---- */
+uint32_t esp_get_free_heap_size(void); /* the heap of RT-Thread: total - used; 0 on the host */
+typedef esp_err_t (*esp_netif_callback_fn)(void *ctx);
+esp_err_t esp_netif_tcpip_exec(esp_netif_callback_fn fn, void *ctx); /* with the lock of the lwIP core held */
+uint32_t esp_ip4addr_aton(const char *addr); /* "a.b.c.d" as lwIP holds it (network byte order); 0xffffffff if it is none */
+
+/* what newlib keeps back under _POSIX_C_SOURCE=1 (the flags of the SDK) although its library has them: without these
+ * declarations a call is taken for a function that returns int, and on a 64-bit chip a pointer is cut in half */
+char *strdup(const char *s);
+int setenv(const char *name, const char *value, int overwrite);
+int unsetenv(const char *name);
+size_t ds_strlcpy(char *dst, const char *src, size_t size);
+#define strlcpy ds_strlcpy
 
 /* ---- the hotspot is up: what the main program of esp32_nat_router does when its access point has an address ---- */
 /* Takes the netif of the hotspot (w0), sets wifiAP, my_ap_ip and ap_connect, and puts the packet hooks on the netif when

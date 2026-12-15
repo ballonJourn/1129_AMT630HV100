@@ -7,3 +7,5 @@ host/test_dhcps
 host/test_netkit
 host/test_syslog
 host/test_pcap
+host/test_console
+host/test_router

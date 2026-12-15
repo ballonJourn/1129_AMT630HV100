@@ -6,7 +6,7 @@
 
 #include <string.h>
 #include "ds_compat.h"
-#include "lwip/lwip_napt.h"
+#include "ds_compat.h"
 #include "lwip/ip4_addr.h"
 #include "router_config.h"
 #include "portmap.h"

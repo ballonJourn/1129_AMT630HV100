@@ -18,14 +18,14 @@
 #include <time.h>
 #include <pthread.h>
 #include "ds_compat.h"
-#include "esp_console.h"
+#include "ds_console.h"
 #include "esp_vfs_dev.h"
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "linenoise/linenoise.h"
-#include "argtable3/argtable3.h"
+#include "ds_argtable.h"
 #if CONFIG_STORE_HISTORY
 #include "esp_vfs_fat.h"
 #else
@@ -55,7 +55,7 @@
 #if !IP_NAPT
 #error "IP_NAPT must be defined"
 #endif
-#include "lwip/lwip_napt.h"
+#include "ds_compat.h"
 
 #include "router_globals.h"
 #include "lwip/ip_addr.h"

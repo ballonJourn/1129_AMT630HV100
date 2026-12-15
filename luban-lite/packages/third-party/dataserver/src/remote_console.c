@@ -16,7 +16,7 @@
 #include <errno.h>
 
 #include "ds_compat.h"
-#include "esp_console.h"
+#include "ds_console.h"
 #include "lwip/sockets.h"
 #include "lwip/ip4_addr.h"
 #include "mbedtls/platform_util.h"

@@ -282,7 +282,7 @@ static int syslog_vprintf(const char *fmt, va_list args)
                         snprintf(timestamp, sizeof(timestamp), "Jan  1 00:00:00");
                     }
 
-                    const char *host = hostname;
+                    const char *host = hostname != NULL ? hostname : "d211-adas"; /* changed: NULL is possible here (set_hostname frees the old name), the name of the product then */
                     int severity = esp_level_to_syslog(level_char);
                     int priority = SYSLOG_FACILITY * 8 + severity;
 

@@ -54,11 +54,19 @@ test_syslog: ../tests/test_syslog.c ../syslog_client.c ../ds_compat.c ../ds_rout
 test_pcap: ../tests/test_pcap.c ../pcap_capture.c ../pcap_ringbuf.c ../ds_compat.c ../ds_router_state.c $(LWIP_FILES) ../ds_compat.h
 	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_pcap.c ../pcap_capture.c ../pcap_ringbuf.c ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c ../syslog_client.c $(LWIP_FILES)
 
+test_console: ../tests/test_console.c ../ds_argtable.c ../ds_console.c ../ds_compat.c ../ds_argtable.h ../ds_console.h ../ds_compat.h
+	$(CC) -O1 -g -std=gnu99 -Wall -Wextra -pthread -I.. -o $@ ../tests/test_console.c ../ds_argtable.c ../ds_console.c ../ds_compat.c
+
+ROUTER_SRC := ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../pcap_ringbuf.c ../pcap_capture.c ../syslog_client.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c ../ds_argtable.c ../ds_console.c ../cmd_router.c ../portmap.c
+MBEDTLS_DIR := ../../../mbedtls/mbedtls
+test_router: ../tests/test_router.c $(ROUTER_SRC) $(LWIP_FILES) ../ds_compat.h
+	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -I$(MBEDTLS_DIR)/include -o $@ ../tests/test_router.c $(ROUTER_SRC) $(MBEDTLS_DIR)/library/sha256.c $(MBEDTLS_DIR)/library/platform_util.c $(LWIP_FILES)
+
 clean-server:
-	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit test_syslog test_pcap civet.o civet_mis.o
+	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit test_syslog test_pcap test_console test_router civet.o civet_mis.o
 
 clean: clean-server
 	rm -f remoteClient
 	$(MAKE) -C $(UPSTREAM) clean
 
-.PHONY: all asan tsan clean clean-server test_dhcps test_netkit test_syslog test_pcap
+.PHONY: all asan tsan clean clean-server test_dhcps test_netkit test_syslog test_pcap test_console test_router

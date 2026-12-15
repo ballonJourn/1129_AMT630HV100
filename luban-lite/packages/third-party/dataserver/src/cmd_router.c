@@ -13,25 +13,16 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include "ds_compat.h"
-#include "esp_console.h"
-#include "esp_sleep.h"
-#include "spi_flash_mmap.h"
-#include "driver/rtc_io.h"
-#include "driver/uart.h"
-#include "argtable3/argtable3.h"
+#include "ds_console.h"
+#include "ds_argtable.h"
 
 #include "lwip/ip4_addr.h"
 #include "lwip/netif.h"
-#if !IP_NAPT
-#error "IP_NAPT must be defined"
-#endif
-#include "lwip/lwip_napt.h"
+/* changed for the gateway: no NAPT here (the check for IP_NAPT and lwip_napt.h are gone; nothing in this file calls it) */
 
 #include "mbedtls/sha256.h"
-#include "esp_random.h"
 
-#include "soc/soc_caps.h"
-#if SOC_TEMP_SENSOR_SUPPORTED
+#if SOC_TEMP_SENSOR_SUPPORTED /* ds_compat.h: 0, there is no such sensor behind this interface */
 #include "driver/temperature_sensor.h"
 #endif
 #include "router_globals.h"
@@ -44,8 +35,6 @@ extern uint8_t web_ui_get_bind(void);
 extern void    web_ui_set_bind(uint8_t bind);
 #include "syslog_client.h"
 #include "oled_display.h"
-#include "esp_ota_ops.h"
-#include "esp_app_desc.h"
 
 #ifdef CONFIG_FREERTOS_USE_STATS_FORMATTING_FUNCTIONS
 #define WITH_TASKS_INFO 1
@@ -254,7 +243,7 @@ esp_err_t get_config_param_blob(char* name, uint8_t** blob, size_t blob_len)
                 return ESP_ERR_NO_MEM;
             }
             err = nvs_get_blob(nvs, name, *blob, &len);
-            ESP_LOGI(TAG, "%s: %d", name, len);
+            ESP_LOGI(TAG, "%s: %zu", name, len);
         } else {
             /* Key missing (NVS_NOT_FOUND) is the common case for optional keys;
              * must still close the handle here or it leaks on every lookup —
@@ -1438,6 +1427,10 @@ int portmap(int argc, char **argv)
         }
 
         add_portmap(tcp_udp, ext_port, int_ip, int_port, iface);
+#if !DS_HAS_NAPT
+        /* changed for the gateway: the map is stored and listed, and nothing is forwarded: say so where it is typed */
+        printf("Note: this image has no NAT engine. The port map is stored and listed, nothing is forwarded.\n");
+#endif
     } else {
         del_portmap(tcp_udp, ext_port);
     }
@@ -3258,6 +3251,23 @@ static void acl_print_with_names(uint8_t acl_no)
 }
 
 /* 'acl' command implementation */
+/* changed for the gateway: a word is a port only when it is all digits and at most 65535. It was "starts with a digit", which
+ * is true of every numeric address: "192.168.1.2/32" was read as the source port 192 and the rule came out as another one. */
+static bool acl_token_is_port(const char *w)
+{
+    unsigned long v = 0;
+    size_t i;
+
+    if (w[0] == '\0' || strlen(w) > 5)
+        return false;
+    for (i = 0; w[i] != '\0'; i++) {
+        if (w[i] < '0' || w[i] > '9')
+            return false;
+        v = v * 10 + (unsigned long)(w[i] - '0');
+    }
+    return v <= 65535;
+}
+
 static int acl_cmd(int argc, char **argv)
 {
     if (argc < 2) {
@@ -3375,7 +3385,7 @@ static int acl_cmd(int argc, char **argv)
         if (strcmp(argv[arg_idx], "*") == 0 || strcmp(argv[arg_idx], "any") == 0) {
             s_port = 0;
             arg_idx++;
-        } else if (argv[arg_idx][0] >= '0' && argv[arg_idx][0] <= '9') {
+        } else if (acl_token_is_port(argv[arg_idx])) {
             s_port = atoi(argv[arg_idx]);
             arg_idx++;
         }
@@ -3398,7 +3408,7 @@ static int acl_cmd(int argc, char **argv)
         if (strcmp(argv[arg_idx], "*") == 0 || strcmp(argv[arg_idx], "any") == 0) {
             d_port = 0;
             arg_idx++;
-        } else if (argv[arg_idx][0] >= '0' && argv[arg_idx][0] <= '9') {
+        } else if (acl_token_is_port(argv[arg_idx])) {
             d_port = atoi(argv[arg_idx]);
             arg_idx++;
         }

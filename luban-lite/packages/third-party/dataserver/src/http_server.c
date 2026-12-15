@@ -24,7 +24,7 @@
 
 #include <esp_http_server.h>
 
-#include "lwip/lwip_napt.h"
+#include "ds_compat.h"
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>

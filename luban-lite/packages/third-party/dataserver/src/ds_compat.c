@@ -19,6 +19,10 @@
 #ifdef RT_USING_WIFI
 #include <wlan_mgnt.h>
 #endif
+#include <lwip/opt.h>
+#if LWIP_TCPIP_CORE_LOCKING
+#include <lwip/tcpip.h>
+#endif
 #define DS_PRINT rt_kprintf
 #else
 #define DS_PRINT printf
@@ -719,6 +723,266 @@ NVS_INT(u8, uint8_t, NT_U8)
 NVS_INT(u16, uint16_t, NT_U16)
 NVS_INT(u32, uint32_t, NT_U32)
 NVS_INT(i32, int32_t, NT_I32)
+
+/* ================================================================ small things of the C library of ESP-IDF */
+size_t ds_strlcpy(char *dst, const char *src, size_t size)
+{
+    size_t n = strlen(src);
+
+    if (size > 0) {
+        size_t c = n < size - 1 ? n : size - 1;
+
+        memcpy(dst, src, c);
+        dst[c] = '\0';
+    }
+    return n;
+}
+
+uint32_t esp_ip4addr_aton(const char *addr)
+{
+    unsigned v[4];
+    int i;
+    const char *p = addr;
+    uint8_t b[4];
+    uint32_t r;
+
+    if (addr == NULL)
+        return 0xffffffffu;
+    for (i = 0; i < 4; i++) {
+        char *end;
+        unsigned long x;
+
+        if (*p < '0' || *p > '9')
+            return 0xffffffffu;
+        x = strtoul(p, &end, 10);
+        if (end - p > 3 || x > 255)
+            return 0xffffffffu;
+        v[i] = (unsigned)x;
+        p = end;
+        if (i < 3) {
+            if (*p != '.')
+                return 0xffffffffu;
+            p++;
+        }
+    }
+    if (*p != '\0')
+        return 0xffffffffu;
+    for (i = 0; i < 4; i++)
+        b[i] = (uint8_t)v[i];
+    memcpy(&r, b, 4); /* the bytes in the order of the text: network byte order on any chip */
+    return r;
+}
+
+/* ================================================================ heap, lwIP core */
+uint32_t esp_get_free_heap_size(void)
+{
+#ifdef DATASERVER_RTTHREAD
+    rt_size_t total = 0, used = 0, max_used = 0;
+
+    rt_memory_info(&total, &used, &max_used);
+    return (uint32_t)(total > used ? total - used : 0);
+#else
+    return 0;
+#endif
+}
+
+esp_err_t esp_netif_tcpip_exec(esp_netif_callback_fn fn, void *ctx)
+{
+    esp_err_t r;
+
+    if (fn == NULL)
+        return ESP_ERR_INVALID_ARG;
+#if defined(DATASERVER_RTTHREAD) && LWIP_TCPIP_CORE_LOCKING
+    LOCK_TCPIP_CORE();
+    r = fn(ctx);
+    UNLOCK_TCPIP_CORE();
+#else
+    r = fn(ctx);
+#endif
+    return r;
+}
+
+/* ================================================================ NAPT and Wi-Fi of a station: not here */
+uint8_t ip_portmap_add(uint8_t proto, uint32_t maddr, uint16_t mport, uint32_t daddr, uint16_t dport)
+{
+    (void)proto;
+    (void)maddr;
+    (void)daddr;
+    (void)dport;
+    ESP_LOGE("napt", "port %u is not forwarded: the lwIP of this image has no NAT engine", (unsigned)mport);
+    return 0;
+}
+
+uint8_t ip_portmap_remove(uint8_t proto, uint16_t mport)
+{
+    (void)proto;
+    (void)mport;
+    return 0;
+}
+
+void ip_napt_enable(uint32_t addr, int enable)
+{
+    (void)addr;
+    if (enable)
+        ESP_LOGE("napt", "NAT is not on: the lwIP of this image has no NAT engine");
+}
+
+esp_err_t esp_wifi_get_mode(wifi_mode_t *mode)
+{
+    if (mode == NULL)
+        return ESP_ERR_INVALID_ARG;
+    *mode = esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("WIFI_AP_DEF")) != NULL ? WIFI_MODE_AP : WIFI_MODE_NULL;
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap_info)
+{
+    (void)ap_info;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block)
+{
+    (void)config;
+    (void)block;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_scan_get_ap_num(uint16_t *number)
+{
+    if (number != NULL)
+        *number = 0;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_records)
+{
+    (void)ap_records;
+    if (number != NULL)
+        *number = 0;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_connect(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_disconnect(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_get_max_tx_power(int8_t *power)
+{
+    (void)power;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_set_max_tx_power(int8_t power)
+{
+    (void)power;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t esp_wifi_set_country_code(const char *country, bool ieee80211d_enabled)
+{
+    (void)country;
+    (void)ieee80211d_enabled;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+/* ================================================================ random numbers */
+#if defined(DATASERVER_RTTHREAD) && defined(DATASERVER_TRNG)
+#include "trng.h"
+#endif
+
+/* 0 = the bytes are random. Always asks for 16 bytes or more: the health check of the TRNG wants that many. */
+static int random_bytes(unsigned char *out, size_t len)
+{
+#if defined(DATASERVER_RTTHREAD) && defined(DATASERVER_TRNG)
+    unsigned char block[32];
+
+    while (len > 0) {
+        size_t n = len < sizeof(block) ? len : sizeof(block);
+
+        if (ds_trng_read(block, sizeof(block)) != 0)
+            return -1;
+        memcpy(out, block, n);
+        out += n;
+        len -= n;
+    }
+    memset(block, 0, sizeof(block));
+    return 0;
+#elif defined(DATASERVER_RTTHREAD)
+    (void)out;
+    (void)len;
+    return -1; /* no TRNG built in: no random numbers */
+#else
+    FILE *f = fopen("/dev/urandom", "rb");
+    int ok;
+
+    if (f == NULL)
+        return -1;
+    ok = fread(out, 1, len, f) == len;
+    fclose(f);
+    return ok ? 0 : -1;
+#endif
+}
+
+void esp_fill_random(void *buf, size_t len)
+{
+    if (len > 0 && random_bytes((unsigned char *)buf, len) != 0) {
+        ESP_LOGE("random", "no true random numbers: stopping (salts and keys must not be made of anything weaker)");
+        abort();
+    }
+}
+
+uint32_t esp_random(void)
+{
+    uint32_t v;
+
+    esp_fill_random(&v, sizeof(v));
+    return v;
+}
+
+/* ================================================================ what "show ota" asks */
+const esp_partition_t *esp_ota_get_running_partition(void)
+{
+    return NULL;
+}
+
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *start)
+{
+    (void)start;
+    return NULL;
+}
+
+const esp_partition_t *esp_ota_get_last_invalid_partition(void)
+{
+    return NULL;
+}
+
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *state)
+{
+    (void)p;
+    if (state != NULL)
+        *state = ESP_OTA_IMG_UNDEFINED;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+const esp_app_desc_t *esp_app_get_description(void)
+{
+    static esp_app_desc_t d;
+
+    if (d.version[0] == '\0') {
+        snprintf(d.version, sizeof(d.version), "d211-adas gateway");
+        snprintf(d.date, sizeof(d.date), "%s", __DATE__);
+        snprintf(d.time, sizeof(d.time), "%s", __TIME__);
+        snprintf(d.idf_ver, sizeof(d.idf_ver), "RT-Thread");
+    }
+    return &d;
+}
 
 /* ================================================================ netif, stations, gpio */
 struct esp_netif_obj {

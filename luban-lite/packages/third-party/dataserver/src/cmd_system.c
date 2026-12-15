@@ -11,14 +11,14 @@
 #include <string.h>
 #include <ctype.h>
 #include "ds_compat.h"
-#include "esp_console.h"
+#include "ds_console.h"
 #include "router_config.h"
 #include "esp_sleep.h"
 #include "esp_flash.h"
 #include "esp_chip_info.h"
 #include "driver/rtc_io.h"
 #include "driver/uart.h"
-#include "argtable3/argtable3.h"
+#include "ds_argtable.h"
 #include "cmd_system.h"
 #include "lwip/inet.h"
 #include "lwip/netdb.h"

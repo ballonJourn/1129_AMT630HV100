@@ -16,8 +16,8 @@
 
 #include "mqtt_ha.h"
 #include "mqtt_client.h"
-#include "esp_console.h"
-#include "argtable3/argtable3.h"
+#include "ds_console.h"
+#include "ds_argtable.h"
 
 #include "esp_netif_ip_addr.h"
 #include "router_config.h"

@@ -11,6 +11,13 @@
  *  - the functions are called by their own names (dhcps_new, dhcps_start, ...). In the original they were
  *    __wrap_dhcps_*, put in place of the DHCP server of ESP-IDF's lwIP by the linker option --wrap; the
  *    lwIP of RT-Thread has none to replace.
+ *  - the callback for a new lease is only called when one has been set (the network layer of ESP-IDF always sets
+ *    it; nobody does here, and the call went to address 0 with every acknowledgement).
+ *  - everything is given back with mem_free: it is all taken with mem_calloc, and with the lwIP of this SDK
+ *    (MEM_LIBC_MALLOC off) that is the heap of lwIP, not the one of libc; free() on it corrupts the heap.
+ *  - dhcps_start looks at the result of udp_bind and gives it back (it was ignored: a server whose port 67 was
+ *    taken by another one reported success and never heard a request).
+ *  - the default of LWIP_HOOK_DHCPS_POST_APPEND_OPTS calls ds_dhcps_post_opts (ds_dhcp.c) instead of doing nothing.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +46,9 @@ static const char *TAG = "custom_dhcps";
 #endif
 
 #ifndef LWIP_HOOK_DHCPS_POST_APPEND_OPTS
-#define LWIP_HOOK_DHCPS_POST_APPEND_OPTS(netif, dhcps, state, pp_opts)
+/* ds_dhcp.c adds what the gateway wants to say besides the standard options (the classless route) */
+void ds_dhcps_post_opts(struct netif *netif, int state, u8_t **pp_opts);
+#define LWIP_HOOK_DHCPS_POST_APPEND_OPTS(netif, dhcps, state, pp_opts) ds_dhcps_post_opts((netif), (state), (pp_opts));
 #endif
 
 #define BOOTP_BROADCAST 0x8000
@@ -205,7 +214,7 @@ void dhcps_delete(dhcps_t *dhcps)
             dhcps->state = DHCPS_HANDLE_DELETE_PENDING;
         } else {
             // otherwise, we're free to delete the handle immediately
-            free(dhcps);
+            mem_free(dhcps);
         }
     }
 }
@@ -900,7 +909,7 @@ static void send_ack(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
     etharp_remove_static_entry(ip_2_ip4(&ip_temp));
 #endif
 
-    if (SendAck_err_t == ERR_OK) {
+    if (SendAck_err_t == ERR_OK && dhcps->dhcps_cb != NULL) {
         dhcps->dhcps_cb(dhcps->dhcps_cb_arg, m->yiaddr, m->chaddr);
     }
 
@@ -1195,12 +1204,12 @@ POOL_CHECK:
         if ((dhcps->client_address.addr > dhcps->dhcps_poll.end_ip.addr) || (ip4_addr_isany(&dhcps->client_address))) {
             if (pnode != NULL) {
                 node_remove_from_list(&dhcps->plist, pnode);
-                free(pnode);
+                mem_free(pnode);
                 pnode = NULL;
             }
 
             if (pdhcps_pool != NULL) {
-                free(pdhcps_pool);
+                mem_free(pdhcps_pool);
                 pdhcps_pool = NULL;
             }
 
@@ -1212,12 +1221,12 @@ POOL_CHECK:
         if (ret == DHCPS_STATE_RELEASE || ret == DHCPS_STATE_NAK || ret ==  DHCPS_STATE_DECLINE) {
             if (pnode != NULL) {
                 node_remove_from_list(&dhcps->plist, pnode);
-                free(pnode);
+                mem_free(pnode);
                 pnode = NULL;
             }
 
             if (pdhcps_pool != NULL) {
-                free(pdhcps_pool);
+                mem_free(pdhcps_pool);
                 pdhcps_pool = NULL;
             }
 
@@ -1370,7 +1379,7 @@ static void handle_dhcp(void *arg,
     DHCPS_LOG("dhcps: handle_dhcp-> pbuf_free(p)\n");
 #endif
     pbuf_free(p);
-    free(pmsg_dhcps);
+    mem_free(pmsg_dhcps);
     pmsg_dhcps = NULL;
 }
 
@@ -1459,6 +1468,8 @@ err_t dhcps_set_new_lease_cb(dhcps_t *dhcps, dhcps_cb_t cb, void* cb_arg)
 *******************************************************************************/
 err_t dhcps_start(dhcps_t *dhcps, struct netif *netif, ip4_addr_t ip)
 {
+    err_t bind_err;
+
     ESP_LOGI(TAG, "Starting DHCP server on %d.%d.%d.%d (custom implementation)",
              ip4_addr1_16(&ip), ip4_addr2_16(&ip), ip4_addr3_16(&ip), ip4_addr4_16(&ip));
     if (dhcps == NULL || netif == NULL) {
@@ -1486,7 +1497,14 @@ err_t dhcps_start(dhcps_t *dhcps, struct netif *netif, ip4_addr_t ip)
     dhcps->client_address_plus.addr = dhcps->dhcps_poll.start_ip.addr;
 
     udp_bind_netif(dhcps->dhcps_pcb, dhcps->dhcps_netif);
-    udp_bind(dhcps->dhcps_pcb, &netif->ip_addr, DHCPS_SERVER_PORT);
+    bind_err = udp_bind(dhcps->dhcps_pcb, &netif->ip_addr, DHCPS_SERVER_PORT);
+    if (bind_err != ERR_OK) {
+        /* port 67 is held by another server (on all addresses): lwIP refuses a second one */
+        ESP_LOGE(TAG, "DHCP port 67 cannot be bound (err %d)", (int)bind_err);
+        udp_remove(dhcps->dhcps_pcb);
+        dhcps->dhcps_pcb = NULL;
+        return bind_err;
+    }
     udp_recv(dhcps->dhcps_pcb, handle_dhcp, dhcps);
 #if DHCPS_DEBUG
     DHCPS_LOG("dhcps:dhcps_start->udp_recv function Set a receive callback handle_dhcp for UDP_PCB pcb_dhcps\n");
@@ -1527,9 +1545,9 @@ err_t dhcps_stop(dhcps_t *dhcps, struct netif *netif)
         pback_node = pnode;
         pnode = pback_node->pnext;
         node_remove_from_list(&dhcps->plist, pback_node);
-        free(pback_node->pnode);
+        mem_free(pback_node->pnode);
         pback_node->pnode = NULL;
-        free(pback_node);
+        mem_free(pback_node);
         pback_node = NULL;
     }
     sys_untimeout(dhcps_tmr, dhcps);
@@ -1572,9 +1590,9 @@ static void kill_oldest_dhcps_pool(dhcps_t *dhcps)
     } else {
         minpre->pnext = minp->pnext;
     }
-    free(minp->pnode);
+    mem_free(minp->pnode);
     minp->pnode = NULL;
-    free(minp);
+    mem_free(minp);
     minp = NULL;
 }
 
@@ -1589,7 +1607,7 @@ static void dhcps_tmr(void *arg)
     dhcps_t *dhcps = arg;
     dhcps_handle_state state = dhcps->state;
     if (state == DHCPS_HANDLE_DELETE_PENDING) {
-        free(dhcps);
+        mem_free(dhcps);
         return;
     }
 
@@ -1611,9 +1629,9 @@ static void dhcps_tmr(void *arg)
             pback_node = pnode;
             pnode = pback_node->pnext;
             node_remove_from_list(&dhcps->plist, pback_node);
-            free(pback_node->pnode);
+            mem_free(pback_node->pnode);
             pback_node->pnode = NULL;
-            free(pback_node);
+            mem_free(pback_node);
             pback_node = NULL;
         } else {
             pnode = pnode ->pnext;

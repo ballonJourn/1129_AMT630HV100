@@ -1,0 +1,28 @@
+"""Host tests of the modules taken over from esp32_nat_router, run on the core of lwIP 2.1.2 of the SDK."""
+import os
+import subprocess
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOST = os.path.join(HERE, "..", "host")
+
+
+class DhcpServerTest(unittest.TestCase):
+    """The DHCP server of the cable side: offer, acknowledgement, the route in option 121, no gateway and no DNS,
+    leases that run out, a port that is taken, settings that cannot be used (test_dhcps.c)."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "test_dhcps"], stdout=subprocess.DEVNULL)
+
+    def test_the_server_on_the_core_of_lwip(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, DS_NVS_FILE=os.path.join(d, "nvs.dat"))
+            r = subprocess.run([os.path.join(HOST, "test_dhcps")], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

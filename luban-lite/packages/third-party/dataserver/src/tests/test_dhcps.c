@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "dhcp_reservations.h"
 #include "ds_dhcp.h"
 #include "lwip/etharp.h"
 #include "lwip/init.h"
@@ -335,6 +336,27 @@ int main(void)
         send_to(&nif2, f, len);
         CHECK(g_hotspot_heard == 1 && g_nout == 0, "a request on the hotspot interface is for the other alone (heard %d, frames of ours %d)", g_hotspot_heard, g_nout);
         udp_remove(hotspot);
+    }
+
+    /* 8: an address that is kept for a MAC (dhcp_manager.c) is given to that MAC and to nobody else */
+    {
+        static struct netif nif3;
+        ip4_addr_t ip3;
+        ds_dhcp_cfg_t c3 = {"192.168.3.100", "192.168.3.102", "192.168.169.0", "255.255.255.0", 60};
+        const uint8_t macR[6] = {0xcc, 0, 0, 0, 0, 7};
+        uint32_t kept;
+
+        IP4_ADDR(&ip3, 192, 168, 3, 1);
+        netif_add(&nif3, &ip3, &mask, &gw0, (void *)3, nif_init, ethernet_input);
+        netif_set_up(&nif3);
+        ip4addr_aton("192.168.3.100", (ip4_addr_t *)&kept);
+        CHECK(ds_dhcp_start(&nif3, &c3) == ERR_OK, "a server on a third interface");
+        CHECK(add_dhcp_reservation(macR, kept, "pc-r") == ESP_OK, "192.168.3.100 is kept for one MAC");
+        CHECK(exchange(&nif3, macA, 1, NULL, NULL, 0x8001) == 1 && msg_type(0) == 2 && yiaddr_host(0) == ((192u << 24) | (168u << 16) | (3u << 8) | 101u),
+              "another client is not given it: it gets .101 (0x%x)", g_nout ? yiaddr_host(0) : 0);
+        CHECK(exchange(&nif3, macR, 1, NULL, NULL, 0x8002) == 1 && msg_type(0) == 2 && yiaddr_host(0) == ((192u << 24) | (168u << 16) | (3u << 8) | 100u),
+              "the client it is kept for gets it (0x%x)", g_nout ? yiaddr_host(0) : 0);
+        CHECK(del_dhcp_reservation(macR) == ESP_OK, "the reservation is deleted");
     }
 
     printf("test_dhcps: %d checks, FAILED: %d\n", g_checks, g_fail);

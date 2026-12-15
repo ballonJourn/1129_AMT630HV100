@@ -234,13 +234,15 @@ typedef struct {
 
 #define GPIO_NUM_MAX 64
 
-/* ---- lwip/lwip_napt.h: the NAT and the port maps of ESP's lwIP. The lwIP of this SDK has no such engine: the table of
- * port maps is kept and saved, nothing is forwarded, and every call says so in the log. ---- */
+/* ---- lwip/lwip_napt.h: the NAT and the port maps of ESP's lwIP. The lwIP of this SDK has no NAT engine. A TCP map is carried out by the
+ * gateway itself, as a forward of the web server (dataserver.c: ds_tcpfwd_add: it listens on the address of e0 and connects to the client of the
+ * hotspot); UDP has nothing like it, a UDP map is only kept in the table, and says so in the log. ---- */
 #define IP_PORTMAP_MAX 32
-#define DS_HAS_NAPT 0 /* 1 when the image has a NAT engine that forwards what ip_portmap_add is given */
-uint8_t ip_portmap_add(uint8_t proto, uint32_t maddr, uint16_t mport, uint32_t daddr, uint16_t dport); /* 0: not done */
+uint8_t ip_portmap_add(uint8_t proto, uint32_t maddr, uint16_t mport, uint32_t daddr, uint16_t dport); /* 1: forwarding, 0: not */
 uint8_t ip_portmap_remove(uint8_t proto, uint16_t mport);
 void ip_napt_enable(uint32_t addr, int enable);
+int ds_portmap_capable(uint8_t proto);               /* 1 when this image can forward this protocol (TCP: yes, with the web server of the gateway) */
+int ds_portmap_forwarded(uint8_t proto, uint16_t mport, unsigned *accepted, unsigned *refused); /* 1 while the map is being forwarded */
 
 /* ---- esp_wifi.h, the part for a station: this product has a hotspot and no uplink ---- */
 typedef enum { WIFI_MODE_NULL = 0, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA } wifi_mode_t;
@@ -317,6 +319,10 @@ int setenv(const char *name, const char *value, int overwrite);
 int unsetenv(const char *name);
 size_t ds_strlcpy(char *dst, const char *src, size_t size);
 #define strlcpy ds_strlcpy
+
+/* ---- the uplink (e0) has its address: what the main program of esp32_nat_router did on GOT_IP. Sets my_ip to the address of e0 and carries out
+ * the port maps of the table (apply_portmap_tab). 0 = done, -1 = e0 has no address yet. ---- */
+int ds_router_uplink_up(void);
 
 /* ---- the hotspot is up: what the main program of esp32_nat_router does when its access point has an address ---- */
 /* Takes the netif of the hotspot (w0), sets wifiAP, my_ap_ip and ap_connect, and puts the packet hooks on the netif when

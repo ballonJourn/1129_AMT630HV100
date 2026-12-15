@@ -913,21 +913,43 @@ esp_err_t esp_netif_tcpip_exec(esp_netif_callback_fn fn, void *ctx)
 }
 
 /* ================================================================ NAPT and Wi-Fi of a station: not here */
+/* the forwards of the web server of the gateway (dataserver.c); weak: the benches of the modules do not link it */
+extern int ds_tcpfwd_add(uint32_t bind, uint16_t port, uint32_t dst, uint16_t dport) __attribute__((weak));
+extern int ds_tcpfwd_remove(uint16_t port) __attribute__((weak));
+extern int ds_tcpfwd_info(uint16_t port, unsigned *accepted, unsigned *refused) __attribute__((weak));
+
+#define DS_PROTO_TCP 6
+
+int ds_portmap_capable(uint8_t proto)
+{
+    return proto == DS_PROTO_TCP && ds_tcpfwd_add != NULL;
+}
+
+int ds_portmap_forwarded(uint8_t proto, uint16_t mport, unsigned *accepted, unsigned *refused)
+{
+    return proto == DS_PROTO_TCP && ds_tcpfwd_info != NULL && ds_tcpfwd_info(mport, accepted, refused);
+}
+
 uint8_t ip_portmap_add(uint8_t proto, uint32_t maddr, uint16_t mport, uint32_t daddr, uint16_t dport)
 {
-    (void)proto;
-    (void)maddr;
-    (void)daddr;
-    (void)dport;
-    ESP_LOGE("napt", "port %u is not forwarded: the lwIP of this image has no NAT engine", (unsigned)mport);
-    return 0;
+    if (proto != DS_PROTO_TCP) {
+        ESP_LOGE("napt", "UDP port %u is not forwarded: this image has a forwarder for TCP only", (unsigned)mport);
+        return 0;
+    }
+    if (ds_tcpfwd_add == NULL) {
+        ESP_LOGE("napt", "TCP port %u is not forwarded: no forwarder in this image", (unsigned)mport);
+        return 0;
+    }
+    if (!ds_tcpfwd_add(maddr, mport, daddr, dport)) {
+        ESP_LOGE("napt", "TCP port %u is not forwarded: the board cannot listen on it", (unsigned)mport);
+        return 0;
+    }
+    return 1;
 }
 
 uint8_t ip_portmap_remove(uint8_t proto, uint16_t mport)
 {
-    (void)proto;
-    (void)mport;
-    return 0;
+    return proto == DS_PROTO_TCP && ds_tcpfwd_remove != NULL && ds_tcpfwd_remove(mport);
 }
 
 void ip_napt_enable(uint32_t addr, int enable)

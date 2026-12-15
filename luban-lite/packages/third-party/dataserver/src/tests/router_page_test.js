@@ -69,7 +69,7 @@ process.on("unhandledRejection", () => {}); /* a request that ends after its win
   for (const id of ["status", "clients", "acl", "portmap", "dhcp", "pcap", "syslog", "log"])
     CHECK(doc.getElementById(id) !== null, "section " + id);
   CHECK(/d211-adas gateway/.test(text(doc, "prod")), "the product is named");
-  CHECK(/192\.168\.169\.1/.test(text(doc, "status")) && /no: port maps are stored/.test(text(doc, "status")), "status: the hotspot address, and that nothing is forwarded");
+  CHECK(/192\.168\.169\.1/.test(text(doc, "status")) && /the gateway forwards TCP port maps itself/.test(text(doc, "status")), "status: the hotspot address, and that the gateway forwards TCP maps");
   CHECK(doc.querySelectorAll("script").length === 1, "one script in the page");
 
   /* ---------- clients ---------- */
@@ -115,7 +115,7 @@ process.on("unhandledRejection", () => {}); /* a request that ends after its win
   fill(f, { proto: "TCP", ext_port: "8080", int_ip: "192.168.169.5", int_port: "80" });
   submit(win, f);
   CHECK(await said(doc, /Map added/, 4000) && (await jget("/api/router/portmap")).maps.length === 1, "a port map is added");
-  CHECK(await until(() => /192\.168\.169\.5/.test(text(doc, "portmap")) && /no NAT engine/.test(text(doc, "portmap"))), "shown, with the note that nothing is forwarded");
+  CHECK(await until(() => /192\.168\.169\.5/.test(text(doc, "portmap")) && /A UDP map is only stored/.test(text(doc, "portmap")) && /no\s*$|Forwarding/.test(text(doc, "portmap"))), "shown, with what becomes of a TCP and of a UDP map");
   f = doc.getElementById("portmap-form");
   fill(f, { proto: "TCP", ext_port: "9090", int_ip: "10.9.9.9", int_port: "80" });
   submit(win, f);

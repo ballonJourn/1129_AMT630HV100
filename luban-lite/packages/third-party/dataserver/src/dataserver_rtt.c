@@ -58,6 +58,9 @@ extern int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, 
 #else
 #define DATASERVER_RELAY_UPLOAD_HASH_ON 0
 #endif
+#ifndef DATASERVER_PORTMAP_TCP_MAX
+#define DATASERVER_PORTMAP_TCP_MAX 4
+#endif
 #ifndef DATASERVER_TCP_RELAY_RULES
 #define DATASERVER_TCP_RELAY_RULES ""
 #endif
@@ -124,6 +127,7 @@ static void dataserver_fill_web(dataserver_config_t *c)
     c->tcp_relay_max = DATASERVER_TCP_RELAY_MAX;
     c->tcp_relay_idle_s = DATASERVER_TCP_RELAY_IDLE_S;
     c->tcp_relay_door_s = DATASERVER_TCP_RELAY_DOOR_S;
+    c->portmap_tcp_max = DATASERVER_PORTMAP_TCP_MAX;
     c->http_log_level = DATASERVER_HTTP_LOG_LEVEL;
     c->http_reboot = relay_reboot;
     c->relay_ap_mask = "255.255.255.0";
@@ -228,6 +232,11 @@ static void relay_boot_entry(void *arg)
         return;
     }
     relay_apply_eth(&c);
+#ifdef DATASERVER_NETKIT
+    /* e0 has its address: the port maps of the table are carried out (TCP: the gateway listens on the address of e0) */
+    if (ds_router_uplink_up() != 0)
+        rt_kprintf("relay: e0 has no address, the port maps wait\n");
+#endif
 #ifdef DATASERVER_E0_DHCP
     relay_e0_dhcp(&c);
 #endif

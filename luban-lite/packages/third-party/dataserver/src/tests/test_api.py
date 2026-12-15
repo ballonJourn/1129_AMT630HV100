@@ -43,10 +43,10 @@ def digest_header(method, uri, challenge):
 
 
 class Server:
-    def __init__(self, nvs, zones, stations):
+    def __init__(self, nvs, zones, stations, extra_env=None):
         self.base = os.path.dirname(nvs)
         self.port = free_port()
-        env = dict(os.environ, DS_NVS_FILE=nvs)
+        env = dict(os.environ, DS_NVS_FILE=nvs, **(extra_env or {}))
         if stations:
             env["DS_TEST_STATIONS"] = stations
         args = [SERVER, "-p", str(free_port()), "-r", self.base, "-H", str(self.port), "-R", "-T", "4",
@@ -99,10 +99,10 @@ class ApiBase(unittest.TestCase):
         for s in self.servers:
             s.stop()
 
-    def start(self, zones=LAN_LOOP, stations=None):
+    def start(self, zones=LAN_LOOP, stations=None, env=None):
         if self.srv is not None:
             self.srv.stop()
-        self.srv = Server(self.nvs, zones, stations)
+        self.srv = Server(self.nvs, zones, stations, env)
         self.servers.append(self.srv)
         return self.srv
 
@@ -189,6 +189,7 @@ class ApiTest(ApiBase):
         self.assertIn("free_heap", j)
         self.assertEqual(j["hotspot"], {"up": True, "ip": AP_NET + ".1"})
         self.assertIs(j["nat"], False)
+        self.assertEqual(j["forwards"], {"tcp": True, "udp": False})
         self.assertEqual(sorted(j["modules"]), ["clients", "dhcp", "firewall", "log", "pcap", "portmap", "syslog"])
         self.assertTrue(all(j["modules"].values()))
 
@@ -314,13 +315,14 @@ class ApiTest(ApiBase):
     # ------------------------------------------------------------------ port maps
     MAP = {"proto": "TCP", "ext_port": 8080, "int_ip": AP_NET + ".5", "int_port": 80}
 
-    def test_a_port_map_is_stored_and_says_that_nothing_forwards_it(self):
+    def test_a_port_map_is_stored_and_says_that_it_does_not_forward_yet(self):
         self.start()
-        self.assertEqual(self.call("GET", "/api/router/portmap")[1], {"forwarding": False, "max": 32, "maps": []})
+        self.assertEqual(self.call("GET", "/api/router/portmap")[1], {"forwarding": {"tcp": True, "udp": False}, "max": 32, "maps": []})
         status, j = self.call("POST", "/api/router/portmap", self.MAP)
-        self.assertEqual((status, j), (201, {"stored": True, "forwarded": False}))
+        self.assertEqual((status, j), (201, {"stored": True, "forwarded": False}), "e0 has no address here: stored, not forwarding yet")
         self.assertEqual(self.call("GET", "/api/router/portmap")[1]["maps"],
-                         [{"proto": "TCP", "ext_port": 8080, "int_ip": AP_NET + ".5", "int_port": 80, "iface": "uplink"}])
+                         [{"proto": "TCP", "ext_port": 8080, "int_ip": AP_NET + ".5", "int_port": 80, "iface": "uplink", "forwarded": False,
+                           "accepted": 0, "refused": 0}])
         self.restart()
         self.assertEqual(len(self.call("GET", "/api/router/portmap")[1]["maps"]), 1, "kept")
         self.assertEqual(self.call("DELETE", "/api/router/portmap?proto=TCP&ext_port=8080")[0], 200)

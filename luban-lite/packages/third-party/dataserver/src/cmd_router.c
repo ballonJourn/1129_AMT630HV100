@@ -1427,10 +1427,13 @@ int portmap(int argc, char **argv)
         }
 
         add_portmap(tcp_udp, ext_port, int_ip, int_port, iface);
-#if !DS_HAS_NAPT
-        /* changed for the gateway: the map is stored and listed, and nothing is forwarded: say so where it is typed */
-        printf("Note: this image has no NAT engine. The port map is stored and listed, nothing is forwarded.\n");
-#endif
+        /* changed for the gateway: say what became of the map where it is typed (a TCP map is a forward of the web server of the gateway) */
+        if (!ds_portmap_capable(tcp_udp))
+            printf("Note: this image cannot forward %s. The port map is stored and listed, nothing is forwarded.\n", tcp_udp == PROTO_TCP ? "TCP" : "UDP");
+        else if (ds_portmap_forwarded(tcp_udp, ext_port, NULL, NULL))
+            printf("Forwarding TCP port %d on the address of e0.\n", ext_port);
+        else
+            printf("Note: the map is stored. It is not forwarding yet: e0 has no address, or the port is taken.\n");
     } else {
         del_portmap(tcp_udp, ext_port);
     }

@@ -327,14 +327,18 @@ static void portmap_json(ds_jbuf_t *b)
     int i, first = 1;
     char ip[16];
 
-    ds_jbuf_printf(b, "{\"forwarding\":%s,\"max\":%d,\"maps\":[", DS_HAS_NAPT ? "true" : "false", IP_PORTMAP_MAX);
+    ds_jbuf_printf(b, "{\"forwarding\":{\"tcp\":%s,\"udp\":false},\"max\":%d,\"maps\":[", ds_portmap_capable(PROTO_TCP) ? "true" : "false", IP_PORTMAP_MAX);
     for (i = 0; i < IP_PORTMAP_MAX; i++) {
+        unsigned acc = 0, ref = 0;
+        int fw;
+
         if (!portmap_tab[i].valid)
             continue;
+        fw = ds_portmap_forwarded(portmap_tab[i].proto, portmap_tab[i].mport, &acc, &ref);
         ip_text(portmap_tab[i].daddr, ip, sizeof(ip));
-        ds_jbuf_printf(b, "%s{\"proto\":\"%s\",\"ext_port\":%u,\"int_ip\":\"%s\",\"int_port\":%u,\"iface\":\"%s\"}", first ? "" : ",",
-                       portmap_tab[i].proto == PROTO_TCP ? "TCP" : "UDP", portmap_tab[i].mport, ip, portmap_tab[i].dport,
-                       portmap_tab[i].iface ? "vpn" : "uplink");
+        ds_jbuf_printf(b, "%s{\"proto\":\"%s\",\"ext_port\":%u,\"int_ip\":\"%s\",\"int_port\":%u,\"iface\":\"%s\",\"forwarded\":%s,\"accepted\":%u,\"refused\":%u}",
+                       first ? "" : ",", portmap_tab[i].proto == PROTO_TCP ? "TCP" : "UDP", portmap_tab[i].mport, ip, portmap_tab[i].dport,
+                       portmap_tab[i].iface ? "vpn" : "uplink", fw ? "true" : "false", acc, ref);
         first = 0;
     }
     ds_jbuf_printf(b, "]}");
@@ -403,7 +407,7 @@ static int api_portmap(struct mg_connection *conn, void *cb)
             return ds_http_error(conn, err == ESP_ERR_NO_MEM ? 507 : 500, err == ESP_ERR_NO_MEM ? "the table is full" : "the map could not be saved");
         }
         ds_jbuf_init(&b);
-        ds_jbuf_printf(&b, "{\"stored\":true,\"forwarded\":%s}", DS_HAS_NAPT ? "true" : "false");
+        ds_jbuf_printf(&b, "{\"stored\":true,\"forwarded\":%s}", ds_portmap_forwarded(proto, (uint16_t)ext, NULL, NULL) ? "true" : "false");
         pthread_mutex_unlock(&g_api_lock);
         return ds_jbuf_send(conn, 201, &b);
     }

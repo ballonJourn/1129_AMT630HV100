@@ -155,8 +155,8 @@ static int api_status(struct mg_connection *conn, void *cb)
 #else
 #define FW "false"
 #endif
-    ds_jbuf_printf(&b, "},\"nat\":%s,\"modules\":{\"syslog\":true,\"log\":true,\"firewall\":%s,\"portmap\":%s,\"dhcp\":%s,\"pcap\":%s,\"clients\":%s}}",
-                   DS_HAS_NAPT ? "true" : "false", FW, FW, FW, FW, FW);
+    ds_jbuf_printf(&b, "},\"nat\":false,\"forwards\":{\"tcp\":%s,\"udp\":false},\"modules\":{\"syslog\":true,\"log\":true,\"firewall\":%s,\"portmap\":%s,\"dhcp\":%s,\"pcap\":%s,\"clients\":%s}}",
+                   ds_portmap_capable(6) ? "true" : "false", FW, FW, FW, FW, FW);
     return ds_jbuf_send(conn, 200, &b);
 }
 

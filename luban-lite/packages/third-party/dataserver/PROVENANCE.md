@@ -53,7 +53,7 @@ Changed in the files that were taken over:
   replaced by ds_argtable.h, ds_console.h and ds_compat.h (or dropped where nothing uses them); the check for IP_NAPT and
   lwip_napt.h are gone (the file calls no NAT function); `acl_token_is_port`: a word is a port only when it is all digits and at most
   65535 (it was "starts with a digit", and every numeric address starts with one: "192.168.1.2/32" was read as the source port 192 and
-  the rule came out as another one); `portmap add` says that nothing is forwarded when DS_HAS_NAPT is 0; one `%d` for a size_t.
+  the rule came out as another one); `portmap add` says what became of the map (a TCP map is forwarded by the web server of the gateway, a UDP map is only stored); one `%d` for a size_t.
 - portmap.c, esp32_nat_router.c, http_server.c: lwip/lwip_napt.h is replaced by ds_compat.h.
 - cmd_system.c (no licence statement): the sleep headers, the UART and RTC headers, the ping session headers and the socket headers of
   lwIP are gone; the commands deep_sleep, light_sleep and ping are not registered (DS_HAS_SLEEP and DS_HAS_ESP_PING are 0: the chip has
@@ -84,8 +84,8 @@ The console: with DATASERVER_NETKIT_UNLICENSED, cmd_router.c and portmap.c are b
 esp32_nat_router (acl, syslog, pcap, dhcp_reserve, portmap, client_stats, show, set_hostname, version, heap, restart, factory_reset,
 log_level and the rest); scan, the Wi-Fi
 uplink, the antenna, the SSH console and the ESP web UI answer "not supported" (the Wi-Fi set_* commands keep their value in the store and change
-nothing of the hotspot), and a port map is stored but nothing forwards it
-(the lwIP of this SDK has no NAT engine).
+nothing of the hotspot), and a UDP port map is stored but nothing forwards it
+(the lwIP of this SDK has no NAT engine; a TCP map is forwarded by the web server of the gateway: README, "Port maps").
 Not in the build, not taken over yet: http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
 led_strip_status, vpn_manager, esp32_nat_router.c.
 

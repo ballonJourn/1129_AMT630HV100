@@ -43,6 +43,7 @@ typedef struct {
     int         tcp_relay_max;    /* connections at a time */
     int         tcp_relay_idle_s; /* a connection that carries nothing for this long is closed */
     int         tcp_relay_door_s; /* how long a login keeps the door open for the address of the phone */
+    int         portmap_tcp_max;  /* connections at a time through the TCP forwards of the port maps */
     const char *relay_ap_ip;
     const char *relay_ap_mask;
     void      (*http_reboot)(void);

@@ -43,9 +43,11 @@ static err_t host_ap_init(struct netif *n)
     return ERR_OK;
 }
 
-static void netkit_start(const char *ap_ip)
+static void netkit_start(const char *ap_ip_default)
 {
-    static struct netif ap;
+    static struct netif ap, eth;
+    const char *ap_ip = getenv("DS_TEST_AP_IP") != NULL ? getenv("DS_TEST_AP_IP") : ap_ip_default; /* tests: the hotspot lies elsewhere */
+    const char *uplink = getenv("DS_TEST_UPLINK_IP");                                              /* tests: e0 has this address */
     ip4_addr_t ip, mask, gw;
     unsigned o[4];
 
@@ -64,6 +66,15 @@ static void netkit_start(const char *ap_ip)
     netif_set_up(&ap);
     ds_compat_test_set_netif("WIFI_AP_DEF", &ap);
     ds_router_ap_up();
+    if (uplink != NULL) {
+        sscanf(uplink, "%u.%u.%u.%u", &o[0], &o[1], &o[2], &o[3]);
+        IP4_ADDR(&ip, o[0], o[1], o[2], o[3]);
+        netif_add(&eth, &ip, &mask, &gw, NULL, host_ap_init, ethernet_input);
+        eth.name[0] = 'e';
+        netif_set_up(&eth);
+        ds_compat_test_set_netif("ETH_DEF", &eth);
+        ds_router_uplink_up(); /* the maps of the table are carried out */
+    }
     while (sta != NULL && *sta != '\0' && n < ESP_WIFI_MAX_CONN_NUM) {
         unsigned m[6], a[4];
         int rssi = 0, used = 0, used2 = 0;

@@ -111,7 +111,7 @@ function loadStatus() {
     var s = box("status", "Status");
     s.appendChild(table(["Up for", "Free heap", "Host name", "Hotspot", "NAT"], [[
       Math.floor(j.uptime_s / 3600) + "h " + Math.floor(j.uptime_s % 3600 / 60) + "m", Math.round(j.free_heap / 1024) + " KB", j.hostname || "-",
-      j.hotspot.up ? "up, " + j.hotspot.ip : "not up", j.nat ? "yes" : "no: port maps are stored, nothing is forwarded"]]));
+      j.hotspot.up ? "up, " + j.hotspot.ip : "not up", j.nat ? "yes" : "no (the gateway forwards TCP port maps itself)"]]));
     return j;
   });
 }
@@ -179,9 +179,11 @@ function loadPortmap() {
   if (!modules.portmap) return Promise.resolve();
   return api("GET", "/api/router/portmap").then(function (j) {
     var s = box("portmap", "Port maps");
-    if (!j.forwarding) s.appendChild(el("p", { class: "bad", text: "This image has no NAT engine: a map is stored and listed, nothing is forwarded." }));
-    s.appendChild(table(["Protocol", "Outside port", "Inside address", "Inside port", ""], j.maps.map(function (m) {
-      return [m.proto, m.ext_port, m.int_ip, m.int_port, el("button", { type: "button", class: "danger", "data-ext": m.ext_port, text: "Delete", on: { click: function () {
+    s.appendChild(el("p", { class: j.forwarding.tcp ? "mut" : "bad", text: (j.forwarding.tcp
+      ? "A TCP map is carried out by the gateway: it listens on the address of e0 and passes the connection on to the client of the hotspot (Ethernet side only). "
+      : "This image has no TCP forwarder: a map is stored and listed, nothing is forwarded. ") + "A UDP map is only stored." }));
+    s.appendChild(table(["Protocol", "Outside port", "Inside address", "Inside port", "Forwarding", ""], j.maps.map(function (m) {
+      return [m.proto, m.ext_port, m.int_ip, m.int_port, m.forwarded ? "yes (" + m.accepted + " taken, " + m.refused + " turned away)" : (m.proto === "UDP" ? "no: UDP" : "no"), el("button", { type: "button", class: "danger", "data-ext": m.ext_port, text: "Delete", on: { click: function () {
         act(api("DELETE", "/api/router/portmap?proto=" + m.proto + "&ext_port=" + m.ext_port), "Map deleted", loadPortmap); } } })];
     })));
     var f = el("form", { id: "portmap-form" }, field("Protocol", select("proto", ["TCP", "UDP"])), field("Outside port", el("input", { name: "ext_port", size: 6 })),

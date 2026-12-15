@@ -237,6 +237,16 @@ if LPKG_USING_DATASERVER
           Without the written yes of their author they may be read and tried, not shipped: leave this off in what goes
           to a customer. See PROVENANCE.md.
 
+    config DATASERVER_PORTMAP_TCP_MAX
+        int "Port maps: TCP connections through the forwards at a time"
+        range 1 8
+        default 4
+        depends on DATASERVER_NETKIT_UNLICENSED
+        help
+          A TCP port map ("router portmap add TCP 8080 192.168.169.5 80", or POST /api/router/portmap) is carried out by the gateway itself:
+          it listens on the address of e0 and connects to the client of the hotspot; only the Ethernet side is let in. This is how many
+          such connections may run at once. UDP maps are stored and not forwarded.
+
     config DATASERVER_E0_DHCP
         bool "DHCP server on e0: address and route to the hotspot network for a PC on the cable"
         default n

@@ -29,6 +29,7 @@ extern esp_err_t get_dhcp_reservations(void) __attribute__((weak));
 extern esp_err_t load_acl_rules(void) __attribute__((weak));
 extern void pcap_init(void) __attribute__((weak));
 extern void load_log_level(void) __attribute__((weak));
+extern esp_err_t apply_portmap_tab(void) __attribute__((weak));
 extern bool client_stats_enabled __attribute__((weak));
 
 #define WEAK __attribute__((weak))
@@ -71,6 +72,9 @@ WEAK bool is_ip_reserved_for_other(uint32_t ip, const uint8_t *mac)
     return false;
 }
 
+/* the benches of the modules that have no lwIP core do not link the ARP table: there the address of a client is not found */
+#pragma weak etharp_get_entry
+
 typedef struct {
     const uint8_t *mac;
     struct netif *netif;
@@ -83,6 +87,8 @@ static esp_err_t arp_lookup(void *ctx)
     arp_query_t *q = (arp_query_t *)ctx;
     size_t i;
 
+    if (etharp_get_entry == NULL)
+        return ESP_OK;
     for (i = 0; i < ARP_TABLE_SIZE; i++) {
         ip4_addr_t *ip;
         struct netif *n;
@@ -141,6 +147,18 @@ void ds_router_boot(void)
     if (pcap_init != NULL)
         pcap_init();
     (void)syslog_init();
+}
+
+int ds_router_uplink_up(void)
+{
+    struct netif *n = esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("ETH_DEF"));
+
+    if (n == NULL || ip4_addr_isany_val(*netif_ip4_addr(n)))
+        return -1;
+    my_ip = netif_ip4_addr(n)->addr;
+    if (apply_portmap_tab != NULL)
+        (void)apply_portmap_tab(); /* the maps of the table are carried out now that there is an address to listen on */
+    return 0;
 }
 
 int ds_router_ap_up(void)

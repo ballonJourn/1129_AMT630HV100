@@ -712,6 +712,7 @@ void dataserver_default_config(dataserver_config_t *cfg)
     cfg->tcp_relay_max = 4;
     cfg->tcp_relay_idle_s = 60;
     cfg->tcp_relay_door_s = 120;
+    cfg->portmap_tcp_max = 4;
     cfg->http_auth_user = "admin";
     cfg->http_auth_realm = "d211-relay";
 }
@@ -2569,8 +2570,7 @@ static unsigned g_up_ok, g_up_bad, g_up_commits;
 #define RELAY_REQ 1800
 #define RELAY_OUT 1600
 
-static pthread_mutex_t g_relay_lock;
-static int g_relay_ready;
+static pthread_mutex_t g_relay_lock = PTHREAD_MUTEX_INITIALIZER; /* the forwards of the port maps may already run when the web server is started */
 static int g_relay_active;
 static int g_relay_uploading;
 
@@ -2581,10 +2581,6 @@ static void relay_init(const dataserver_config_t *cfg)
 {
     uint32_t a;
 
-    if (!g_relay_ready) {
-        pthread_mutex_init(&g_relay_lock, NULL);
-        g_relay_ready = 1;
-    }
     g_relay_active = 0;
     g_relay_uploading = 0;
     g_adas_port = 0;
@@ -2639,7 +2635,7 @@ static int cidr_parse(const char *s, uint32_t *net, uint32_t *mask)
 /* spec: "auto" = the Ethernet subnet of the boot settings and the hotspot
  * subnet; or "LAN_CIDR,AP_CIDR" (the host tests). If it cannot be read nothing
  * is in a zone, so the management routes stay closed. */
-static void zones_init(const char *spec)
+static void zones_init_inner(const char *spec)
 {
     uint32_t ia, im, pa, pm;
     char lan[24];
@@ -2681,6 +2677,21 @@ static void zones_init(const char *spec)
         g_ap_msk = 0xFFFFFFFFu;
     }
     g_zones_on = 1;
+}
+
+static int g_zones_ready;
+
+/* The forwards of the port maps listen from the moment e0 has its address, which can be before the web server has read the zones: until it has,
+ * they turn everybody away (a zone that is not known is no zone to let in). */
+static void zones_init(const char *spec)
+{
+    zones_init_inner(spec);
+    __atomic_store_n(&g_zones_ready, 1, __ATOMIC_RELEASE);
+}
+
+static int zones_known(void)
+{
+    return __atomic_load_n(&g_zones_ready, __ATOMIC_ACQUIRE);
 }
 
 /* NAME as the client sent it (already decoded): no control characters, no
@@ -2738,16 +2749,16 @@ static int relay_encode(const char *in, char *out, size_t cap)
 
 /* TCP connect to the ADAS module with a time limit, then 15 s for every read and write */
 /* io_tmo_s: seconds every read and write on the module connection may take */
-static int relay_connect_port(int port, int io_tmo_s)
+/* a TCP connection to this address (host byte order) and port: 4 s to connect, io_tmo_s for every read and write after that */
+static int relay_connect_a(uint32_t a, int port, int io_tmo_s)
 {
     struct sockaddr_in sa;
     struct timeval tv;
     fd_set wf;
-    uint32_t a;
     int fd, fl, err = 0;
     socklen_t el = sizeof(err);
 
-    if (port <= 0 || ip4_parse(g_adas_addr, &a) != 0)
+    if (port <= 0)
         return -1;
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0)
@@ -2782,6 +2793,15 @@ static int relay_connect_port(int port, int io_tmo_s)
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     return fd;
+}
+
+static int relay_connect_port(int port, int io_tmo_s)
+{
+    uint32_t a;
+
+    if (ip4_parse(g_adas_addr, &a) != 0)
+        return -1;
+    return relay_connect_a(a, port, io_tmo_s);
 }
 
 static int relay_connect(int io_tmo_s)
@@ -2898,14 +2918,22 @@ typedef struct {
 } tcp_door_t;
 typedef struct {
     int c, mport;
+    uint32_t dst; /* a forward (port map): the address of the other end, network byte order; 0 = the ADAS module */
 } tcp_job_t;
 
 static tcp_rule_t g_tcp_rule[TCP_RULES_MAX];
 static int g_tcp_nrules, g_tcp_started;
 static tcp_door_t g_tcp_door[TCP_DOORS_MAX];
 static int g_tcp_active, g_tcp_max = 4, g_tcp_idle_s = 60, g_tcp_door_s = 120;
+
+static int tcp_idle_s(void)
+{
+    return __atomic_load_n(&g_tcp_idle_s, __ATOMIC_RELAXED);
+}
 static unsigned g_tcp_accepted, g_tcp_no_door, g_tcp_refused_zone, g_tcp_busy, g_tcp_module_down;
 static unsigned long long g_tcp_up, g_tcp_down;
+static int g_fwd_active, g_fwd_max = 4;
+static unsigned g_fwd_unreachable;
 
 /* "502>502,8502>502": 0 = rules read, -1 = they cannot be read (then nothing is opened) */
 static int tcp_rules_parse(const char *s, int http_port, int file_port)
@@ -2988,14 +3016,17 @@ static void *tcp_pump(void *arg)
     char *buf;
 
     free(arg);
-    m = relay_connect_port(job.mport, g_tcp_idle_s);
+    m = job.dst != 0 ? relay_connect_a(ntohl(job.dst), job.mport, tcp_idle_s()) : relay_connect_port(job.mport, tcp_idle_s());
     buf = m >= 0 ? (char *)malloc(TCP_BUF) : NULL;
     if (m < 0) {
         pthread_mutex_lock(&g_relay_lock);
-        g_tcp_module_down++;
+        if (job.dst != 0)
+            g_fwd_unreachable++;
+        else
+            g_tcp_module_down++;
         pthread_mutex_unlock(&g_relay_lock);
     }
-    tv.tv_sec = g_tcp_idle_s;
+    tv.tv_sec = tcp_idle_s();
     tv.tv_usec = 0;
     setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     while (buf != NULL && (c_open || m_open)) {
@@ -3021,7 +3052,7 @@ static void *tcp_pump(void *arg)
             break;
         }
         if (r == 0) {
-            if (ds_ms() - last > (uint64_t)g_tcp_idle_s * 1000u)
+            if (ds_ms() - last > (uint64_t)tcp_idle_s() * 1000u)
                 break;
             continue;
         }
@@ -3055,9 +3086,13 @@ static void *tcp_pump(void *arg)
         close(m);
     close(c);
     pthread_mutex_lock(&g_relay_lock);
-    g_tcp_up += up;
-    g_tcp_down += down;
-    g_tcp_active--;
+    if (job.dst != 0) {
+        g_fwd_active--;
+    } else {
+        g_tcp_up += up;
+        g_tcp_down += down;
+        g_tcp_active--;
+    }
     pthread_mutex_unlock(&g_relay_lock);
     return NULL;
 }
@@ -3071,7 +3106,7 @@ static void tcp_admit(int c, uint32_t ip, int idx)
     pthread_t t;
 
     pthread_mutex_lock(&g_relay_lock);
-    if (g_zones_on && zone_of_ip(ip) != ZONE_AP) {
+    if (!zones_known() || (g_zones_on && zone_of_ip(ip) != ZONE_AP)) {
         g_tcp_refused_zone++;
         why = 1;
     } else if (!tcp_door_is_open(ip, now)) {
@@ -3093,6 +3128,7 @@ static void tcp_admit(int c, uint32_t ip, int idx)
     if (job != NULL) {
         job->c = c;
         job->mport = g_tcp_rule[idx].mport;
+        job->dst = 0;
         pthread_attr_init(&attr);
         pthread_attr_setstacksize(&attr, 10240);
         if (pthread_create(&t, &attr, tcp_pump, job) == 0) {
@@ -3135,7 +3171,8 @@ static void tcp_relay_start(const dataserver_config_t *cfg)
     if (g_tcp_started)
         return;
     g_tcp_max = cfg->tcp_relay_max > 0 ? (cfg->tcp_relay_max > 8 ? 8 : cfg->tcp_relay_max) : 4;
-    g_tcp_idle_s = cfg->tcp_relay_idle_s > 0 ? cfg->tcp_relay_idle_s : 60;
+    __atomic_store_n(&g_tcp_idle_s, cfg->tcp_relay_idle_s > 0 ? cfg->tcp_relay_idle_s : 60, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_fwd_max, cfg->portmap_tcp_max > 0 ? (cfg->portmap_tcp_max > 8 ? 8 : cfg->portmap_tcp_max) : 4, __ATOMIC_RELAXED);
     g_tcp_door_s = cfg->tcp_relay_door_s > 0 ? cfg->tcp_relay_door_s : 120;
     if (cfg->tcp_relay_rules == NULL || cfg->tcp_relay_rules[0] == '\0')
         return;
@@ -3175,6 +3212,254 @@ static void tcp_relay_start(const dataserver_config_t *cfg)
     else
         ds_log("tcp relay: %d port(s) to %s, %d connections, %d s idle, door open %d s", ok, g_adas_addr, g_tcp_max,
                g_tcp_idle_s, g_tcp_door_s);
+}
+
+/* ---- port maps as TCP forwards ---------------------------------------------------------------------------------------
+ * A port map of the router console ("portmap add TCP 8080 192.168.169.5 80") asks for what a NAT engine does: a connection to a port of
+ * the uplink is passed on to a client of the hotspot. The lwIP of this SDK has no such engine, so the gateway does it the way it does the
+ * TCP relay above: it listens on the address of e0, connects to the client and hands the bytes on both ways as they are, storing nothing.
+ * Only the Ethernet side is let in (everybody if the zones are off), at most g_fwd_max connections at a time, a connection that carries
+ * nothing is closed after g_tcp_idle_s. UDP has no counterpart here. The router modules reach this through ip_portmap_add (ds_compat.c). */
+#define FWD_MAX 8
+
+typedef struct {
+    int fd;
+    uint32_t dst; /* network byte order */
+    uint16_t port, dport;
+    unsigned accepted, refused;
+} fwd_t;
+
+static fwd_t g_fwd[FWD_MAX];
+static pthread_mutex_t g_fwd_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_fwd_started, g_fwd_ready;
+
+static void fwd_ready_locked(void)
+{
+    int i;
+
+    if (g_fwd_ready)
+        return;
+    for (i = 0; i < FWD_MAX; i++)
+        g_fwd[i].fd = -1;
+    g_fwd_ready = 1;
+}
+
+static int fwd_listen(uint32_t bind_nbo, int port)
+{
+    struct sockaddr_in a;
+    int opt = 1, fl, fd = socket(AF_INET, SOCK_STREAM, 0);
+
+    if (fd < 0)
+        return -1;
+    if (fd >= FD_SETSIZE) {
+        close(fd);
+        return -1;
+    }
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) {
+        close(fd);
+        return -1;
+    }
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = bind_nbo;
+    a.sin_port = htons((uint16_t)port);
+    if (bind(fd, (struct sockaddr *)&a, sizeof(a)) < 0 || listen(fd, 3) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void fwd_admit(int c, uint32_t ip, int slot, uint32_t dst, uint16_t dport)
+{
+    int why = 0;
+    tcp_job_t *job;
+    pthread_attr_t attr;
+    pthread_t t;
+
+    pthread_mutex_lock(&g_relay_lock);
+    if (!zones_known() || (g_zones_on && zone_of_ip(ip) != ZONE_LAN))
+        why = 1;
+    else if (g_fwd_active >= __atomic_load_n(&g_fwd_max, __ATOMIC_RELAXED))
+        why = 2;
+    else
+        g_fwd_active++;
+    pthread_mutex_unlock(&g_relay_lock);
+    pthread_mutex_lock(&g_fwd_lock);
+    if (why != 0)
+        g_fwd[slot].refused++;
+    else
+        g_fwd[slot].accepted++;
+    pthread_mutex_unlock(&g_fwd_lock);
+    if (why != 0) {
+        close(c);
+        return;
+    }
+    job = (tcp_job_t *)malloc(sizeof(*job));
+    if (job != NULL) {
+        job->c = c;
+        job->mport = dport;
+        job->dst = dst;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 10240);
+        if (pthread_create(&t, &attr, tcp_pump, job) == 0) {
+            pthread_detach(t);
+            pthread_attr_destroy(&attr);
+            return;
+        }
+        pthread_attr_destroy(&attr);
+        free(job);
+    }
+    close(c);
+    pthread_mutex_lock(&g_relay_lock);
+    g_fwd_active--;
+    pthread_mutex_unlock(&g_relay_lock);
+}
+
+/* one thread for all listeners: the table changes while it runs, so it looks at it again every 200 ms */
+static void *fwd_acceptor(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        fd_set rf;
+        struct timeval tv;
+        int mx = -1, i;
+
+        FD_ZERO(&rf);
+        pthread_mutex_lock(&g_fwd_lock);
+        for (i = 0; i < FWD_MAX; i++) {
+            if (g_fwd[i].fd >= 0) {
+                FD_SET(g_fwd[i].fd, &rf);
+                if (g_fwd[i].fd > mx)
+                    mx = g_fwd[i].fd;
+            }
+        }
+        pthread_mutex_unlock(&g_fwd_lock);
+        if (mx < 0) {
+            ds_sleep_ms(200);
+            continue;
+        }
+        tv.tv_sec = 0;
+        tv.tv_usec = 200000;
+        if (select(mx + 1, &rf, NULL, NULL, &tv) <= 0)
+            continue;
+        for (i = 0; i < FWD_MAX; i++) {
+            struct sockaddr_in pa;
+            socklen_t l = sizeof(pa);
+            uint32_t dst;
+            uint16_t dport;
+            int c;
+
+            pthread_mutex_lock(&g_fwd_lock);
+            if (g_fwd[i].fd < 0 || !FD_ISSET(g_fwd[i].fd, &rf)) {
+                pthread_mutex_unlock(&g_fwd_lock);
+                continue;
+            }
+            c = accept(g_fwd[i].fd, (struct sockaddr *)&pa, &l);
+            dst = g_fwd[i].dst;
+            dport = g_fwd[i].dport;
+            pthread_mutex_unlock(&g_fwd_lock);
+            if (c >= 0)
+                fwd_admit(c, ntohl(pa.sin_addr.s_addr), i, dst, dport);
+        }
+    }
+    return NULL;
+}
+
+/* 1 = the board listens on bind:port (bind 0 = every address) and passes what comes on to dst:dport; 0 = it does not */
+int ds_tcpfwd_add(uint32_t bind, uint16_t port, uint32_t dst, uint16_t dport)
+{
+    int i, slot = -1, fd;
+
+    pthread_mutex_lock(&g_fwd_lock);
+    fwd_ready_locked();
+    for (i = 0; i < FWD_MAX; i++) {
+        if (g_fwd[i].fd >= 0 && g_fwd[i].port == port) {
+            close(g_fwd[i].fd); /* the same port again: the new map replaces the old */
+            g_fwd[i].fd = -1;
+            slot = i;
+            break;
+        }
+    }
+    for (i = 0; slot < 0 && i < FWD_MAX; i++) {
+        if (g_fwd[i].fd < 0)
+            slot = i;
+    }
+    if (slot < 0) {
+        pthread_mutex_unlock(&g_fwd_lock);
+        ds_log("port map: all %d places for forwards are taken", FWD_MAX);
+        return 0;
+    }
+    fd = fwd_listen(bind, port);
+    if (fd < 0) {
+        pthread_mutex_unlock(&g_fwd_lock);
+        ds_log("port map: cannot listen on port %u (taken, or the address is not here)", (unsigned)port);
+        return 0;
+    }
+    g_fwd[slot].fd = fd;
+    g_fwd[slot].dst = dst;
+    g_fwd[slot].port = port;
+    g_fwd[slot].dport = dport;
+    g_fwd[slot].accepted = g_fwd[slot].refused = 0;
+    if (!g_fwd_started) {
+        pthread_attr_t attr;
+        pthread_t t;
+
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 8192);
+        if (pthread_create(&t, &attr, fwd_acceptor, NULL) == 0) {
+            pthread_detach(t);
+            g_fwd_started = 1;
+        }
+        pthread_attr_destroy(&attr);
+        if (!g_fwd_started) {
+            close(fd);
+            g_fwd[slot].fd = -1;
+            pthread_mutex_unlock(&g_fwd_lock);
+            return 0;
+        }
+    }
+    pthread_mutex_unlock(&g_fwd_lock);
+    return 1;
+}
+
+int ds_tcpfwd_remove(uint16_t port)
+{
+    int i, done = 0;
+
+    pthread_mutex_lock(&g_fwd_lock);
+    fwd_ready_locked();
+    for (i = 0; i < FWD_MAX; i++) {
+        if (g_fwd[i].fd >= 0 && g_fwd[i].port == port) {
+            close(g_fwd[i].fd);
+            g_fwd[i].fd = -1;
+            done = 1;
+        }
+    }
+    pthread_mutex_unlock(&g_fwd_lock);
+    return done;
+}
+
+/* 1 if this port is being forwarded, with the connections taken and the ones turned away */
+int ds_tcpfwd_info(uint16_t port, unsigned *accepted, unsigned *refused)
+{
+    int i, found = 0;
+
+    pthread_mutex_lock(&g_fwd_lock);
+    fwd_ready_locked();
+    for (i = 0; i < FWD_MAX; i++) {
+        if (g_fwd[i].fd >= 0 && g_fwd[i].port == port) {
+            found = 1;
+            if (accepted != NULL)
+                *accepted = g_fwd[i].accepted;
+            if (refused != NULL)
+                *refused = g_fwd[i].refused;
+        }
+    }
+    pthread_mutex_unlock(&g_fwd_lock);
+    return found;
 }
 
 /* POST /adas/_tcp/door: the login opens the door of the TCP relay for the address of the phone */

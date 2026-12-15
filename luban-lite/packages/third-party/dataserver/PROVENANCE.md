@@ -51,6 +51,11 @@ Changed in the files that were taken over:
   65535 (it was "starts with a digit", and every numeric address starts with one: "192.168.1.2/32" was read as the source port 192 and
   the rule came out as another one); `portmap add` says that nothing is forwarded when DS_HAS_NAPT is 0; one `%d` for a size_t.
 - portmap.c, esp32_nat_router.c, http_server.c: lwip/lwip_napt.h is replaced by ds_compat.h.
+- cmd_system.c (no licence statement): the sleep headers, the UART and RTC headers, the ping session headers and the socket headers of
+  lwIP are gone; the commands deep_sleep, light_sleep and ping are not registered (DS_HAS_SLEEP and DS_HAS_ESP_PING are 0: the chip has
+  no such sleep modes and msh has its own ping); "tasks" is not there either (msh has ps); `version` knows the D211; two format
+  strings print a uint32_t as unsigned long. What remains and works: version, heap, restart, factory_reset (erases the settings
+  and restarts), log_level (a real filter of the log, global and per tag, the global one saved).
 - pcap_capture.c, pcap_ringbuf.c (no licence statement): `<arpa/inet.h>` is included (inet_ntoa had no prototype and its
   result, a pointer, was cut to an int on a 64-bit host); client_connected and capture_mode are atomic (the server task
   writes, the packet path reads); the size of the ring buffer is read under its mutex, the drop counter with atomic builtins;
@@ -72,10 +77,11 @@ by itself:
   address of its own interface. kernel/.../lwip/port/lwipopts.h gets 4 more timeouts (MEMP_NUM_SYS_TIMEOUT) for the timers
   of the new server.
 The console: with DATASERVER_NETKIT_UNLICENSED, cmd_router.c and portmap.c are built and "router <command>" runs the commands of
-esp32_nat_router (acl, syslog, pcap, dhcp_reserve, portmap, client_stats, show, set_hostname and the rest); scan, the Wi-Fi
+esp32_nat_router (acl, syslog, pcap, dhcp_reserve, portmap, client_stats, show, set_hostname, version, heap, restart, factory_reset,
+log_level and the rest); scan, the Wi-Fi
 uplink, the antenna, the SSH console and the ESP web UI answer "not supported", and a port map is stored but nothing forwards it
 (the lwIP of this SDK has no NAT engine).
-Not in the build, not taken over yet: cmd_system, http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
+Not in the build, not taken over yet: http_server, mqtt_ha, remote_console, ssh_transport, oled_display,
 led_strip_status, vpn_manager, esp32_nat_router.c.
 
 ## Licence

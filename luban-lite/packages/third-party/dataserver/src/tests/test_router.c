@@ -3,13 +3,17 @@
  * firewall rules, syslog, the packet capture, the fixed DHCP addresses, the port maps, the counters. */
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "acl.h"
 #include "client_stats.h"
 #include "cmd_router.h"
+#include "cmd_system.h"
+#include "router_config.h"
 #include "dhcp_reservations.h"
 #include "ds_console.h"
 #include "lwip/init.h"
@@ -39,14 +43,17 @@ unsigned sys_now(void)
 
 static char g_out[6000];
 static char g_log[2000];
+static pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER; /* tasks of the modules write the log while the test clears it */
 
 static int log_hook(const char *fmt, va_list ap)
 {
     char line[300];
     int n = vsnprintf(line, sizeof(line), fmt, ap);
 
+    pthread_mutex_lock(&g_log_mu);
     if (strlen(g_log) + strlen(line) < sizeof(g_log))
         strcat(g_log, line);
+    pthread_mutex_unlock(&g_log_mu);
     return n;
 }
 
@@ -61,7 +68,9 @@ static int run(const char *line)
     fflush(stderr);
     dup2(fileno(tmp), 1);
     dup2(fileno(tmp), 2);
+    pthread_mutex_lock(&g_log_mu);
     g_log[0] = '\0';
+    pthread_mutex_unlock(&g_log_mu);
     rc = ds_console_run(line);
     fflush(stdout);
     fflush(stderr);
@@ -232,12 +241,114 @@ static void test_misc(void)
     CHECK(ds_console_count() >= 30, "the commands are registered (%d)", ds_console_count());
 }
 
-int main(void)
+static char g_last[300];
+
+static int last_hook(const char *fmt, va_list ap)
 {
+    int n;
+
+    pthread_mutex_lock(&g_log_mu);
+    n = vsnprintf(g_last, sizeof(g_last), fmt, ap);
+    pthread_mutex_unlock(&g_log_mu);
+    return n;
+}
+
+static void test_system(void)
+{
+    nvs_handle_t h;
+    uint8_t saved = 99;
+    int st;
+    pid_t pid;
+
+    CHECK(run("version") == 0 && strstr(g_out, "ArtInChip D211") != NULL && strstr(g_out, "RT-Thread") != NULL && strstr(g_out, "cores:1") != NULL && strstr(g_out, "802.11bgn") != NULL, "version tells the chip and the system: %s", g_out);
+    CHECK(run("heap") == 0 && strstr(g_out, "Current heap size") != NULL && strstr(g_out, "minimal") != NULL, "heap");
+
+    /* the log level is a real filter */
+    esp_log_level_set("*", ESP_LOG_INFO);
+    esp_log_set_vprintf(last_hook);
+    g_last[0] = '\0';
+    ESP_LOGD("gateway", "debug-line");
+    CHECK(g_last[0] == '\0', "at INFO a debug line is not written");
+    CHECK(run("log_level debug") == 0 && esp_log_level_get("*") == ESP_LOG_DEBUG, "log_level debug sets the level for all tags: %s", g_out);
+    esp_log_set_vprintf(last_hook);
+    ESP_LOGD("gateway", "debug-line");
+    CHECK(strstr(g_last, "D (") == g_last && strstr(g_last, "gateway: debug-line") != NULL, "and now it is written: [%s]", g_last);
+    CHECK(nvs_open(PARAM_NAMESPACE, NVS_READONLY, &h) == ESP_OK && nvs_get_u8(h, "log_level", &saved) == ESP_OK && saved == ESP_LOG_DEBUG, "and saved (%u)", saved);
+    nvs_close(h);
+    CHECK(run("log_level -t gateway error") == 0 && esp_log_level_get("gateway") == ESP_LOG_ERROR && esp_log_level_get("other") == ESP_LOG_DEBUG, "a level for one tag leaves the others");
+    esp_log_set_vprintf(last_hook);
+    g_last[0] = '\0';
+    ESP_LOGW("gateway", "warning-line");
+    CHECK(g_last[0] == '\0', "that tag no longer writes warnings");
+    ESP_LOGE("gateway", "error-line");
+    CHECK(strstr(g_last, "error-line") != NULL, "but errors");
+    ESP_LOGW("other", "warning-line");
+    CHECK(strstr(g_last, "other: warning-line") != NULL, "another tag still writes warnings");
+    CHECK(run("log_level bogus") != 0 && strstr(g_out, "Invalid log level") != NULL && esp_log_level_get("*") == ESP_LOG_DEBUG, "a level that does not exist changes nothing");
+    run("log_level info");
+    CHECK(esp_log_level_get("*") == ESP_LOG_INFO && esp_log_level_get("gateway") == ESP_LOG_INFO, "setting all tags drops the level of single tags");
+    esp_log_set_vprintf(log_hook);
+
+    /* restart and factory_reset end the process on the host: in a child of their own */
+    fflush(NULL);
+    pid = fork();
+    if (pid == 0) {
+        ds_console_run("restart");
+        _exit(99); /* it came back: wrong */
+    }
+    waitpid(pid, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "restart does not come back (status %d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+
+    {
+        nvs_handle_t w;
+
+        size_t len = 0;
+
+        CHECK(nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &w) == ESP_OK && nvs_set_u8(w, "marker", 7) == ESP_OK && nvs_commit(w) == ESP_OK, "a setting is made");
+        CHECK(nvs_get_blob(w, "acl_0", NULL, &len) == ESP_OK && len > 0, "the rules of the firewall are in the store before the reset (%zu bytes)", len);
+        CHECK(nvs_get_blob(w, "dhcp_res", NULL, &len) == ESP_OK && len > 0, "so are the fixed DHCP addresses");
+        CHECK(nvs_get_u8(w, "log_level", &saved) == ESP_OK, "and the log level");
+        nvs_close(w);
+    }
+    fflush(NULL);
+    pid = fork();
+    if (pid == 0) {
+        ds_console_run("factory_reset");
+        _exit(99);
+    }
+    waitpid(pid, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "factory_reset does not come back (status %d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+    fflush(NULL);
+    pid = fork();
+    if (pid == 0) {
+        execl("/proc/self/exe", "test_router", "--after-reset", (char *)NULL);
+        _exit(98);
+    }
+    waitpid(pid, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "a new process finds the settings gone (status %d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && strcmp(argv[1], "--after-reset") == 0) {
+        nvs_handle_t h;
+        uint8_t v;
+        size_t n = 0;
+
+        nvs_flash_init();
+        /* the name space is empty: neither the marker nor the rules of the firewall are there */
+        if (nvs_open(PARAM_NAMESPACE, NVS_READONLY, &h) != ESP_OK)
+            return 0;
+        if (nvs_get_u8(h, "marker", &v) == ESP_OK || nvs_get_blob(h, "acl_0", NULL, &n) == ESP_OK ||
+            nvs_get_blob(h, "dhcp_res", NULL, &n) == ESP_OK || nvs_get_u8(h, "log_level", &v) == ESP_OK)
+            return 1;
+        return 0;
+    }
     setvbuf(stdout, NULL, _IONBF, 0);
     lwip_init();
     nvs_flash_erase();
     register_router();
+    register_system();
     my_ap_ip = ip_of("192.168.169.1"); /* what ds_router_ap_up sets when the hotspot has its address */
     esp_log_set_vprintf(log_hook);
     test_acl();
@@ -245,6 +356,7 @@ int main(void)
     test_pcap();
     test_dhcp_and_portmap();
     test_misc();
+    test_system();
     printf("test_router: %d checks, FAILED: %d\n", g_checks, g_fail);
     return g_fail != 0;
 }

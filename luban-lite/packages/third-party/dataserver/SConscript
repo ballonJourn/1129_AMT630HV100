@@ -22,7 +22,7 @@ if GetDepend('DATASERVER_NETKIT'):
 # the ones that state none: only when the author has said yes
 if GetDepend('DATASERVER_NETKIT_UNLICENSED'):
     src     += [cwd + '/src/acl.c', cwd + '/src/acl_nvs.c', cwd + '/src/pcap_ringbuf.c', cwd + '/src/pcap_capture.c',
-                cwd + '/src/dhcp_manager.c', cwd + '/src/netif_hooks.c', cwd + '/src/portmap.c', cwd + '/src/cmd_router.c']
+                cwd + '/src/dhcp_manager.c', cwd + '/src/netif_hooks.c', cwd + '/src/portmap.c', cwd + '/src/cmd_router.c', cwd + '/src/cmd_system.c']
 
 group = DefineGroup('dataserver', src, depend = ['LPKG_USING_DATASERVER'],
                     CPPPATH = CPPPATH, CPPDEFINES = defines)

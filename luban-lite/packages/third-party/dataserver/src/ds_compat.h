@@ -61,8 +61,20 @@ void ds_log_write(char level, const char *tag, const char *fmt, ...) __attribute
 #define ESP_LOGE(tag, fmt, ...) ds_log_write('E', tag, fmt, ##__VA_ARGS__)
 #define ESP_LOGW(tag, fmt, ...) ds_log_write('W', tag, fmt, ##__VA_ARGS__)
 #define ESP_LOGI(tag, fmt, ...) ds_log_write('I', tag, fmt, ##__VA_ARGS__)
-#define ESP_LOGD(tag, fmt, ...) ((void)(tag))
-#define ESP_LOGV(tag, fmt, ...) ((void)(tag))
+#define ESP_LOGD(tag, fmt, ...) ds_log_write('D', tag, fmt, ##__VA_ARGS__)
+#define ESP_LOGV(tag, fmt, ...) ds_log_write('V', tag, fmt, ##__VA_ARGS__)
+
+/* the level of the log, for all tags ("*") and for single tags; the start is INFO, as in ESP-IDF */
+typedef enum {
+    ESP_LOG_NONE = 0,
+    ESP_LOG_ERROR,
+    ESP_LOG_WARN,
+    ESP_LOG_INFO,
+    ESP_LOG_DEBUG,
+    ESP_LOG_VERBOSE
+} esp_log_level_t;
+void esp_log_level_set(const char *tag, esp_log_level_t level);
+esp_log_level_t esp_log_level_get(const char *tag);
 
 /* ---- attributes that put code or data into the RAM of an ESP32: nothing to do on RT-Thread ---- */
 #define IRAM_ATTR
@@ -75,7 +87,7 @@ void ds_log_write(char level, const char *tag, const char *fmt, ...) __attribute
 
 /* ---- esp_timer.h, esp_system.h ---- */
 int64_t esp_timer_get_time(void); /* microseconds since start */
-void esp_restart(void);
+void esp_restart(void) __attribute__((noreturn));
 
 /* ---- the freertos headers, on pthreads; a tick is a millisecond ---- */
 /* the link names carry a prefix: this layer must not meet another FreeRTOS in the image (kernel/freertos and the
@@ -267,6 +279,30 @@ esp_err_t esp_wifi_disconnect(void);                            /* not supported
 esp_err_t esp_wifi_get_max_tx_power(int8_t *power);             /* not supported */
 esp_err_t esp_wifi_set_max_tx_power(int8_t power);              /* not supported */
 esp_err_t esp_wifi_set_country_code(const char *country, bool ieee80211d_enabled); /* not supported */
+
+/* ---- esp_chip_info.h, esp_flash.h, esp_system.h, esp_heap_caps.h: what "version" and "heap" ask ---- */
+typedef enum {
+    CHIP_ESP32 = 1, CHIP_ESP32S2 = 2, CHIP_ESP32C3 = 5, CHIP_ESP32S3 = 9, CHIP_ESP32C2 = 12, CHIP_ESP32C6 = 13,
+    CHIP_ESP32H2 = 16, CHIP_ESP32C5 = 23, CHIP_D211 = 0x211
+} esp_chip_model_t;
+#define CHIP_FEATURE_EMB_FLASH (1U << 0)
+#define CHIP_FEATURE_WIFI_BGN (1U << 1)
+#define CHIP_FEATURE_BLE (1U << 4)
+#define CHIP_FEATURE_BT (1U << 5)
+typedef struct {
+    esp_chip_model_t model;
+    uint32_t features;
+    uint16_t revision;
+    uint8_t cores;
+} esp_chip_info_t;
+void esp_chip_info(esp_chip_info_t *info);
+esp_err_t esp_flash_get_size(void *chip, uint32_t *size); /* not known: ESP_ERR_NOT_SUPPORTED and 0 */
+const char *esp_get_idf_version(void);                    /* "RT-Thread" */
+#define MALLOC_CAP_DEFAULT 0
+uint32_t heap_caps_get_minimum_free_size(uint32_t caps);  /* the least that was free since the start */
+esp_err_t esp_wifi_restore(void);                          /* nothing of the Wi-Fi driver to put back: not supported */
+#define DS_HAS_SLEEP 0    /* deep and light sleep of an ESP32 */
+#define DS_HAS_ESP_PING 0 /* the ping sessions of ESP-IDF; msh has its own ping */
 
 /* ---- esp_system.h, esp_netif.h: the free heap, a function run inside the lwIP core, and the address parser ---- */
 uint32_t esp_get_free_heap_size(void); /* the heap of RT-Thread: total - used; 0 on the host */

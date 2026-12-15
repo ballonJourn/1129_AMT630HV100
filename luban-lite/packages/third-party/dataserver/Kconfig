@@ -233,7 +233,7 @@ if LPKG_USING_DATASERVER
         depends on DATASERVER_NETKIT && LPKG_USING_MBEDTLS
         help
           acl.c, acl_nvs.c, pcap_ringbuf.c, pcap_capture.c, dhcp_manager.c, netif_hooks.c, portmap.c and the console
-          cmd_router.c (msh: "router <command>", it needs mbedtls for its password hash) have no licence statement.
+          cmd_router.c and cmd_system.c (msh: "router <command>", it needs mbedtls for its password hash) have no licence statement.
           Without the written yes of their author they may be read and tried, not shipped: leave this off in what goes
           to a customer. See PROVENANCE.md.
 

@@ -9,6 +9,7 @@
 #include "ds_console.h"
 #ifdef DATASERVER_NETKIT_UNLICENSED
 #include "cmd_router.h"
+#include "cmd_system.h"
 #endif
 #endif
 #ifdef DATASERVER_HTTP
@@ -216,6 +217,9 @@ static void relay_boot_entry(void *arg)
     char cmd[220];
 
     (void)arg;
+#if defined(DATASERVER_NETKIT) && defined(DATASERVER_NETKIT_UNLICENSED)
+    load_log_level(); /* the level of the log that "router log_level" saved */
+#endif
     memset(&web, 0, sizeof(web));
     dataserver_fill_web(&web);
     if (dataserver_relay_config_init(&web) != 0 || dataserver_relay_config_get(&c) != 0)
@@ -513,6 +517,7 @@ static int router_cmd(int argc, char **argv)
         ready = 1;
 #ifdef DATASERVER_NETKIT_UNLICENSED
         register_router();
+        register_system();
 #endif
     }
     if (argc < 2 || strcmp(argv[1], "help") == 0)

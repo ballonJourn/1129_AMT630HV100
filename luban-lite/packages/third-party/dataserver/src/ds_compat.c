@@ -95,12 +95,12 @@ static int default_vprintf(const char *fmt, va_list ap)
     return n;
 }
 
+/* the hook is changed while tasks log (syslog puts itself in when it is enabled): read and written atomically */
 vprintf_like_t esp_log_set_vprintf(vprintf_like_t func)
 {
-    vprintf_like_t old = g_log_vprintf != NULL ? g_log_vprintf : default_vprintf;
+    vprintf_like_t old = __atomic_exchange_n(&g_log_vprintf, func != NULL ? func : default_vprintf, __ATOMIC_ACQ_REL);
 
-    g_log_vprintf = func != NULL ? func : default_vprintf;
-    return old;
+    return old != NULL ? old : default_vprintf;
 }
 
 static int call_vprintf(const char *fmt, ...)
@@ -109,17 +109,83 @@ static int call_vprintf(const char *fmt, ...)
     int r;
 
     va_start(ap, fmt);
-    r = (g_log_vprintf != NULL ? g_log_vprintf : default_vprintf)(fmt, ap);
+    {
+        vprintf_like_t hook = __atomic_load_n(&g_log_vprintf, __ATOMIC_ACQUIRE);
+
+        r = (hook != NULL ? hook : default_vprintf)(fmt, ap);
+    }
     va_end(ap);
     return r;
+}
+
+#define DS_LOG_TAGS 24
+
+static esp_log_level_t g_log_default = ESP_LOG_INFO;
+static struct {
+    char tag[24];
+    esp_log_level_t level;
+} g_log_tag[DS_LOG_TAGS];
+static int g_log_ntag;
+static pthread_mutex_t g_log_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void esp_log_level_set(const char *tag, esp_log_level_t level)
+{
+    int i;
+
+    if (tag == NULL || level > ESP_LOG_VERBOSE)
+        return;
+    pthread_mutex_lock(&g_log_lock);
+    if (strcmp(tag, "*") == 0) {
+        g_log_default = level;
+        g_log_ntag = 0; /* as in ESP-IDF: setting all tags drops the levels of single tags */
+    } else {
+        for (i = 0; i < g_log_ntag && strcmp(g_log_tag[i].tag, tag) != 0; i++) {
+        }
+        if (i < DS_LOG_TAGS) {
+            snprintf(g_log_tag[i].tag, sizeof(g_log_tag[i].tag), "%s", tag);
+            g_log_tag[i].level = level;
+            if (i == g_log_ntag)
+                g_log_ntag++;
+        }
+    }
+    pthread_mutex_unlock(&g_log_lock);
+}
+
+esp_log_level_t esp_log_level_get(const char *tag)
+{
+    esp_log_level_t l;
+    int i;
+
+    pthread_mutex_lock(&g_log_lock);
+    l = g_log_default;
+    for (i = 0; tag != NULL && i < g_log_ntag; i++) {
+        if (strcmp(g_log_tag[i].tag, tag) == 0)
+            l = g_log_tag[i].level;
+    }
+    pthread_mutex_unlock(&g_log_lock);
+    return l;
+}
+
+static esp_log_level_t level_of(char c)
+{
+    switch (c) {
+    case 'E': return ESP_LOG_ERROR;
+    case 'W': return ESP_LOG_WARN;
+    case 'I': return ESP_LOG_INFO;
+    case 'D': return ESP_LOG_DEBUG;
+    default: return ESP_LOG_VERBOSE;
+    }
 }
 
 void ds_log_write(char level, const char *tag, const char *fmt, ...)
 {
     char line[360];
-    int n = snprintf(line, sizeof(line), "%c (%u) %s: ", level, (unsigned)(esp_timer_get_time() / 1000), tag);
+    int n;
     va_list ap;
 
+    if (level_of(level) > esp_log_level_get(tag))
+        return;
+    n = snprintf(line, sizeof(line), "%c (%u) %s: ", level, (unsigned)(esp_timer_get_time() / 1000), tag);
     if (n < 0 || n >= (int)sizeof(line) - 2)
         return;
     va_start(ap, fmt);
@@ -771,6 +837,50 @@ uint32_t esp_ip4addr_aton(const char *addr)
         b[i] = (uint8_t)v[i];
     memcpy(&r, b, 4); /* the bytes in the order of the text: network byte order on any chip */
     return r;
+}
+
+/* ================================================================ chip, flash, heap */
+void esp_chip_info(esp_chip_info_t *info)
+{
+    if (info == NULL)
+        return;
+    memset(info, 0, sizeof(*info));
+    info->model = CHIP_D211;
+    info->features = CHIP_FEATURE_WIFI_BGN;
+    info->cores = 1;
+}
+
+esp_err_t esp_flash_get_size(void *chip, uint32_t *size)
+{
+    (void)chip;
+    if (size != NULL)
+        *size = 0;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+const char *esp_get_idf_version(void)
+{
+    return "RT-Thread";
+}
+
+esp_err_t esp_wifi_restore(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+uint32_t heap_caps_get_minimum_free_size(uint32_t caps)
+{
+    (void)caps;
+#ifdef DATASERVER_RTTHREAD
+    {
+        rt_size_t total = 0, used = 0, max_used = 0;
+
+        rt_memory_info(&total, &used, &max_used);
+        return (uint32_t)(total > max_used ? total - max_used : 0);
+    }
+#else
+    return 0;
+#endif
 }
 
 /* ================================================================ heap, lwIP core */

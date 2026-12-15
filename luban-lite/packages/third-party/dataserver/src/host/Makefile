@@ -57,7 +57,7 @@ test_pcap: ../tests/test_pcap.c ../pcap_capture.c ../pcap_ringbuf.c ../ds_compat
 test_console: ../tests/test_console.c ../ds_argtable.c ../ds_console.c ../ds_compat.c ../ds_argtable.h ../ds_console.h ../ds_compat.h
 	$(CC) -O1 -g -std=gnu99 -Wall -Wextra -pthread -I.. -o $@ ../tests/test_console.c ../ds_argtable.c ../ds_console.c ../ds_compat.c
 
-ROUTER_SRC := ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../pcap_ringbuf.c ../pcap_capture.c ../syslog_client.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c ../ds_argtable.c ../ds_console.c ../cmd_router.c ../portmap.c
+ROUTER_SRC := ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../pcap_ringbuf.c ../pcap_capture.c ../syslog_client.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c ../ds_argtable.c ../ds_console.c ../cmd_router.c ../cmd_system.c ../portmap.c
 MBEDTLS_DIR := ../../../mbedtls/mbedtls
 test_router: ../tests/test_router.c $(ROUTER_SRC) $(LWIP_FILES) ../ds_compat.h
 	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -I$(MBEDTLS_DIR)/include -o $@ ../tests/test_router.c $(ROUTER_SRC) $(MBEDTLS_DIR)/library/sha256.c $(MBEDTLS_DIR)/library/platform_util.c $(LWIP_FILES)

@@ -13,17 +13,9 @@
 #include "ds_compat.h"
 #include "ds_console.h"
 #include "router_config.h"
-#include "esp_sleep.h"
-#include "esp_flash.h"
-#include "esp_chip_info.h"
-#include "driver/rtc_io.h"
-#include "driver/uart.h"
 #include "ds_argtable.h"
 #include "cmd_system.h"
 #include "lwip/inet.h"
-#include "lwip/netdb.h"
-#include "lwip/sockets.h"
-#include "ping/ping_sock.h"
 
 #ifdef CONFIG_FREERTOS_USE_STATS_FORMATTING_FUNCTIONS
 #define WITH_TASKS_INFO 1
@@ -51,10 +43,14 @@ static void register_heap(void);
 static void register_version(void);
 static void register_restart(void);
 static void register_factory_reset(void);
+#if DS_HAS_SLEEP /* changed for the gateway: no sleep modes of an ESP32 here */
 static void register_deep_sleep(void);
 static void register_light_sleep(void);
+#endif
 static void register_log_level(void);
+#if DS_HAS_ESP_PING /* changed for the gateway: msh has its own ping */
 static void register_ping(void);
+#endif
 #if WITH_TASKS_INFO
 static void register_tasks(void);
 #endif
@@ -65,10 +61,14 @@ void register_system(void)
     register_version();
     register_restart();
     register_factory_reset();
+#if DS_HAS_SLEEP
     register_deep_sleep();
     register_light_sleep();
+#endif
     register_log_level();
+#if DS_HAS_ESP_PING
     register_ping();
+#endif
 #if WITH_TASKS_INFO
     register_tasks();
 #endif
@@ -86,6 +86,7 @@ static const char* get_chip_model_name(esp_chip_model_t model)
         case CHIP_ESP32C5: return "ESP32-C5";
         case CHIP_ESP32C6: return "ESP32-C6";
         case CHIP_ESP32H2: return "ESP32-H2";
+        case CHIP_D211:    return "ArtInChip D211";
         default:           return "Unknown";
     }
 }
@@ -105,7 +106,7 @@ static int get_version(int argc, char **argv)
            info.features & CHIP_FEATURE_BLE ? "/BLE" : "",
            info.features & CHIP_FEATURE_BT ? "/BT" : "",
            info.features & CHIP_FEATURE_EMB_FLASH ? "/Embedded-Flash:" : "/External-Flash:",
-           size_flash_chip / (1024 * 1024), " MB");
+           (unsigned long)(size_flash_chip / (1024 * 1024)), " MB");
     printf("\trevision number:%d\r\n", info.revision);
     return 0;
 }
@@ -178,8 +179,8 @@ static void register_factory_reset(void)
 
 static int heap_mem(int argc, char **argv)
 {
-    printf("Current heap size: %lu (minimal: %u)\n", esp_get_free_heap_size(), 
-        heap_caps_get_minimum_free_size(MALLOC_CAP_DEFAULT));
+    printf("Current heap size: %lu (minimal: %lu)\n", (unsigned long)esp_get_free_heap_size(),
+        (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_DEFAULT));
     return 0;
 }
 
@@ -229,6 +230,7 @@ static void register_tasks(void)
 
 #endif // WITH_TASKS_INFO
 
+#if DS_HAS_SLEEP
 /** 'deep_sleep' command puts the chip into deep sleep mode */
 
 static struct {
@@ -396,6 +398,8 @@ static void register_light_sleep(void)
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
 }
 
+#endif /* DS_HAS_SLEEP */
+
 /** 'log_level' command sets the logging level */
 
 static struct {
@@ -510,6 +514,7 @@ static void register_log_level(void)
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
 }
 
+#if DS_HAS_ESP_PING
 /** 'ping' command sends ICMP echo requests to a host */
 
 static struct {
@@ -646,3 +651,5 @@ static void register_ping(void)
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
 }
 
+
+#endif /* DS_HAS_ESP_PING */

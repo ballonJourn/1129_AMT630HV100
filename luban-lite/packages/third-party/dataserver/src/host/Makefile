@@ -43,11 +43,16 @@ LWIP_INC := -I../tests/lwip_host -I$(LWIP_SRC)/include -I..
 test_dhcps: ../tests/test_dhcps.c ../dhcpserver.c ../ds_dhcp.c ../ds_compat.c ../dhcp_manager.c ../ds_router_state.c $(LWIP_FILES) ../dhcpserver.h ../ds_dhcp.h ../ds_compat.h
 	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_dhcps.c ../dhcpserver.c ../ds_dhcp.c ../ds_compat.c ../dhcp_manager.c ../ds_router_state.c $(LWIP_FILES)
 
+
+NETKIT_SRC := ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../pcap_ringbuf.c ../pcap_capture.c ../syslog_client.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c
+test_netkit: ../tests/test_netkit.c $(NETKIT_SRC) $(LWIP_FILES) ../ds_compat.h
+	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_netkit.c $(NETKIT_SRC) $(LWIP_FILES)
+
 clean-server:
-	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps civet.o civet_mis.o
+	rm -f dataserver_c dataserver_c_misalign test_format test_dhcps test_netkit civet.o civet_mis.o
 
 clean: clean-server
 	rm -f remoteClient
 	$(MAKE) -C $(UPSTREAM) clean
 
-.PHONY: all asan tsan clean clean-server test_dhcps
+.PHONY: all asan tsan clean clean-server test_dhcps test_netkit

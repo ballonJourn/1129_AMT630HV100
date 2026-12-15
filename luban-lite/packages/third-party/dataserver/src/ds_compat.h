@@ -10,6 +10,7 @@
 #ifndef DS_COMPAT_H
 #define DS_COMPAT_H
 
+#include <assert.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>

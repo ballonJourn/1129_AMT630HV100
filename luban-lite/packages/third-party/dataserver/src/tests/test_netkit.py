@@ -24,5 +24,33 @@ class DhcpServerTest(unittest.TestCase):
         self.assertIn("FAILED: 0", r.stdout)
 
 
+class CompatLayerAndModulesTest(unittest.TestCase):
+    """ds_compat.c (what stands in for ESP-IDF) and the modules on it: the ring buffer of the packet capture, the
+    fixed DHCP addresses, the firewall rules (test_netkit.c)."""
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.check_call(["make", "-C", HOST, "test_netkit"], stdout=subprocess.DEVNULL)
+
+    def run_bench(self, nvs_file, *args):
+        env = dict(os.environ, DS_NVS_FILE=nvs_file)
+        return subprocess.run([os.path.join(HOST, "test_netkit")] + list(args), capture_output=True, text=True, env=env, timeout=120)
+
+    def test_all_of_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.run_bench(os.path.join(d, "nvs.dat"))
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+    def test_the_store_survives_a_new_process(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "nvs.dat")
+            w = self.run_bench(f, "nvs_write")
+            self.assertEqual(w.returncode, 0, w.stdout[-1000:])
+            r = self.run_bench(f, "nvs_read")
+        self.assertEqual(r.returncode, 0, r.stdout[-1000:])
+        self.assertIn("FAILED: 0", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

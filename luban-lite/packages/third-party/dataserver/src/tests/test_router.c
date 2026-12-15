@@ -328,8 +328,70 @@ static void test_system(void)
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "a new process finds the settings gone (status %d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
 }
 
+/* what a boot does with the settings of an earlier run: --seed sets them through the console, --boot starts as app_main did */
+static int seed_mode(void)
+{
+    lwip_init();
+    nvs_flash_erase();
+    register_router();
+    register_system();
+    my_ap_ip = ip_of("192.168.169.1");
+    return run("acl to_ap TCP 192.168.169.0/24 192.168.1.2/32 80 deny") != 0 || run("dhcp_reserve add 02:00:00:00:00:21 192.168.169.77") != 0 ||
+           run("set_hostname boot-gw") != 0 || run("client_stats enable") != 0 || run("log_level error") != 0 ||
+           run("portmap add TCP 8081 192.168.169.9 80") != 0 || run("pcap snaplen 200") != 0;
+}
+
+static int boot_mode(void)
+{
+    const uint8_t mac[6] = {2, 0, 0, 0, 0, 0x21};
+    int bad = 0, i, port_found = 0;
+
+    lwip_init();
+    ds_router_boot();
+    ds_router_boot(); /* a second call does nothing */
+    bad += acl_get_count(ACL_TO_AP) != 1 || acl_get_rules(ACL_TO_AP)[0].d_port != 80;
+    bad += lookup_dhcp_reservation(mac) != ip_of("192.168.169.77");
+    bad += hostname == NULL || strcmp(hostname, "boot-gw") != 0;
+    bad += !client_stats_enabled;
+    bad += esp_log_level_get("*") != ESP_LOG_ERROR;
+    for (i = 0; i < IP_PORTMAP_MAX; i++)
+        port_found += portmap_tab[i].valid && portmap_tab[i].mport == 8081 && portmap_tab[i].dport == 80;
+    bad += port_found != 1;
+    bad += pcap_get_mode() != PCAP_MODE_OFF;
+    bad += syslog_is_enabled();
+    if (bad)
+        fprintf(stderr, "boot_mode: %d settings are not back\n", bad);
+    return bad != 0;
+}
+
+static int spawn(const char *mode)
+{
+    int st;
+    pid_t pid;
+
+    fflush(NULL);
+    pid = fork();
+    if (pid == 0) {
+        execl("/proc/self/exe", "test_router", mode, (char *)NULL);
+        _exit(98);
+    }
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+static void test_boot(void)
+{
+    CHECK(spawn("--seed") == 0, "the settings are made through the console in one process");
+    CHECK(spawn("--boot") == 0, "a new process that boots finds them: firewall rule, fixed DHCP address, host name, client counters, log level, port map");
+    CHECK(spawn("--boot") == 0, "and again");
+}
+
 int main(int argc, char **argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--seed") == 0)
+        return seed_mode();
+    if (argc > 1 && strcmp(argv[1], "--boot") == 0)
+        return boot_mode();
     if (argc > 1 && strcmp(argv[1], "--after-reset") == 0) {
         nvs_handle_t h;
         uint8_t v;
@@ -357,6 +419,7 @@ int main(int argc, char **argv)
     test_dhcp_and_portmap();
     test_misc();
     test_system();
+    test_boot();
     printf("test_router: %d checks, FAILED: %d\n", g_checks, g_fail);
     return g_fail != 0;
 }

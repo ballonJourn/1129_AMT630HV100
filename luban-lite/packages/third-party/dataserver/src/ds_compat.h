@@ -323,6 +323,11 @@ size_t ds_strlcpy(char *dst, const char *src, size_t size);
  * they are built in (the ACLs, the capture, the counters). 0 = done, -1 = the interface has no address yet: try again. */
 int ds_router_ap_up(void);
 
+/* What app_main of esp32_nat_router did for the modules of this package before anything ran: the settings are read from the store
+ * (log level, host name, port maps, fixed DHCP addresses, firewall rules, per-client counters) and the capture and the syslog client are
+ * initialised. Calls only what is built in; once. Call it before ds_router_ap_up and before the commands are used. */
+void ds_router_boot(void);
+
 /* ---- for the host tests: what the board would give ---- */
 void ds_compat_test_set_netif(const char *key, struct netif *n);
 void ds_compat_test_set_stations(const wifi_sta_info_t *s, int n);

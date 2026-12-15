@@ -16,9 +16,19 @@
 #include <string.h>
 
 #include "lwip/netif.h"
+#include "client_stats.h"
+#include "syslog_client.h"
 
-/* netif_hooks.c is only there when the modules without a licence statement are built */
+/* netif_hooks.c and the rest of the modules without a licence statement are only there when they are built */
 extern void init_ap_netif_hooks(void) __attribute__((weak));
+extern esp_err_t get_config_param_int(char *name, int *param) __attribute__((weak));
+extern esp_err_t get_config_param_str(char *name, char **param) __attribute__((weak));
+extern esp_err_t get_portmap_tab(void) __attribute__((weak));
+extern esp_err_t get_dhcp_reservations(void) __attribute__((weak));
+extern esp_err_t load_acl_rules(void) __attribute__((weak));
+extern void pcap_init(void) __attribute__((weak));
+extern void load_log_level(void) __attribute__((weak));
+extern bool client_stats_enabled __attribute__((weak));
 
 #define WEAK __attribute__((weak))
 #define DS_PARAM_NAMESPACE "esp32_nat"
@@ -60,6 +70,32 @@ WEAK bool is_ip_reserved_for_other(uint32_t ip, const uint8_t *mac)
     return false;
 }
 
+void ds_router_boot(void)
+{
+    static int done;
+    int v = 0;
+
+    if (done)
+        return;
+    done = 1;
+    nvs_flash_init();
+    if (load_log_level != NULL)
+        load_log_level(); /* the level of the log first, so that what follows is written as it was set */
+    if (get_config_param_str != NULL && hostname == NULL)
+        (void)get_config_param_str("hostname", &hostname);
+    if (get_portmap_tab != NULL)
+        (void)get_portmap_tab();
+    if (get_dhcp_reservations != NULL)
+        (void)get_dhcp_reservations();
+    if (load_acl_rules != NULL)
+        (void)load_acl_rules(); /* it initialises the firewall first */
+    if (get_config_param_int != NULL && &client_stats_enabled != NULL && get_config_param_int("cstats_en", &v) == ESP_OK)
+        client_stats_enabled = v != 0;
+    if (pcap_init != NULL)
+        pcap_init();
+    (void)syslog_init();
+}
+
 int ds_router_ap_up(void)
 {
     esp_netif_t *h = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
@@ -72,6 +108,7 @@ int ds_router_ap_up(void)
     ap_connect = true;
     if (init_ap_netif_hooks != NULL)
         init_ap_netif_hooks();
+    syslog_notify_connected(); /* a syslog server that is set can be looked up now */
     return 0;
 }
 

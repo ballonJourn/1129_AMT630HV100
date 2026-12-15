@@ -217,8 +217,8 @@ static void relay_boot_entry(void *arg)
     char cmd[220];
 
     (void)arg;
-#if defined(DATASERVER_NETKIT) && defined(DATASERVER_NETKIT_UNLICENSED)
-    load_log_level(); /* the level of the log that "router log_level" saved */
+#ifdef DATASERVER_NETKIT
+    ds_router_boot(); /* the settings of the modules from the store, the capture and the syslog client started */
 #endif
     memset(&web, 0, sizeof(web));
     dataserver_fill_web(&web);

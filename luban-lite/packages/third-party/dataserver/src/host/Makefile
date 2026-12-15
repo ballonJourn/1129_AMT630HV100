@@ -40,8 +40,8 @@ LWIP_FILES := $(addprefix $(LWIP_SRC)/core/,init.c def.c inet_chksum.c ip.c mem.
               $(addprefix $(LWIP_SRC)/core/ipv4/,etharp.c icmp.c ip4.c ip4_addr.c ip4_frag.c) $(LWIP_SRC)/netif/ethernet.c
 LWIP_INC := -I../tests/lwip_host -I$(LWIP_SRC)/include -I..
 
-test_dhcps: ../tests/test_dhcps.c ../dhcpserver.c ../ds_dhcp.c ../ds_compat.c ../dhcp_manager.c ../ds_router_state.c $(LWIP_FILES) ../dhcpserver.h ../ds_dhcp.h ../ds_compat.h
-	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_dhcps.c ../dhcpserver.c ../ds_dhcp.c ../ds_compat.c ../dhcp_manager.c ../ds_router_state.c $(LWIP_FILES)
+test_dhcps: ../tests/test_dhcps.c ../dhcpserver.c ../ds_dhcp.c ../ds_compat.c ../dhcp_manager.c ../ds_router_state.c ../syslog_client.c $(LWIP_FILES) ../dhcpserver.h ../ds_dhcp.h ../ds_compat.h
+	$(CC) -O1 -g -std=gnu99 -w -pthread $(LWIP_INC) -o $@ ../tests/test_dhcps.c ../dhcpserver.c ../ds_dhcp.c ../ds_compat.c ../dhcp_manager.c ../ds_router_state.c ../syslog_client.c $(LWIP_FILES)
 
 
 NETKIT_SRC := ../ds_compat.c ../ds_router_state.c ../acl.c ../acl_nvs.c ../pcap_ringbuf.c ../pcap_capture.c ../syslog_client.c ../netif_hooks.c ../dhcp_manager.c ../dhcpserver.c ../ds_dhcp.c

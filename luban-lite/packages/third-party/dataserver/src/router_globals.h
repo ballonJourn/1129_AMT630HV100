@@ -13,6 +13,6 @@
 #include "dhcp_reservations.h"
 #include "portmap.h"
 #include "wifi_config.h"
-/* changed for the gateway: no vpn_config.h, the WireGuard part was not taken over */
+#include "vpn_config.h"
 #include "acl.h"
 #include "web_password.h"

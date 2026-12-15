@@ -469,6 +469,25 @@ static int dataserver(int argc, char **argv)
         return 0;
     }
 #ifdef DATASERVER_HTTP
+    if (argc >= 3 && strcmp(argv[1], "wifichan") == 0) {
+        const char *q = argv[2];
+        int ch = 0, r, ok = (*q != '\0');
+
+        for (; *q != '\0' && ok; q++) {
+            if (*q < '0' || *q > '9' || ch > 1000)
+                ok = 0;
+            else
+                ch = ch * 10 + (*q - '0');
+        }
+        r = ok ? dataserver_set_ap_channel(ch) : -1;
+        if (r == -1)
+            rt_kprintf("dataserver: channel rejected (0 = default 2.4 GHz, 1..13 = 2.4 GHz, 36 40 44 48 149 153 157 161 165 = 5 GHz)\n");
+        else if (r != 0)
+            rt_kprintf("dataserver: hotspot settings unavailable or not writable\n");
+        else
+            rt_kprintf("dataserver: hotspot channel %d saved, it applies after a reboot\n", ch);
+        return 0;
+    }
     if (argc >= 3 && strcmp(argv[1], "adas") == 0) {
         int port = -1, r;
 
@@ -501,7 +520,7 @@ static int dataserver(int argc, char **argv)
     }
 #endif
     if (argc >= 2 && strcmp(argv[1], "status") != 0) {
-        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW|adas ADDR [PORT]|adas off|rng]\n");
+        rt_kprintf("usage: dataserver [status|start|passwd NEW|wifipasswd NEW|wifichan N|adas ADDR [PORT]|adas off|rng]\n");
         return 0;
     }
 #ifdef DATASERVER_HTTP
@@ -528,8 +547,9 @@ static int dataserver(int argc, char **argv)
 
         if (dataserver_relay_config_get(&rc) == 0)
         {
-            rt_kprintf("  relay: hotspot \"%s\" channel %d, rate limit %u Mbit/s (routed traffic only), e0 %s/%s\n",
-                       rc.ssid, rc.channel, rc.rate_mbit, rc.eth_ip, rc.eth_mask);
+            rt_kprintf("  relay: hotspot \"%s\" channel %d (%s), rate limit %u Mbit/s (routed traffic only), e0 %s/%s\n",
+                       rc.ssid, rc.channel, rc.channel == 0 ? "driver default, 2.4 GHz" : (rc.channel >= 36 ? "5 GHz" : "2.4 GHz"),
+                       rc.rate_mbit, rc.eth_ip, rc.eth_mask);
             if (rc.adas_addr[0] != '\0' && rc.adas_port > 0)
                 rt_kprintf("  ADAS module: %s:%d (set with: dataserver adas ADDR [PORT], applies after a reboot)\n",
                            rc.adas_addr, rc.adas_port);

@@ -1893,9 +1893,18 @@ static int cfg_wpa_ok(const char *s)
     return 1;
 }
 
+/* the channels the driver of the hotspot starts (wlan_ap_channel.h): 0 = its default, which is 2.4 GHz */
 static int cfg_channel_ok(long ch)
 {
-    return ch == 0 || (ch >= 1 && ch <= 14) || (ch >= 36 && ch <= 165);
+    if (ch == 0 || (ch >= 1 && ch <= 13))
+        return 1;
+    switch (ch) {
+    case 36: case 40: case 44: case 48:
+    case 149: case 153: case 157: case 161: case 165:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 static int cfg_number(const char *s, long lo, long hi, long *out)
@@ -2201,6 +2210,28 @@ int dataserver_set_adas(const char *addr, int port)
         else
             g_rcfg = c;
     }
+    pthread_mutex_unlock(&g_rcfg_lock);
+    return r;
+}
+
+/* Hotspot channel from the serial console: -1 if the driver does not start it, -2 if the settings are not available
+ * or cannot be written. Applies at the next start of the hotspot, like every other hotspot setting. */
+int dataserver_set_ap_channel(int channel)
+{
+    dataserver_relay_config_t c;
+    int r = 0;
+
+    if (!cfg_channel_ok(channel))
+        return -1;
+    if (g_rcfg_state != 2 || !g_rcfg_valid)
+        return -2;
+    pthread_mutex_lock(&g_rcfg_lock);
+    c = g_rcfg;
+    c.channel = channel;
+    if (rcfg_save(&c) != 0)
+        r = -2;
+    else
+        g_rcfg = c;
     pthread_mutex_unlock(&g_rcfg_lock);
     return r;
 }
@@ -4174,6 +4205,12 @@ int dataserver_set_adas(const char *addr, int port)
 {
     (void)addr;
     (void)port;
+    return -2;
+}
+
+int dataserver_set_ap_channel(int channel)
+{
+    (void)channel;
     return -2;
 }
 #endif

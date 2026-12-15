@@ -70,6 +70,9 @@ int  dataserver_set_password(const char *pass);
 int  dataserver_relay_config_init(const dataserver_config_t *cfg);
 int  dataserver_relay_config_get(dataserver_relay_config_t *out);
 int  dataserver_set_ap_password(const char *pass);
+/* Hotspot channel from the serial console: 0 (the driver default, 2.4 GHz), 1..13, or 36 40 44 48 149 153 157 161 165
+ * (5 GHz). -1 if it is none of these, -2 if the settings are not available or cannot be written. */
+int  dataserver_set_ap_channel(int channel);
 /* Address and port of the ADAS module from the serial console: -1 if the address is not one that can be used (an IPv4
  * address of the Ethernet subnet, not the board itself), -2 if the settings are not available or cannot be written.
  * "" or "off" switch the relay off, port 0 does too, port -1 keeps the stored port. Takes effect at the next start,

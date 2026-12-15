@@ -1157,7 +1157,8 @@ class HttpConfigTest(unittest.TestCase):
         before = self.current(port)
         saved = open(os.path.join(base, "relay.json")).read()
         bad = ['{"ssid":""}', '{"ssid":"%s"}' % ("a" * 33), '{"ssid":"say \\"hi\\""}', '{"ssid":" lead"}',
-               '{"password":"short"}', '{"password":"has space 123"}', '{"channel":15}', '{"channel":200}',
+               '{"password":"short"}', '{"password":"has space 123"}', '{"channel":14}', '{"channel":15}', '{"channel":52}',
+               '{"channel":100}', '{"channel":144}', '{"channel":166}', '{"channel":200}',
                '{"channel":-1}', '{"rate_mbit":1001}', '{"rate_mbit":-5}', '{"rate_mbit":"x"}',
                '{"eth_ip":"300.1.1.1"}', '{"eth_ip":"127.0.0.1"}', '{"eth_ip":"224.0.0.1"}', '{"eth_ip":"01.2.3.4"}',
                '{"eth_ip":"192.168.1.0"}', '{"eth_ip":"192.168.1.255"}', '{"eth_ip":"1.2.3"}',
@@ -1168,6 +1169,15 @@ class HttpConfigTest(unittest.TestCase):
         self.assertEqual(self.call(port, "/api/config", '{"rate_mbit":5}', ctype="text/plain")[0], 415)
         self.assertEqual(self.current(port), before)
         self.assertEqual(open(os.path.join(base, "relay.json")).read(), saved)
+
+    def test_only_the_channels_the_driver_starts_are_accepted(self):
+        port, _, _ = self.serve()
+        for ch in (0, 1, 6, 13, 36, 40, 44, 48, 149, 153, 157, 161, 165):
+            self.assertEqual(self.call(port, "/api/config", '{"channel":%d}' % ch)[0], 200, ch)
+            self.assertEqual(self.current(port)["channel"], ch)
+        for ch in (14, 35, 37, 52, 64, 100, 144, 164, 166):
+            self.assertEqual(self.call(port, "/api/config", '{"channel":%d}' % ch)[0], 400, ch)
+        self.assertEqual(self.current(port)["channel"], 165)
 
     def test_the_ethernet_network_may_not_overlap_the_hotspot_network(self):
         port, _, _ = self.serve()

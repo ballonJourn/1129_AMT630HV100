@@ -3,6 +3,9 @@
 #include <rtthread.h>
 #include <string.h>
 #include "dataserver.h"
+#ifdef DATASERVER_NETKIT
+#include "ds_compat.h"
+#endif
 #ifdef DATASERVER_HTTP
 #include <lwip/ip_addr.h>
 #include <lwip/inet.h>
@@ -225,6 +228,24 @@ static void relay_boot_entry(void *arg)
     else
         rt_snprintf(cmd, sizeof(cmd), "wifi ap \"%s\" \"%s\"", c.ssid, c.password);
     msh_exec(cmd, rt_strlen(cmd));
+#ifdef DATASERVER_NETKIT
+    /* the hotspot gets its address a moment after the command: then the modules next to the gateway are told */
+    {
+        int tries;
+
+        for (tries = 0; tries < 40; tries++)
+        {
+            if (ds_router_ap_up() == 0)
+            {
+                rt_kprintf("relay: hotspot interface is up, modules told\n");
+                break;
+            }
+            rt_thread_mdelay(500);
+        }
+        if (tries == 40)
+            rt_kprintf("relay: hotspot interface has no address after 20 s, modules not told\n");
+    }
+#endif
 }
 
 static void relay_boot(void)

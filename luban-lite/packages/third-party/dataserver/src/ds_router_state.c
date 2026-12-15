@@ -13,6 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "lwip/netif.h"
+
+/* netif_hooks.c is only there when the modules without a licence statement are built */
+extern void init_ap_netif_hooks(void) __attribute__((weak));
+
 #define WEAK __attribute__((weak))
 #define DS_PARAM_NAMESPACE "esp32_nat"
 
@@ -52,6 +57,21 @@ WEAK bool is_ip_reserved_for_other(uint32_t ip, const uint8_t *mac)
     (void)ip;
     (void)mac;
     return false;
+}
+
+int ds_router_ap_up(void)
+{
+    esp_netif_t *h = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    struct netif *n = esp_netif_get_netif_impl(h);
+
+    if (n == NULL || ip4_addr_isany_val(*netif_ip4_addr(n)))
+        return -1;
+    wifiAP = h;
+    my_ap_ip = netif_ip4_addr(n)->addr;
+    ap_connect = true;
+    if (init_ap_netif_hooks != NULL)
+        init_ap_netif_hooks();
+    return 0;
 }
 
 /* ---- the LED strip is not on this board ---- */

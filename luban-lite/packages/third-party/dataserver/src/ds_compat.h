@@ -156,6 +156,11 @@ esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t *list);
 typedef int gpio_num_t;
 esp_err_t gpio_set_level(gpio_num_t pin, uint32_t level);
 
+/* ---- the hotspot is up: what the main program of esp32_nat_router does when its access point has an address ---- */
+/* Takes the netif of the hotspot (w0), sets wifiAP, my_ap_ip and ap_connect, and puts the packet hooks on the netif when
+ * they are built in (the ACLs, the capture, the counters). 0 = done, -1 = the interface has no address yet: try again. */
+int ds_router_ap_up(void);
+
 /* ---- for the host tests: what the board would give ---- */
 void ds_compat_test_set_netif(const char *key, struct netif *n);
 void ds_compat_test_set_stations(const wifi_sta_info_t *s, int n);

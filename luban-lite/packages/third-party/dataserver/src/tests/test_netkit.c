@@ -12,7 +12,11 @@
 #include "dhcp_reservations.h"
 #include "ds_compat.h"
 #include "lwip/init.h"
+#include "lwip/netif.h"
 #include "lwip/pbuf.h"
+#include "netif/ethernet.h"
+#include "client_stats.h"
+#include "router_config.h"
 #include "pcap_ringbuf.h"
 #include "wifi_config.h"
 
@@ -185,6 +189,7 @@ static void test_rtos_and_friends(void)
 
         ds_compat_test_set_netif("WIFI_AP_DEF", fake);
         CHECK(esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("WIFI_AP_DEF")) == fake, "the netif behind the handle");
+        ds_compat_test_set_netif("WIFI_AP_DEF", NULL); /* it points at a variable that is gone after this block */
     }
     CHECK(ds_compat_test_gpio_last(3) == -1, "a pin never written");
     gpio_set_level(3, 1);
@@ -366,6 +371,170 @@ static void test_acl(void)
     CHECK(i > 0 && i < 40, "a list has a limit (%d rules)", i);
 }
 
+/* ================================================================ the hooks on the hotspot interface */
+extern esp_netif_t *wifiAP;
+static struct netif g_ap;
+static int g_in_seen, g_out_seen;
+static uint8_t g_seen[128];
+
+static err_t spy_input(struct pbuf *p, struct netif *n)
+{
+    (void)n;
+    g_in_seen++;
+    memset(g_seen, 0, sizeof(g_seen));
+    pbuf_copy_partial(p, g_seen, p->tot_len < sizeof(g_seen) ? p->tot_len : sizeof(g_seen), 0);
+    pbuf_free(p);
+    return ERR_OK;
+}
+
+static err_t spy_output(struct netif *n, struct pbuf *p)
+{
+    (void)n;
+    (void)p;
+    g_out_seen++;
+    return ERR_OK;
+}
+
+static err_t ap_init(struct netif *n)
+{
+    n->name[0] = 'w';
+    n->name[1] = '0';
+    n->linkoutput = spy_output;
+    n->mtu = 1500;
+    n->hwaddr_len = 6;
+    n->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_LINK_UP;
+    return ERR_OK;
+}
+
+/* a SYN with the option MSS, from a client with this source MAC */
+static struct pbuf *syn(const uint8_t mac[6], int mss, uint16_t checksum)
+{
+    uint8_t f[14 + 20 + 24];
+    struct pbuf *p;
+
+    memset(f, 0, sizeof(f));
+    memcpy(f + 6, mac, 6);
+    f[12] = 0x08;
+    f[14] = 0x45;
+    f[14 + 3] = 44;
+    f[14 + 9] = 6;
+    f[14 + 12] = 192; f[14 + 13] = 168; f[14 + 14] = 169; f[14 + 15] = 2;
+    f[14 + 16] = 192; f[14 + 17] = 168; f[14 + 18] = 1; f[14 + 19] = 2;
+    f[34 + 12] = 6 << 4;
+    f[34 + 13] = 0x02;
+    f[34 + 16] = (uint8_t)(checksum >> 8);
+    f[34 + 17] = (uint8_t)checksum;
+    f[34 + 20] = 2;
+    f[34 + 21] = 4;
+    f[34 + 22] = (uint8_t)(mss >> 8);
+    f[34 + 23] = (uint8_t)mss;
+    p = pbuf_alloc(PBUF_RAW, sizeof(f), PBUF_RAM);
+    memcpy(p->payload, f, sizeof(f));
+    return p;
+}
+
+static uint16_t rfc1624(uint16_t hc, uint16_t old_m, uint16_t new_m)
+{
+    uint32_t sum = (uint16_t)~hc;
+
+    sum += (uint16_t)~old_m;
+    sum += new_m;
+    while (sum >> 16)
+        sum = (sum & 0xffff) + (sum >> 16);
+    return (uint16_t)~sum;
+}
+
+static void test_hooks(void)
+{
+    ip4_addr_t ip, mask, gw;
+    const uint8_t phone[4] = {192, 168, 169, 2}, module[4] = {192, 168, 1, 2};
+    const uint8_t mac[6] = {2, 0, 0, 0, 7, 7}, nomac[6] = {2, 0, 0, 0, 8, 8};
+    uint32_t net, nm, m32 = 0xffffffffu, any = 0, ipm;
+    struct pbuf *p;
+    client_stats_entry_t st[CLIENT_STATS_MAX];
+    int n, in0;
+    err_t (*hooked_in)(struct pbuf *, struct netif *);
+
+    acl_init();
+    IP4_ADDR(&ip, 192, 168, 169, 1);
+    IP4_ADDR(&mask, 255, 255, 255, 0);
+    IP4_ADDR(&gw, 0, 0, 0, 0);
+    netif_add(&g_ap, &ip, &mask, &gw, NULL, ap_init, spy_input);
+    netif_set_up(&g_ap);
+
+    CHECK(ds_router_ap_up() == -1, "no netif behind the key yet: not up");
+    ds_compat_test_set_netif("WIFI_AP_DEF", &g_ap);
+    CHECK(ds_router_ap_up() == 0, "the hotspot interface has an address: up");
+    CHECK(ap_connect && my_ap_ip == ip.addr && wifiAP != NULL, "ap_connect, my_ap_ip and wifiAP are set");
+    CHECK(g_ap.input != spy_input && g_ap.linkoutput != spy_output, "the input and the output of the interface are hooked");
+    hooked_in = g_ap.input;
+
+    /* the packets of the clients meet the rules of ACL_TO_AP */
+    acl_parse_ip("192.168.169.0/24", &net, &nm);
+    acl_parse_ip("192.168.1.2", &ipm, &m32);
+    CHECK(acl_add(ACL_TO_AP, net, nm, ipm, m32, ACL_PROTO_TCP, 0, 23, ACL_DENY), "a rule: TCP to port 23 of the module is refused");
+    in0 = g_in_seen;
+    p = packet(phone, module, ACL_PROTO_TCP, 4000, 23);
+    CHECK(hooked_in(p, &g_ap) == ERR_OK && g_in_seen == in0, "a packet the rule refuses never reaches the interface");
+    p = packet(phone, module, ACL_PROTO_TCP, 4000, 80);
+    CHECK(hooked_in(p, &g_ap) == ERR_OK && g_in_seen == in0 + 1, "one that no rule refuses does");
+    CHECK(acl_get_stats(ACL_TO_AP)->packets_denied == 1, "and the refusal is counted");
+    acl_clear(ACL_TO_AP);
+
+    /* the TCP option MSS of a SYN is clamped, the checksum follows (RFC 1624) */
+    ap_mss_clamp = 1200;
+    in0 = g_in_seen;
+    p = syn(mac, 1460, 0x1234);
+    hooked_in(p, &g_ap);
+    CHECK(g_in_seen == in0 + 1 && ((g_seen[56] << 8) | g_seen[57]) == 1200, "MSS 1460 becomes 1200 (%d)", (g_seen[56] << 8) | g_seen[57]);
+    CHECK(((g_seen[50] << 8) | g_seen[51]) == rfc1624(0x1234, 1460, 1200), "and the checksum is updated: 0x%02x%02x", g_seen[50], g_seen[51]);
+    p = syn(mac, 1000, 0x1234);
+    hooked_in(p, &g_ap);
+    CHECK(((g_seen[56] << 8) | g_seen[57]) == 1000 && g_seen[50] == 0x12 && g_seen[51] == 0x34, "an MSS under the limit stays as it is");
+    ap_mss_clamp = 0;
+    p = syn(mac, 1460, 0x1234);
+    hooked_in(p, &g_ap);
+    CHECK(((g_seen[56] << 8) | g_seen[57]) == 1460, "no limit set: untouched");
+
+    /* the bytes of a client are counted, in and out */
+    client_stats_enabled = true;
+    client_stats_on_connect(mac);
+    p = syn(mac, 1460, 0);
+    hooked_in(p, &g_ap);
+    p = syn(nomac, 1460, 0);
+    hooked_in(p, &g_ap);
+    n = client_stats_get_all(st, CLIENT_STATS_MAX);
+    CHECK(n == 1 && memcmp(st[0].mac, mac, 6) == 0 && st[0].bytes_received == 58 && st[0].packets_received == 1,
+          "the client that connected is counted, a stranger is not (%d entries, %u bytes)", n, n ? (unsigned)st[0].bytes_received : 0);
+    {
+        uint8_t f[58];
+
+        memset(f, 0, sizeof(f));
+        memcpy(f, mac, 6);
+        f[12] = 0x08;
+        f[14] = 0x45;
+        p = pbuf_alloc(PBUF_RAW, sizeof(f), PBUF_RAM);
+        memcpy(p->payload, f, sizeof(f));
+        g_out_seen = 0;
+        CHECK(g_ap.linkoutput(&g_ap, p) == ERR_OK && g_out_seen == 1, "a frame to the client goes out");
+        pbuf_free(p);
+        n = client_stats_get_all(st, CLIENT_STATS_MAX);
+        CHECK(n == 1 && st[0].bytes_sent == 58 && st[0].packets_sent == 1, "and is counted as sent (%u)", n ? (unsigned)st[0].bytes_sent : 0);
+    }
+
+    /* the packets to the clients meet ACL_FROM_AP */
+    acl_add(ACL_FROM_AP, any, any, net, nm, ACL_PROTO_UDP, 0, 5000, ACL_DENY);
+    p = packet(module, phone, ACL_PROTO_UDP, 1, 5000);
+    g_out_seen = 0;
+    CHECK(g_ap.linkoutput(&g_ap, p) == ERR_OK && g_out_seen == 0, "a frame the rule refuses is not sent");
+    pbuf_free(p);
+    p = packet(module, phone, ACL_PROTO_UDP, 1, 5001);
+    CHECK(g_ap.linkoutput(&g_ap, p) == ERR_OK && g_out_seen == 1, "another one is");
+    pbuf_free(p);
+    acl_clear(ACL_FROM_AP);
+    client_stats_enabled = false;
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -380,6 +549,7 @@ int main(int argc, char **argv)
         test_ringbuf();
         test_reservations();
         test_acl();
+        test_hooks();
     }
     printf("test_netkit: %d checks, FAILED: %d\n", g_checks, g_fail);
     return g_fail != 0;

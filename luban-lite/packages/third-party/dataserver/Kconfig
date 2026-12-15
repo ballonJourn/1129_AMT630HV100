@@ -253,12 +253,15 @@ if LPKG_USING_DATASERVER
           such connections may run at once. UDP maps are stored and not forwarded.
 
     config DATASERVER_E0_DHCP
-        bool "DHCP server on e0: address and route to the hotspot network for a PC on the cable"
+        bool "DHCP server on e0: an address for the PC (the ADAS module) on the cable"
         default n
         depends on DATASERVER_NETKIT && LWIP_USING_DHCPD
         help
-          A PC plugged into e0 gets an address from the pool and, in option 121, the route to the hotspot network through
-          the board, with no default gateway and no DNS (the board has no uplink). The DHCP server of the hotspot
+          A PC plugged into e0 gets an address from the pool, with no default gateway and no DNS (the board has no
+          uplink and no name server). Only when the board forwards IP (RT_LWIP_IP_FORWARD) the PC is also told, in
+          option 121, the route to the hotspot network through the board; the board of the relay does not forward, so
+          it tells nothing. The first PC gets the first address of the pool: a pool that starts at 2 gives it
+          the address the module is expected at (set it with "dataserver adas ADDR"). The DHCP server of the hotspot
           (lwip-dhcpd) is changed to bind the address of its own interface instead of all addresses, because lwIP does
           not let two servers have port 67 when one of them is bound to all of them. Needs LWIP_USING_DHCPD, which
           also lets requests with the source 0.0.0.0 through. The pool is that of a /24 on e0. Not tried on the board.

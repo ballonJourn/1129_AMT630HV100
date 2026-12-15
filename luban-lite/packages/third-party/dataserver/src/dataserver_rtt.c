@@ -178,8 +178,12 @@ static void relay_e0_dhcp(const dataserver_relay_config_t *c)
     struct netdev *nd = netdev_get_by_name("e0");
     ip4_addr_t ip, mask, ap;
     ds_dhcp_cfg_t d;
-    char s1[16], s2[16], net[16];
-    const uint8_t *b, *a;
+    char s1[16], s2[16];
+    const uint8_t *b;
+#ifdef RT_LWIP_IP_FORWARD
+    char net[16];
+    const uint8_t *a;
+#endif
     int r;
 #ifdef DHCPD_SERVER_IP
     const char *ap_ip = DHCPD_SERVER_IP;
@@ -199,17 +203,23 @@ static void relay_e0_dhcp(const dataserver_relay_config_t *c)
         return;
     }
     b = (const uint8_t *)&ip.addr;
-    a = (const uint8_t *)&ap.addr;
     rt_snprintf(s1, sizeof(s1), "%d.%d.%d.%d", b[0], b[1], b[2], DATASERVER_E0_DHCP_POOL_START);
     rt_snprintf(s2, sizeof(s2), "%d.%d.%d.%d", b[0], b[1], b[2], DATASERVER_E0_DHCP_POOL_END);
-    rt_snprintf(net, sizeof(net), "%d.%d.%d.0", a[0], a[1], a[2]);
     d.pool_start = s1;
     d.pool_end = s2;
+#ifdef RT_LWIP_IP_FORWARD
+    a = (const uint8_t *)&ap.addr;
+    rt_snprintf(net, sizeof(net), "%d.%d.%d.0", a[0], a[1], a[2]);
     d.route_net = net;
     d.route_mask = "255.255.255.0";
+#else
+    /* the board does not forward: there is nothing behind it to tell the PC of, and no gateway and no DNS either */
+    d.route_net = RT_NULL;
+    d.route_mask = RT_NULL;
+#endif
     d.lease_min = DATASERVER_E0_DHCP_LEASE_MIN;
     r = ds_dhcp_start((struct netif *)nd->user_data, &d);
-    rt_kprintf("relay: DHCP server on e0 %s - %s, route %s/24 through the board: %s (%d)\n", s1, s2, net,
+    rt_kprintf("relay: DHCP server on e0 %s - %s (address only, no gateway, no DNS): %s (%d)\n", s1, s2,
                r == 0 ? "started" : "NOT started", r);
 }
 #endif

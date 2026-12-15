@@ -75,15 +75,21 @@ int ds_dhcp_start(struct netif *netif, const ds_dhcp_cfg_t *cfg)
     int w;
 
     if (netif == NULL || cfg == NULL || !ip4addr_aton(cfg->pool_start, &start) || !ip4addr_aton(cfg->pool_end, &end) ||
-        !ip4addr_aton(cfg->route_net, &rnet) || !ip4addr_aton(cfg->route_mask, &rmask) || cfg->lease_min == 0)
+        cfg->lease_min == 0)
         return ERR_ARG;
-    w = width_of(rmask.addr);
-    if (w < 0)
-        return ERR_ARG;
-    g_dhcp.len = ds_dhcp_classless_route(g_dhcp.opt, sizeof(g_dhcp.opt), rnet.addr, w, netif_ip4_addr(netif)->addr);
-    if (g_dhcp.len < 0) {
-        g_dhcp.len = 0;
-        return ERR_ARG;
+    g_dhcp.len = 0;
+    /* no route_net: the board does not forward, there is no network behind it to tell the clients of */
+    if (cfg->route_net != NULL && cfg->route_net[0] != '\0') {
+        if (!ip4addr_aton(cfg->route_net, &rnet) || cfg->route_mask == NULL || !ip4addr_aton(cfg->route_mask, &rmask))
+            return ERR_ARG;
+        w = width_of(rmask.addr);
+        if (w < 0)
+            return ERR_ARG;
+        g_dhcp.len = ds_dhcp_classless_route(g_dhcp.opt, sizeof(g_dhcp.opt), rnet.addr, w, netif_ip4_addr(netif)->addr);
+        if (g_dhcp.len < 0) {
+            g_dhcp.len = 0;
+            return ERR_ARG;
+        }
     }
     d = dhcps_new();
     if (d == NULL)

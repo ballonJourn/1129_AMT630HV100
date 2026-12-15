@@ -306,6 +306,12 @@ side, with the login). The address has to be one of the subnet of e0 and not e0 
 switches the relay off. A change applies after a reboot (the answer says `reboot_required`). What
 `CONFIG_DATASERVER_ADAS_ADDR` and `CONFIG_DATASERVER_ADAS_PORT` say is only where a board starts that was never set.
 
+The PC (the ADAS module) on the cable can take its address from the board: with `CONFIG_DATASERVER_E0_DHCP` the board runs a
+DHCP server on e0 that gives an address of the pool and nothing else, no default gateway and no DNS (the board has no uplink
+and no name server), and no route either as long as the board does not forward IP. The first PC gets the first address of the
+pool; the defconfig has the pool at .2 to .10, so a single module is at 192.168.1.2, where `dataserver adas` expects it. A
+module that has another address, or a PC with a fixed address, is set with `dataserver adas ADDR`.
+
 * **Fetch.** `GET` and `HEAD`, one `Range` is passed on. The board opens a TCP connection to the module for every
   request, 4 s to connect and 15 s for every read, and hands the answer on while it arrives: nothing is stored.
   Only the path after `/adas/` is used (no `..`, no backslash, no control character, no empty segment, at most 400

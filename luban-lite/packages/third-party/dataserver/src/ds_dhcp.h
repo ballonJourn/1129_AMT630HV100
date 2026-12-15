@@ -14,7 +14,7 @@ struct netif;
 typedef struct {
     const char *pool_start;  /* "192.168.1.100": the first address that is given out */
     const char *pool_end;    /* "192.168.1.150" */
-    const char *route_net;   /* "192.168.169.0": the network behind the board that the clients are told of ... */
+    const char *route_net;   /* "192.168.169.0": the network behind the board that the clients are told of ... NULL or "" = none */
     const char *route_mask;  /* "255.255.255.0" ... (RFC 3442 option 121, through the address of the board) */
     unsigned lease_min;      /* minutes */
 } ds_dhcp_cfg_t;

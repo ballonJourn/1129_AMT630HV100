@@ -375,6 +375,30 @@ int main(void)
         CHECK(del_dhcp_reservation(macR) == ESP_OK, "the reservation is deleted");
     }
 
+    /* 9: a board that does not forward tells nobody of a route; the first client of a pool that starts at .2 gets .2 */
+    {
+        static struct netif nif4;
+        ip4_addr_t ip4;
+        ds_dhcp_cfg_t c4 = {"192.168.4.2", "192.168.4.10", NULL, NULL, 60};
+
+        IP4_ADDR(&ip4, 192, 168, 4, 1);
+        netif_add(&nif4, &ip4, &mask, &gw0, (void *)4, nif_init, ethernet_input);
+        netif_set_up(&nif4);
+        CHECK(ds_dhcp_start(&nif4, &c4) == ERR_OK, "a server without a route starts");
+        CHECK(exchange(&nif4, macA, 1, NULL, NULL, 0x9001) == 1 && msg_type(0) == 2, "an offer");
+        if (g_nout == 1) {
+            CHECK(yiaddr_host(0) == ((192u << 24) | (168u << 16) | (4u << 8) | 2u), "the first client gets .2 (0x%x)", yiaddr_host(0));
+            CHECK(opt(0, 121, NULL) == NULL, "no route is given");
+            CHECK(opt(0, 3, NULL) == NULL, "no default gateway is given");
+            CHECK(opt(0, 6, NULL) == NULL, "no DNS server is given");
+        }
+        c4.route_net = "";
+        CHECK(ds_dhcp_start(&nif4, &c4) != ERR_ARG, "an empty route_net is the same as none");
+        c4.route_net = "192.168.169.0";
+        c4.route_mask = NULL;
+        CHECK(ds_dhcp_start(&nif4, &c4) == ERR_ARG, "a route without a mask is refused");
+    }
+
     printf("test_dhcps: %d checks, FAILED: %d\n", g_checks, g_fail);
     return g_fail != 0;
 }

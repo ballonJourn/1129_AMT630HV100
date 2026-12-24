@@ -59,4 +59,4 @@
 **重新跑 gen.py 会把这些条目覆盖回整框指针图**（运行时仍能正常显示：`cx=cy=0` 时按图中心转）。
 
 
-素材文件名：有 MasterGo 图层名的（如 `icon_lowbeam`、`dock`）用图层名转成 ASCII（中文转拼音，需要 `pip install pypinyin`，没装就退回签名）；「圆形 85」这类自动图层名用外形签名。已有同像素文件时直接复用旧文件名，所以重新生成不会改已有名字。想让素材有可读名字，就在 MasterGo 里给图层起名。
+素材文件名（和 630 的 `design/default`、`design/night` 同一思路）：黑夜的图在 `assets/image/design/a/`，白天独有的图在 `assets/image/design/day/`，同一个元素两边文件名一致，不带 `_day`；和黑夜像素相同的图白天页直接引用 `a/` 里的那份。名字：有 MasterGo 图层名的（`icon_lowbeam`、`dock`、`menu_icon_*`）用图层名（中文转拼音，需要 `pip install pypinyin`）；「圆形 85」这类自动图层名的用 `形状_尺寸_主色`（`ring_414_green`、`dial_226_cyan`、`glow_354_orange`…）；重名加 `_2`。已有同像素文件时直接复用，重新生成不会改已有名字。想要更好的名字，就在 MasterGo 里给图层起 `icon_`、`btn_` 这类名字。

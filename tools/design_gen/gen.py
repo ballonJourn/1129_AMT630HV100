@@ -9,7 +9,7 @@
 
 生成
   design_ui/scenes/scene_<page>.c、design_ui/scenes/scenes.c（页面注册表）
-  1024x600/assets/image/design/a/<签名>.png
+  1024x600/assets/image/design/a/<图层名拼音，自动名的用外形签名>.png
 """
 import json, sys, os, io, base64, argparse, re, glob as _glob
 from PIL import Image
@@ -20,6 +20,28 @@ from genfonts import build_font_map
 
 def c_str(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+
+
+AUTO_NAME = re.compile(r'^(组|矩形|圆形|蒙版组|蒙版备份|路径|形状|编组|椭圆|多边形|直线|容器|图层|矢量|位图|布尔|线条|指针|Rectangle|Ellipse|Group|Vector|Frame|Line|Path|Mask)[\s\d（）()边框]*$|^[0-9a-f]{20,}$|^\d+$')
+
+
+def readable(label, sig):
+    """素材文件名：MasterGo 图层名转成 ASCII（中文转拼音）；自动图层名（圆形 85 之类）和取不到名字的，用外形签名"""
+    label = (label or '').strip()
+    if not label or AUTO_NAME.match(label):
+        return sig
+    try:
+        from pypinyin import lazy_pinyin
+    except ImportError:
+        return sig
+    parts = []
+    for tok in re.split(r'[^0-9A-Za-z\u4e00-\u9fff]+', label):
+        if tok:
+            parts.append(''.join(x.capitalize() if i else x for i, x in enumerate(lazy_pinyin(tok))) if re.search(r'[\u4e00-\u9fff]', tok) else tok)
+    s = re.sub(r'_+', '_', '_'.join(parts).lower()).strip('_')
+    if len(s) > 40:
+        s = s[:40].rsplit('_', 1)[0] or s[:40]
+    return s or sig
 
 
 def hex_rgb(h):
@@ -54,18 +76,18 @@ def main():
         im0 = Image.open(fp).convert('RGBA')
         by_pix.setdefault(hashlib.md5(im0.tobytes() + repr(im0.size).encode()).hexdigest(), os.path.basename(fp)[:-4])
 
-    def put(sig, im):
+    def put(sig, im, label=None):
         h = hashlib.md5(im.tobytes() + repr(im.size).encode()).hexdigest()
         if h in by_pix:
             fname[sig] = by_pix[h]
         else:
             # 签名相同、像素不同的（白天和黑夜外形一样但颜色不同）绝不能覆盖已有文件：换个名字存
-            name = sig
+            base = name = readable(label, sig)
             if os.path.exists(f"{adir}/{name}.png"):
-                name = f"{sig}_{a.theme}"
+                name = f"{base}_{a.theme}"
                 k = 2
                 while os.path.exists(f"{adir}/{name}.png"):
-                    name = f"{sig}_{a.theme}{k}"; k += 1
+                    name = f"{base}_{a.theme}{k}"; k += 1
             im.save(f"{adir}/{name}.png", optimize=True)
             by_pix[h] = fname[sig] = name
         sizes[sig] = im.size
@@ -73,7 +95,7 @@ def main():
     if a.assets:
         for fn in a.assets:
             for it in json.load(open(fn))['assets']:
-                put(it['sig'], Image.open(io.BytesIO(base64.b64decode(it['png']))).convert('RGBA'))
+                put(it['sig'], Image.open(io.BytesIO(base64.b64decode(it['png']))).convert('RGBA'), it.get('name'))
         if a.standin_missing:
             shots = {x['id']: Image.open(io.BytesIO(base64.b64decode(x['png']))).convert('RGBA')
                      for x in json.load(open(a.standin_missing))['screens'] if x.get('png')}

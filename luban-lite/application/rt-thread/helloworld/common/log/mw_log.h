@@ -19,7 +19,7 @@ typedef enum  {
 	MW_LOGL_VERBOSE,
 	MW_LOGL_COUNT,
 
-	MW_LOGL_DEFAULT = 	MW_LOGL_ERROR,
+	MW_LOGL_DEFAULT = 	MW_LOGL_INFO,
 	MW_LOGL_FORCE_DEBUG = 0x10,
 } mw_log_level;
 

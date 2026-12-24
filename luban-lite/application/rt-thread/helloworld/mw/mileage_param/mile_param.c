@@ -657,7 +657,7 @@ int mile_param_init(void) {
     thread = rt_thread_create("mile_praram_thread",
                                    mile_param_thread,
                                    RT_NULL,
-                                   2048,
+                                   4096, /* 原 2048: RV64 上下文+I2C 驱动调用链+仲裁缓冲会溢出 */
                                    MILE_TASK_PRIORITY,
                                    20);
     if (thread) {

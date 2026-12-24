@@ -41,6 +41,7 @@ static int  set_idx;
 static bool in_list, in_ota, in_opt;
 static bool dvr_on;
 static bool started;
+static bool preload_hold;
 static lv_timer_t *toast_timer;
 static bool debug_hold;            /* sim 调试：PAGE= 显示的页不被轮询换回去，下一次按键解除 */
 
@@ -139,7 +140,8 @@ static void show(const char *name, bool force)
     } else {
         cur_obj = missing_create(name);
     }
-    lv_scr_load(cur_obj);
+    if (!preload_hold)
+        lv_scr_load(cur_obj);
     if (old)            lv_obj_delete(old);          /* 先切屏再删旧页 */
     if (old_inst.objs)  design_scene_free(&old_inst);
     if (cur_inst.objs)  design_hooks_show(cur_name, &cur_inst);
@@ -209,9 +211,38 @@ void design_nav_start(void)
         poll_timer = lv_timer_create(poll_cb, 200, NULL);   /* 蓝牙 / 来电 / 模式 / 挡位 / 亿联变化时换页 */
 }
 
+void design_nav_preload(void)
+{
+    if (started || cur_obj)
+        return;
+    preload_hold = true;
+    show(want_page(), true);
+    preload_hold = false;
+}
+
+void design_nav_show_preloaded(void)
+{
+    if (!cur_obj) {
+        design_nav_start();
+        return;
+    }
+    started = true;
+    lv_scr_load(cur_obj);
+    if (cur_inst.objs)
+        design_hooks_show(cur_name, &cur_inst);
+    if (!poll_timer)
+        poll_timer = lv_timer_create(poll_cb, 200, NULL);
+}
+
 void design_nav_relayout(void)
 {
     refresh(true);
+}
+
+void design_nav_refresh_clock(void)
+{
+    if (cur_inst.objs)
+        design_hooks_refresh_clock(&cur_inst);
 }
 
 void design_nav_theme_changed(void)

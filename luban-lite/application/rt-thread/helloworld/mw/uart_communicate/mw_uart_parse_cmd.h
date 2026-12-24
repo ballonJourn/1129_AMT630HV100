@@ -1,0 +1,63 @@
+#ifndef __MW_UART_PARSE_CMD_H__
+#define __MW_UART_PARSE_CMD_H__
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <rtthread.h>
+#include "dev_config.h"
+
+#ifdef MW_UART_COMM_ENABLE
+
+/**
+ * @brief  串口解析mcu命令任务初始化
+ * @param  none
+ * @return none
+ */
+int uart_mcu_parse_task_init(void);
+
+/**
+ * @brief  添加mcu命令解析任务
+ * @param  data: uart msg pointer
+ * @return none
+ */
+void uart_mcu_parse_add_task(uint8_t *data);
+
+/**
+ * @brief  获取RX方向累计丢帧数(消息池耗尽或队列满丢弃)
+ * @param  none
+ * @return 累计丢帧数
+ */
+uint32_t uart_mcu_get_rx_drop_cnt(void);
+
+/**
+ * @brief  获取mcu状态
+ * @param  none
+ * @return 0:no status 1：APP staus 2:Preparing to upgrade 3:Update ok
+ */
+uint8_t get_mcu_status(void);
+
+/**
+ * @brief  获取mcu点火状态
+ * @param  none
+ * @return true:acc on false:acc off
+ */
+bool get_mcu_ign_state(void);
+
+/**
+ * @brief  获取mcu软件版本信息
+ * @param  none
+ * @return mcu软件版本信息指针
+ */
+const char *get_mcu_version(void);
+
+#endif
+
+#ifdef __cplusplus
+}
+#endif //__cplusplus
+
+#endif // __MW_UART_PARSE_CMD_H__

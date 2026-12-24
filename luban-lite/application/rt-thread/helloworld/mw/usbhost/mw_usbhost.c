@@ -23,6 +23,10 @@
 #include <rtthread.h>
 #include <dfs_fs.h>
 #include <rtdevice.h>
+#include <string.h>
+#include <stdio.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 #include "usbh_core.h"
 #include "usbh_msc.h"
@@ -33,7 +37,9 @@
 #define MNT_NAME  "/udisk"
 
 ///< USB 5V 使能脚（高有效），必须在 usbh_init 之前拉高
+#if defined(AIC_CHIP_D13X)
 #define MW_USB_VBUS_PIN "PD.6"
+#endif
 
 /* 插入后等待链路稳定的防抖动窗口；拔出不延时，立即卸载 */
 #define USBH_MOUNT_DELAY_MS   500
@@ -118,7 +124,369 @@ static const struct rt_device_ops udisk_ops = {
 };
 #endif
 
-/* -------------------- worker 线程：挂载 / 卸载 -------------------- */
+/* -------------------- U 盘自动升级检测 -------------------- */
+
+#if defined(MW_USB_UDISK_UPGRADE_ENABLE) && MW_USB_UDISK_UPGRADE_ENABLE
+
+#include "aic_reboot_reason.h"
+
+/*
+ * U 盘升级整体链路:
+ *   app(本文件): 挂载成功 -> 根目录发现 bootcfg.txt + 平台前缀 .img
+ *              -> aic_set_reboot_reason(REBOOT_REASON_BL_UDISK_UPGRADE) + 复位
+ *   bootloader: aicupg_detect.c 识别该重启原因 -> "aicupg fat udisk 0"
+ *              -> 读 bootcfg.txt 的 boot0=/image= 指定镜像 -> 整包烧写
+ *              -> 烧写成功后循环等 U 盘拔出复位
+ *
+ * bootcfg.txt 格式(config_parse.c 解析):
+ *   单镜像模式: boot0=<镜像文件名>
+ *   偏移模式:   boot0=<长度hex>@<偏移hex> 且 image=<镜像文件名>
+ * 注意: 文件名固定是 bootcfg.txt(不是 cfg.txt), bootloader 硬编码读这个名字。
+ *
+ * 校验规则(按需求只判断前缀, 不判断版本号):
+ *   1. bootcfg.txt 存在且能解析出镜像文件名;
+ *   2. 该镜像文件名前缀匹配本板镜像命名规则且真实存在。
+ *
+ * 镜像名规则(tools/scripts/mk_image.py img_gen_fw_file_name):
+ *   <platform>_<product>_v<version>.img
+ *   platform = PRJ_CHIP, product = PRJ_BOARD 的 '-' 换 '_'。
+ * 预处理做不了字符替换, 前缀在运行时拼出, 全板级通用:
+ *   PRJ_CHIP="d21x" + PRJ_BOARD="d211dbv-nor" -> "d21x_d211dbv_nor_"
+ * 板子镜像命名特殊时, 在 dev_config.h 定义 MW_UPGRADE_IMG_PREFIX_OVERRIDE 覆盖。
+ */
+#define UPG_CFG_NAME        "bootcfg.txt"
+/* mk_image.py 生成的 bootcfg.txt 头部有 ~1.1KB '# ...' 注释示例行,
+ * 真正的 boot0=/image= 行在文件末尾(实测 1194 字节)。缓冲区必须能装下整个文件,
+ * 否则 fread 截断后解析不到 boot0/image 键(曾用 1024 导致升级被跳过)。
+ * bootloader 侧按 2048 字节读整个文件, 这里取 4096 留余量。 */
+#define UPG_CFG_BUF_SIZE    4096
+
+#ifdef MW_UPGRADE_IMG_PREFIX_OVERRIDE
+#define UPG_IMG_PREFIX      MW_UPGRADE_IMG_PREFIX_OVERRIDE
+#else
+static char s_upg_prefix[64];   /* 运行时拼出的镜像名前缀, 如 "d21x_d211dbv_nor_" */
+
+static void upg_build_img_prefix(void)
+{
+    const char *board = PRJ_BOARD;
+    size_t used;
+
+    used = snprintf(s_upg_prefix, sizeof(s_upg_prefix), "%s_", PRJ_CHIP);
+    if (used >= sizeof(s_upg_prefix) - 2)
+        used = sizeof(s_upg_prefix) - 2;    /* snprintf 返回的是期望长度, 需钳位 */
+    while (*board && used < sizeof(s_upg_prefix) - 2) {
+        s_upg_prefix[used++] = (*board == '-') ? '_' : *board;
+        board++;
+    }
+    s_upg_prefix[used++] = '_';
+    s_upg_prefix[used] = '\0';
+}
+#endif
+
+static const char *upg_img_prefix(void)
+{
+#ifdef MW_UPGRADE_IMG_PREFIX_OVERRIDE
+    return UPG_IMG_PREFIX;
+#else
+    if (s_upg_prefix[0] == '\0')
+        upg_build_img_prefix();
+    return s_upg_prefix;
+#endif
+}
+
+/* 行首找未注释的键(与 bootloader boot_cfg_get_key_val 语义一致:
+ * 跳过空行和 '#' 注释行)。mk_image.py 生成的 bootcfg.txt 头部有大量
+ * '# boot0=example.bin' 之类的注释示例, 不能用 strstr 直接搜。
+ * 返回键所在行指针, 无则 NULL。 */
+static char *upg_cfg_find_key(char *buf, int len, const char *key)
+{
+    char *p = buf;
+    char *end = buf + len;
+    size_t klen = strlen(key);
+
+    /* 跳过 UTF-8 BOM(Windows 编辑器保存常见) */
+    if (len >= 3 && (unsigned char)p[0] == 0xEF &&
+        (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+        p += 3;
+
+    while (p < end) {
+        /* 跳过空行/空白 */
+        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
+            p++;
+        if (p >= end)
+            break;
+        if (*p == '#') {            /* 注释行, 整行跳过 */
+            while (p < end && *p != '\n')
+                p++;
+            continue;
+        }
+        if (strncmp(p, key, klen) == 0)
+            return p;
+        while (p < end && *p != '\n')   /* 非目标行, 跳到行尾 */
+            p++;
+    }
+    return NULL;
+}
+
+/* 从 bootcfg.txt 内容里解析出镜像文件名(boot0= 或 image=), 无则返回 NULL.
+ * 返回指针指向 buf 内部, 已就地截断行尾. */
+static const char *upg_cfg_get_image_name(char *buf, int len)
+{
+    char *p = upg_cfg_find_key(buf, len, "boot0");
+    char *kend, *val;
+    int  offset_mode = 0;
+
+    if (p) {
+        kend = memchr(p, '\n', len - (p - buf));
+        if (kend == NULL)
+            kend = buf + len;
+        val = memchr(p, '=', kend - p);
+        if (val && memchr(val, '@', kend - val))
+            offset_mode = 1;        /* 偏移模式: boot0=<len>@<off> */
+    }
+
+    if (offset_mode)
+        p = upg_cfg_find_key(buf, len, "image");   /* 镜像名在 image= 键里 */
+
+    if (!p)
+        return NULL;
+
+    kend = memchr(p, '\n', len - (p - buf));
+    if (kend == NULL)
+        kend = buf + len;
+    val = memchr(p, '=', kend - p);
+    if (!val)
+        return NULL;
+    val++;
+    while (val < kend && (*val == ' ' || *val == '\t'))
+        val++;
+    if (val >= kend)
+        return NULL;
+
+    /* 就地截断行尾(\r)与尾部空格 */
+    while (kend > val && (kend[-1] == '\r' || kend[-1] == ' ' || kend[-1] == '\t'))
+        kend--;
+    *kend = '\0';
+
+    return (val[0] == '\0') ? NULL : val;
+}
+
+static bool upg_file_exists(const char *path)
+{
+    struct stat st;
+    return (stat(path, &st) == 0);
+}
+
+static bool upg_name_prefix_ok(const char *name)
+{
+    const char *prefix = upg_img_prefix();
+    size_t plen = strlen(prefix);
+    size_t nlen = strlen(name);
+    return (nlen > plen && strncmp(name, prefix, plen) == 0);
+}
+
+/*
+ * 检测到可升级镜像 -> 打印日志 + 置重启原因 + 复位进 bootloader。
+ * 只在 worker 线程挂载成功后被调用; 一旦匹配不会返回。
+ */
+static void udisk_upgrade_try(void)
+{
+#if defined(MW_MCU_UPDATE_TEST_ONLY) && MW_MCU_UPDATE_TEST_ONLY
+    /* MCU 升级测试模式: 不检测系统整包镜像, 避免误触发重启进 boot 升级 */
+    rt_kprintf("udisk: MCU test mode, skip system image upgrade detect\n");
+    return;
+#endif
+    char img_name[64]  = {0};
+    char path[128];
+    DIR  *dir;
+    struct dirent *e;
+    FILE *fp;
+    char *buf;
+    const char *cfg_name;
+    size_t n;
+
+    /* 1. 根目录扫描: 是否存在平台前缀的 .img */
+    dir = opendir(MNT_NAME);
+    if (dir == NULL) {
+        rt_kprintf("udisk: opendir %s failed\n", MNT_NAME);
+        return;
+    }
+    while ((e = readdir(dir)) != NULL) {
+        n = strlen(e->d_name);
+        if (n > 4 && strncmp(e->d_name + n - 4, ".img", 4) == 0 &&
+            upg_name_prefix_ok(e->d_name)) {
+            strncpy(img_name, e->d_name, sizeof(img_name) - 1);
+            break;
+        }
+    }
+    closedir(dir);
+
+    if (img_name[0] == '\0') {
+        /* 普通 U 盘(如 DVR 素材盘)没有镜像, 静默返回, 不刷日志 */
+        return;
+    }
+    rt_kprintf("udisk: upgrade image found: %s\n", img_name);
+
+    /* 2. bootcfg.txt 存在且能解析出镜像名 */
+    fp = fopen(MNT_NAME "/" UPG_CFG_NAME, "r");
+    if (fp == NULL) {
+        rt_kprintf("udisk: %s not found, upgrade skip (bootloader needs it)\n", UPG_CFG_NAME);
+        return;
+    }
+    buf = (char *)rt_malloc(UPG_CFG_BUF_SIZE);
+    if (buf == NULL) {
+        fclose(fp);
+        rt_kprintf("udisk: alloc cfg buf failed\n");
+        return;
+    }
+    memset(buf, 0, UPG_CFG_BUF_SIZE);
+    n = fread(buf, 1, UPG_CFG_BUF_SIZE - 1, fp);
+    fclose(fp);
+    if (n <= 0) {
+        rt_kprintf("udisk: %s empty, upgrade skip\n", UPG_CFG_NAME);
+        rt_free(buf);
+        return;
+    }
+
+    cfg_name = upg_cfg_get_image_name(buf, (int)n);
+    if (cfg_name == NULL || cfg_name[0] == '\0') {
+        rt_kprintf("udisk: %s has no boot0/image entry, upgrade skip\n", UPG_CFG_NAME);
+        /* 诊断: 把文件原始内容打出来, 便于发现编码/内容问题 */
+        rt_kprintf("udisk: %s content(%d bytes):\n---\n%.256s\n---\n",
+                   UPG_CFG_NAME, (int)n, buf);
+        {
+            int i;
+            for (i = 0; i + 1 < (int)n && i < 64; i += 2) {
+                if (buf[i] == '\0' && buf[i + 1] != '\0') {
+                    rt_kprintf("udisk: looks like UTF-16 encoding, "
+                               "save as ANSI/UTF-8 and retry\n");
+                    break;
+                }
+            }
+        }
+        rt_free(buf);
+        return;
+    }
+
+    /* 3. bootcfg 指向的镜像也必须符合平台前缀, 且真实存在 */
+    if (!upg_name_prefix_ok(cfg_name)) {
+        rt_kprintf("udisk: cfg image '%s' prefix not match %s, upgrade skip\n",
+                   cfg_name, upg_img_prefix());
+        rt_free(buf);
+        return;
+    }
+    snprintf(path, sizeof(path), "%s/%s", MNT_NAME, cfg_name);
+    if (!upg_file_exists(path)) {
+        rt_kprintf("udisk: cfg image '%s' not exist, upgrade skip\n", cfg_name);
+        rt_free(buf);
+        return;
+    }
+
+    /* 4. 全部通过: 重启进 bootloader U 盘升级 */
+    rt_free(buf);
+    rt_kprintf("udisk: *** UPGRADE IMAGE READY: %s ***\n", img_name);
+    rt_kprintf("udisk: reboot to bootloader udisk-upgrade in 1s...\n");
+    rt_thread_mdelay(1000);
+    aic_set_reboot_reason(REBOOT_REASON_BL_UDISK_UPGRADE);
+    rt_hw_cpu_reset();
+}
+
+#endif /* MW_USB_UDISK_UPGRADE_ENABLE */
+
+/* -------------------- U 盘触发 MCU 升级检测 -------------------- */
+
+#if defined(MW_USB_MCU_UPDATE_ENABLE) && MW_USB_MCU_UPDATE_ENABLE
+
+#include "mw_uart_mcu_update.h"
+
+#define MCU_UPG_NAME    "mcu_update.bin"
+
+/*
+ * U 盘挂载成功后检测根目录 mcu_update.bin, 交给 mcu_update_init() 走原流程:
+ *   文件头校验(偏移 2 处的 "mcu_update.bin" 标识) -> 整文件读取 -> 末尾 16B MD5 校验。
+ * MW_MCU_UPDATE_TEST_ONLY=1 时校验通过只打印日志, 不启动 MCU 串口升级。
+ * 注意: mcu_update_init() 返回前会关闭传入的 FILE。
+ */
+static void udisk_mcu_update_try(void)
+{
+    char path[128];
+    struct stat st;
+    FILE *fp;
+
+    snprintf(path, sizeof(path), "%s/%s", MNT_NAME, MCU_UPG_NAME);
+    if (stat(path, &st) != 0) {
+        /* 普通 U 盘没有 MCU 固件, 静默返回 */
+        return;
+    }
+
+    rt_kprintf("udisk: %s found (%ld bytes), mcu update detect...\n",
+               MCU_UPG_NAME, (long)st.st_size);
+
+    fp = fopen(path, "rb");
+    if (fp == NULL) {
+        rt_kprintf("udisk: open %s failed\n", path);
+        return;
+    }
+
+    mcu_update_init(USB_UPDATE_MCU, fp);
+    rt_kprintf("udisk: mcu update detect done\n");
+}
+
+#endif /* MW_USB_MCU_UPDATE_ENABLE */
+
+/* -------------------- msh 调试命令 -------------------- */
+
+/*
+ * 插盘 "没有任何反应" 时的定位手段: 读 USB0 控制器寄存器快照。
+ *
+ * 判定方法(插着 U 盘跑一次 usbh_dbg, 拔掉再跑一次对比):
+ *   EHCI portsc CCS(bit0)=1  -> HS 设备电气在线; CSC(bit1)=1 -> 有变化未处理
+ *   OHCI rhport CCS(bit0)=1  -> FS/LS 设备电气在线; CSC(bit16) 同上
+ *   两个 CCS 都为 0 而盘已插 -> 电气问题: VBUS 5V 没到 U 盘口(PO.2)、
+ *                              DP/DM 接线、PHY 供电, 与软件无关
+ *   CCS=1 但一直没打印       -> 中断问题: 看 usbintr bit4(PCD 使能)/OHCI
+ *                              hcinten bit6(RHSC 使能), 以及 IRQ 35/36 路由
+ * 速率路由: HS 设备走 EHCI, FS/LS 设备走 OHCI companion(boot 日志里
+ * "EHCI uses companion controller for ls/fs device")
+ */
+#include "aic_soc.h"
+
+static void usbh_dbg(void)
+{
+    unsigned long ehci = USB_HOST0_BASE + 0x10;  /* EHCI HCOR offset */
+    unsigned long ohci = USB_HOST0_BASE + 0x400; /* OHCI HCOR offset */
+    unsigned int  cmd, sts, intr, portsc, octrl, ointst, ointen, orhport;
+
+#define UDBG_READ(a) (*(volatile unsigned int *)(unsigned long)(a))
+
+    cmd    = UDBG_READ(ehci + 0x00);
+    sts    = UDBG_READ(ehci + 0x04);
+    intr   = UDBG_READ(ehci + 0x08);
+    portsc = UDBG_READ(ehci + 0x44);            /* portsc[0] = HCOR + 0x44 */
+
+    octrl  = UDBG_READ(ohci + 0x04);            /* HcControl */
+    ointst = UDBG_READ(ohci + 0x0c);            /* HcInterruptStatus */
+    ointen = UDBG_READ(ohci + 0x10);            /* HcInterruptEnable */
+    orhport = UDBG_READ(ohci + 0x54);           /* HcRhPortStatus[0] */
+
+    rt_kprintf("== USB0 host regs (base 0x%08lx) ==\n", (unsigned long)USB_HOST0_BASE);
+    rt_kprintf("EHCI: usbcmd=0x%08x usbsts=0x%08x usbintr=0x%08x\n", cmd, sts, intr);
+    rt_kprintf("EHCI: portsc0=0x%08x [CCS=%d CSC=%d PE=%d PP=%d LSTAT=%d]\n",
+               portsc,
+               (portsc >> 0) & 1, (portsc >> 1) & 1, (portsc >> 2) & 1,
+               (portsc >> 12) & 1, (portsc >> 10) & 3);
+    rt_kprintf("EHCI: PCD irq enable=%d, PCD status=%d\n",
+               (intr >> 4) & 1, (sts >> 4) & 1);
+    rt_kprintf("OHCI: hccontrol=0x%08x intsts=0x%08x inten=0x%08x\n",
+               octrl, ointst, ointen);
+    rt_kprintf("OHCI: rhport0=0x%08x [CCS=%d PES=%d PPS=%d CSC=%d PESC=%d LSDA=%d]\n",
+               orhport,
+               (orhport >> 0) & 1, (orhport >> 1) & 1, (orhport >> 8) & 1,
+               (orhport >> 16) & 1, (orhport >> 17) & 1, (orhport >> 9) & 1);
+    rt_kprintf("OHCI: RHSC irq enable=%d, RHSC status=%d\n",
+               (ointen >> 6) & 1, (ointst >> 6) & 1);
+}
+MSH_CMD_EXPORT(usbh_dbg, dump USB0 EHCI/OHCI host registers);
 
 /*
  * 卸载：等 DVR 线程收尾后 unmount + 注销块设备。
@@ -262,6 +630,17 @@ static void udisk_do_mount(struct usbh_msc *msc)
     s_mounted_stop_seq = stop_seq;
     rt_kprintf("udisk: mount %s successfully\n", MNT_NAME);
 
+#if defined(MW_USB_UDISK_UPGRADE_ENABLE) && MW_USB_UDISK_UPGRADE_ENABLE
+    /* U 盘升级检测必须先于 DVR 拉起: 若匹配到升级镜像, 下面直接重启进 boot */
+    udisk_upgrade_try();
+#endif
+#if defined(MW_USB_MCU_UPDATE_ENABLE) && MW_USB_MCU_UPDATE_ENABLE
+    /* 整包升级优先(会直接重启不返回), 没有整包镜像时再检测 MCU 升级文件 */
+    if (s_stop_seq == stop_seq)
+        udisk_mcu_update_try();
+#endif
+
+
 #if ENABLE_BD_USB_DVR_FUNC
     /* 挂载期间设备又被拔出：不要拉起 DVR，worker 下一轮会立即卸载 */
     if (s_stop_seq == stop_seq) {
@@ -303,6 +682,11 @@ static void usbh_udisk_worker(void *param)
         }
 
         udisk_do_mount((struct usbh_msc *)s_pending_msc);
+        /* 挂载失败也有一句结果, 便于排查 "插了没反应" 是卡在哪一步;
+         * 拔出中断导致的放弃不算失败 */
+        if (!s_mounted && !s_removed) {
+            rt_kprintf("udisk: mount FAILED (see error above)\n");
+        }
     }
 }
 
@@ -314,6 +698,7 @@ void usbh_msc_run(struct usbh_msc *msc_class)
         return;
     }
     /* 枚举线程回调，持 hport mutex：只登记最新设备并唤醒 worker，不阻塞。 */
+    rt_kprintf("udisk: USB device INSERTED (msc enum done)\n");
     s_pending_msc = msc_class;
     s_removed = RT_FALSE;
     if (s_event_sem) {
@@ -326,6 +711,7 @@ void usbh_msc_stop(struct usbh_msc *msc_class)
     if (msc_class == RT_NULL) {
         return;
     }
+    rt_kprintf("udisk: USB device UNPLUGGED\n");
 
 #if ENABLE_BD_USB_DVR_FUNC
     /* 拔盘第一时间停 DVR 预览并让 dvr 线程退出。非阻塞：此函数运行在
@@ -383,8 +769,9 @@ static int mw_usbhost_early_init(void)
 
     /* 挂载/卸载 worker 必须早于 U 盘枚举完成就绪（枚举可能在
      * INIT_ENV(5)~INIT_APP(6) 之间结束）。 */
+    /* 挂载后还可能跑 MCU 升级文件读取/MD5 校验(FatFs 调用链), 4096 余量不足 */
     worker = rt_thread_create("usbh_udisk", usbh_udisk_worker, RT_NULL,
-                              4096, CONFIG_USBHOST_PSC_PRIO + 1, 10);
+                              8192, CONFIG_USBHOST_PSC_PRIO + 1, 10);
     if (worker == RT_NULL) {
         rt_kprintf("udisk: create worker failed\n");
         return -RT_ENOMEM;
@@ -392,6 +779,7 @@ static int mw_usbhost_early_init(void)
     rt_thread_startup(worker);
 
     {
+#if defined(AIC_CHIP_D13X)
         rt_base_t pin;
 
         pin = rt_pin_get(MW_USB_VBUS_PIN);
@@ -401,6 +789,7 @@ static int mw_usbhost_early_init(void)
         }
         rt_pin_mode(pin, PIN_MODE_OUTPUT);
         rt_pin_write(pin, PIN_HIGH);        /* ACT_HIGH */
+#endif
     }
     return RT_EOK;
 }
@@ -411,10 +800,12 @@ INIT_COMPONENT_EXPORT(mw_usbhost_early_init);
  * 但 5V 使能脚从 INIT_COMPONENT 起一直是高, 休眠期间白白给 U 盘口供电. */
 void mw_usbhost_sleep(void)
 {
+#if defined(AIC_CHIP_D13X)
     rt_base_t pin = rt_pin_get(MW_USB_VBUS_PIN);
 
     if (pin >= 0)
         rt_pin_write(pin, PIN_LOW);
+#endif
 }
 
 #endif

@@ -10,7 +10,13 @@
  * 队列每槽固定 AT_CMD_PAYLOAD_LEN(4096) 字节, 文本放在开头, 后面补 0,
  * 与栈内消费方(btstack_entry.c)的约定一致。
  *
- * AT 指令集与指示码见供应商随库提供的《指令文档.md》, 不在此重复。
+ * 本文件负责:
+ *   - 拉起 WiFi/蓝牙控制器与协议栈
+ *   - rx 线程: 把指示交给 bt_module_parse.c 解析 (含 200ms 周期轮询)
+ *   - 对外语义化 AT 指令封装 (bt_module.h)
+ *
+ * AT 指令集与指示码见供应商随库提供的《指令文档.md》; 个别描述与库内
+ * 实际实现有出入时以库为准 (详见 bt_module_parse.c 文件头)。
  */
 
 #include "dev_config.h"
@@ -23,39 +29,25 @@
 #include <aic_core.h>       /* aic_hal_clk.h 依赖其中的 u8/u32 等类型 */
 #include <aic_hal_clk.h>
 #include "aic_osal.h"
+#include "dev_config.h"
 #include "bt_module.h"
+#include "bt_module_internal.h"
 #include "mw_log.h"
 #include "fscbt_interface.h"
-
-#if MW_BT_TPMS_ENABLE
-#include "bt_tpms.h"
-#endif
+#include "set_param.h"
 
 ///< BT/WiFi 模块供电开关脚(高有效, 低电平断电), 见 pinmux.c 的 BT_WIFI_PWR
-///< 与 bsp/.../drv_sdmc.c::sys_pwr_init()(其已跟随 AIC_WIRELESS_PWR_GPIO)
-///< D211DBV 开发板原理图: WIFI_PWR_ON = PE.18 (D133 开发板为 PD.2)
-#define MW_BT_WIFI_PWR_PIN  "PE.18"
-
-/* BT 消息池内存区域: D133 板有 PSRAM(heap_psram_sw), D211 没有, 回退系统堆 */
-#ifdef MEM_PSRAM_SW
-#define BT_MQ_POOL_MEM  MEM_PSRAM_SW
-#else
-#define BT_MQ_POOL_MEM  MEM_DEFAULT
-#endif
-
-/* 是否在开机后自动下发一串 AT 指令做通路自检(原 main.c 的 tx demo) */
-#define MW_BT_AT_DEMO_ENABLE   0
+///< 与 bsp/.../drv_sdmc.c::sys_pwr_init(); AIC_WIRELESS_PWR_GPIO(PD.3) 只是使能脚
+#define MW_BT_WIFI_PWR_PIN  "PC.6"
 
 /* aic8800 的 STA/AP 是同一颗芯片的两个虚拟接口(wlan0/wlan1, 见 rtconfig.h 的
- * RT_WLAN_DEVICE_STA_NAME/AP_NAME)。打开任意一个都会跑 aic8800_init()
- * -> wifi_if_sdio_init(), 而蓝牙控制器(aicbt_init + BT 固件下载)正是在 WiFi
+ * RT_WLAN_DEVICE_STA_NAME/AP_NAME)。任一口做 set_mode 都会跑 aic8800_init()
+ * -> wifi_if_sdio_init(), 蓝牙控制器(aicbt_init + BT 固件下载)正是在 WiFi
  * 驱动初始化里被拉起的, 所以必须先拉起 wlan, 否则 fscbt_init 拿到的控制器没上电。
- * 用 STA 口是为了不和亿连投屏的 AP 口(wlan1)抢同一个接口。
  *
- * 注意: wlan_init(aic8800_init -> wifi_if_sdio_init)是每设备各跑一次的, 所以
- * MW_BT_MODULE_ENABLE 与 MW_CARLINK_EC_ENABLE 同时打开时, 两个模块都会去注册
- * SDIO 驱动。目前亿连默认关闭; 若要同时开, 需要改成"谁先起来谁负责拉起 wlan,
- * 另一个先探测设备是否已初始化再决定要不要 set_mode"。 */
+ * 这里用 AP 口(wlan1)而不是 STA 口: 蓝牙只需要芯片上电, 不需要 STA 功能;
+ * 而亿连投屏也用 wlan1 AP。两边都是 AP 模式时, 亿连后来的 set_mode(wlan1, AP)
+ * 会命中 "mode 相同" 的快路径, 不会 detach 已有的 AP netif/DHCP。 */
 #define BT_WLAN_PWR_ON_DELAY_MS    4000    /* 等 aic8800 SDIO 上电稳定 */
 #define BT_WLAN_UP_DELAY_MS        6000    /* 等 wlan 驱动 + BT 固件加载完成 */
 
@@ -64,14 +56,18 @@
 #define BT_STACK_THREAD_PRIO       10
 #define BT_STACK_THREAD_TICK       10
 
-#define BT_RX_THREAD_NAME          "bt_rx_demo"
-#define BT_TX_THREAD_NAME          "bt_tx_demo"
-#define BT_QUEUE_THREAD_STACK      2048
-#define BT_QUEUE_THREAD_PRIO       11
-#define BT_QUEUE_THREAD_TICK       10
+#define BT_RX_THREAD_NAME          "bt_rx"
+#define BT_RX_THREAD_STACK         4096    /* 解析/日志需要比原来的 2048 余量 */
+#define BT_RX_THREAD_PRIO          11
+#define BT_RX_THREAD_TICK          10
+#define BT_RX_POLL_PERIOD_MS       200     /* 电话簿同步状态机轮询周期 */
 
 /* 蓝牙控制器挂在 uart2 上, 由 blueware 自己配置 uart, 这里只告诉它设备名 */
 #define BT_UART_DEV_NAME           "uart2"
+
+/* 协议特性掩码: 与库内默认值一致 (A2DP | AVRCP CT/TG | 0x400)
+ * 0x20=A2DP, 0x80=AVRCP Controller, 0x100=AVRCP Target, 0x200=HID */
+#define BT_PROFILE_MASK_DEFAULT    0x5A0u
 
 /*
  * 两个 AT 队列的消息池合计 480KB(rx 100 条 + tx 20 条), 用 rt_mq_create()
@@ -93,8 +89,8 @@ static struct rt_messagequeue rx_mq;
 static rt_mq_t tx_queue = RT_NULL;
 static rt_mq_t rx_queue = RT_NULL;
 
-/* 栈上报 "IS"(栈启动完成)后置 1, 上层才可安全下发指令 */
-static volatile int g_bt_stack_up = 0;
+/* 逻辑开关状态: 由 bt_module_set_switch() 维护; 协议栈 init 后按持久化参数下发一次 */
+static volatile int g_bt_powered = 1;
 
 /*
  * bt_module_send_at_cmd() - 应用 -> blueware, 走 bt_sw_cfg.tx_queue。
@@ -105,8 +101,13 @@ static volatile int g_bt_stack_up = 0;
 rt_err_t bt_module_send_at_cmd(const char *atcmd)
 {
     rt_err_t ret;
-    char *buf = rt_malloc(AT_CMD_PAYLOAD_LEN);
+    char *buf;
 
+    /* 协议栈还没拉起时队列为空, 直接返回, 避免上层抢跑导致空指针 */
+    if (tx_queue == RT_NULL)
+        return -RT_ERROR;
+
+    buf = rt_malloc(AT_CMD_PAYLOAD_LEN);
     if (buf == RT_NULL) {
         mw_loge("bt send at cmd: out of memory\n");
         return -RT_ENOMEM;
@@ -127,11 +128,17 @@ rt_err_t bt_module_send_at_cmd(const char *atcmd)
     return RT_EOK;
 }
 
+/* 固定格式指令的发送包装: 成功返回 0, 失败返回 -1 */
+static int send_at(const char *cmd)
+{
+    return (bt_module_send_at_cmd(cmd) == RT_EOK) ? 0 : -1;
+}
+
 /*
  * bt_rx_entry() - blueware -> 应用, 走 bt_sw_cfg.rx_queue。
  *
- * 阻塞在 rx_queue 上, 打印栈上报的每条响应/指示。开机会依次收到
- * IS(栈启动完成)、MW<版本>、MM<名称>、MN<PIN>、MF<自动配置>。
+ * 收到一条指示就交给 bt_module_parse_urc() 解析; 接收超时 200ms, 用于
+ * 轮询电话簿自动同步状态机 (连接后延迟 1.5s 发 AT#PB, 等 "PC" 结束)。
  */
 static void bt_rx_entry(void *parameter)
 {
@@ -145,99 +152,258 @@ static void bt_rx_entry(void *parameter)
 
     while (1) {
         rt_memset(buf, 0, AT_CMD_PAYLOAD_LEN);
-        if (rt_mq_recv(rx_queue, buf, AT_CMD_PAYLOAD_LEN, RT_WAITING_FOREVER) != RT_EOK)
-            continue;
 
-        buf[AT_CMD_PAYLOAD_LEN - 1] = '\0';
-        // rt_kprintf("bt <-- {%s}\n", buf);
-
-        /* 指示 "IS": 蓝牙栈启动完成 */
-        if (rt_strstr(buf, "IS") != RT_NULL)
-            g_bt_stack_up = 1;
-
-#if MW_BT_TPMS_ENABLE
-        /* 指示 "LP": TPMS BLE 扫描上报, 交给 bt_tpms 做协议解析 */
-        {
-            char *ind = buf;
-
-            while (*ind == '\r' || *ind == '\n')
-                ind++;
-
-            if (rt_strncmp(ind, "LP", 2) == 0) {
-                rt_size_t len = rt_strlen(ind);
-
-                /* bt_tpms_task_add() 的长度参数是 uint8_t */
-                if (len > 255)
-                    len = 255;
-
-                bt_tpms_task_add((uint8_t *)ind, (uint8_t)len,
-                                 BT_TPMS_ANALYSIS_DATA_CMD);
-            }
+        if (rt_mq_recv(rx_queue, buf, AT_CMD_PAYLOAD_LEN,
+                       rt_tick_from_millisecond(BT_RX_POLL_PERIOD_MS)) == RT_EOK) {
+            buf[AT_CMD_PAYLOAD_LEN - 1] = '\0';
+            bt_module_parse_urc(buf);
         }
-#endif
+
+        bt_module_parse_poll();
     }
 }
 
-/*
- * bt_tx_entry() - 等在栈起来后, 下发一串 AT 指令做通路自检。
- * 回复由 bt_rx_entry() 打印。正式版本可关掉 MW_BT_AT_DEMO_ENABLE,
- * 改由业务层调用 bt_module_send_at_cmd()。
- */
-static void bt_tx_entry(void *parameter)
+/* ---------------- 对外语义接口 ---------------- */
+
+int bt_module_set_switch(bool on)
 {
-    (void)parameter;
+    int ret;
+    int keep_scanning;
 
-    while (!g_bt_stack_up)
-        rt_thread_mdelay(100);
+#if MW_BT_MODULE_HAS_CLASSIC
+    g_bt_powered = on ? 1 : 0;
+    bt_module_parse_set_powered(g_bt_powered);
 
-    mw_logi("bt tx: stack up, starting AT command demo\n");
-    rt_thread_mdelay(200);
+    ret = send_at(on ? "AT#P1\r\n" : "AT#P0\r\n");
+    keep_scanning = on;
+#else
+    /*
+     * BLE-only 模组 (D40L): 经典蓝牙开关不能关断 BLE 控制器, 否则库的
+     * ON_CLOSE_BT 会调用 scooter_ble_tpms_switch_scanner(0) 停掉胎压扫描.
+     * 这里始终发 AT#P1, 保证 BLE 扫描常开; 开关只对经典功能有意义.
+     */
+    (void)on;
+    g_bt_powered = 1;
+    bt_module_parse_set_powered(1);
+
+    ret = send_at("AT#P1\r\n");
+    keep_scanning = 1;
+#endif
 
 #if MW_BT_TPMS_ENABLE
-    /*
-     * 启动 TPMS BLE 扫描。
-     * AT#LS5,<interval>,<window>: 扫描间隔/窗口, 单位 0.625ms, 取 64 -> 40ms;
-     * 胎压协议建议扫描全开(窗口=间隔)。AT#LS61 开扫描, 之后经 rx_queue 上报 LP。
-     */
-    bt_module_send_at_cmd("AT#LS5,64,64\r\n");
-    rt_thread_mdelay(100);
-    bt_module_send_at_cmd("AT#LS61\r\n");
-    rt_thread_mdelay(100);
+    /* 需要扫描时恢复 BLE 胎压扫描参数并启动 */
+    if (keep_scanning) {
+        bt_module_send_at_cmd("AT#LS5,64,64\r\n");
+        bt_module_send_at_cmd("AT#LS61\r\n");
+    }
 #endif
 
-#if MW_BT_AT_DEMO_ENABLE
-    bt_module_send_at_cmd("AT#MY\r\n");   /* 查询固件版本   -> MW... */
-    rt_thread_mdelay(100);
-    bt_module_send_at_cmd("AT#DF\r\n");   /* 查询本机地址   -> DB... */
-    rt_thread_mdelay(100);
-    bt_module_send_at_cmd("AT#MX\r\n");   /* 导出配对列表   -> MX/OK */
-    rt_thread_mdelay(100);
-    bt_module_send_at_cmd("AT#CA\r\n");   /* 进入配对模式   -> II + OK */
-#endif
-
-    mw_logi("bt tx: command sequence sent\n");
+    return ret;
 }
 
-static void bt_queue_threads_start(void)
+int bt_module_get_switch(void)
 {
-    rt_thread_t rx_thread, tx_thread;
-
-    rx_thread = rt_thread_create(BT_RX_THREAD_NAME, bt_rx_entry, RT_NULL,
-                                 BT_QUEUE_THREAD_STACK, BT_QUEUE_THREAD_PRIO,
-                                 BT_QUEUE_THREAD_TICK);
-    if (rx_thread != RT_NULL)
-        rt_thread_startup(rx_thread);
-    else
-        mw_loge("create bt_rx thread failed!\n");
-
-    tx_thread = rt_thread_create(BT_TX_THREAD_NAME, bt_tx_entry, RT_NULL,
-                                 BT_QUEUE_THREAD_STACK, BT_QUEUE_THREAD_PRIO,
-                                 BT_QUEUE_THREAD_TICK);
-    if (tx_thread != RT_NULL)
-        rt_thread_startup(tx_thread);
-    else
-        mw_loge("create bt_tx thread failed!\n");
+    return g_bt_powered;
 }
+
+int bt_module_enter_pairing(void)
+{
+    return send_at("AT#CA\r\n");
+}
+
+int bt_module_exit_pairing(void)
+{
+    return send_at("AT#CB\r\n");
+}
+
+int bt_module_clear_pairlist(int index)
+{
+    char cmd[16];
+
+    if (index > 0) {
+        rt_snprintf(cmd, sizeof(cmd), "AT#CV%d\r\n", index);
+        return send_at(cmd);
+    }
+
+    return send_at("AT#CV\r\n");
+}
+
+int bt_module_hfp_connect(const char *target)
+{
+    char cmd[32];
+
+    if ((target == RT_NULL) || (target[0] == '\0'))
+        return send_at("AT#CC\r\n");
+
+    rt_snprintf(cmd, sizeof(cmd), "AT#CC%s\r\n", target);
+
+    return send_at(cmd);
+}
+
+int bt_module_hfp_disconnect(void)
+{
+    return send_at("AT#CD\r\n");
+}
+
+int bt_module_call_answer(void)
+{
+    return send_at("AT#CE\r\n");
+}
+
+int bt_module_call_reject(void)
+{
+    return send_at("AT#CF\r\n");
+}
+
+int bt_module_call_hangup(void)
+{
+    return send_at("AT#CG\r\n");
+}
+
+int bt_module_call_redial(void)
+{
+    return send_at("AT#CH\r\n");
+}
+
+int bt_module_call_dial(const char *number)
+{
+    char cmd[48];
+
+    if ((number == RT_NULL) || (number[0] == '\0'))
+        return -1;
+
+    rt_snprintf(cmd, sizeof(cmd), "AT#CW%s\r\n", number);
+
+    return send_at(cmd);
+}
+
+int bt_module_call_dtmf(char key)
+{
+    char cmd[16];
+
+    if (((key >= '0') && (key <= '9')) ||
+        (key == '*') || (key == '#') ||
+        ((key >= 'A') && (key <= 'D')) || ((key >= 'a') && (key <= 'd'))) {
+        rt_snprintf(cmd, sizeof(cmd), "AT#CX%c\r\n", key);
+        return send_at(cmd);
+    }
+
+    return -1;
+}
+
+int bt_module_call_mute_toggle(void)
+{
+    return send_at("AT#CM\r\n");
+}
+
+int bt_module_call_set_volume(uint8_t vol)
+{
+    char cmd[16];
+
+    if (vol > 15)
+        vol = 15;
+
+    rt_snprintf(cmd, sizeof(cmd), "AT#CK%d\r\n", vol);
+
+    return send_at(cmd);
+}
+
+int bt_module_call_set_mic_gain(uint8_t gain)
+{
+    char cmd[16];
+
+    if (gain > 15)
+        gain = 15;
+
+    rt_snprintf(cmd, sizeof(cmd), "AT#CL%d\r\n", gain);
+
+    return send_at(cmd);
+}
+
+int bt_module_music_toggle(void)
+{
+    return send_at("AT#MA\r\n");
+}
+
+int bt_module_music_play(void)
+{
+    return send_at("AT#MS\r\n");
+}
+
+int bt_module_music_pause(void)
+{
+    return send_at("AT#MB\r\n");
+}
+
+int bt_module_music_stop(void)
+{
+    return send_at("AT#MC\r\n");
+}
+
+int bt_module_music_prev(void)
+{
+    return send_at("AT#ME\r\n");
+}
+
+int bt_module_music_next(void)
+{
+    return send_at("AT#MD\r\n");
+}
+
+int bt_module_a2dp_connect_last(void)
+{
+    return send_at("AT#MI\r\n");
+}
+
+int bt_module_a2dp_disconnect(void)
+{
+    return send_at("AT#DA\r\n");
+}
+
+/* 查询本机经典蓝牙地址: 模块以 "DB<addr>" 指示返回, 解析后存入 state.local_addr */
+int bt_module_query_local_addr(void)
+{
+    return send_at("AT#DB\r\n");
+}
+
+int bt_module_music_set_volume(uint8_t vol)
+{
+    char cmd[16];
+
+    if (vol > 100)
+        vol = 100;
+
+    rt_snprintf(cmd, sizeof(cmd), "AT#VF%03d\r\n", vol);
+
+    return send_at(cmd);
+}
+
+int bt_module_music_volume_up(void)
+{
+    return send_at("AT#VP\r\n");
+}
+
+int bt_module_music_volume_down(void)
+{
+    return send_at("AT#VD\r\n");
+}
+
+int bt_module_phonebook_sync(void)
+{
+    return bt_module_parse_phonebook_sync_start();
+}
+
+int bt_module_phonebook_sync_stop(void)
+{
+    return send_at("AT#PS\r\n");
+}
+
+int bt_module_calllog_sync(void)
+{
+    return bt_module_parse_calllog_sync_start();
+}
+
+/* ---------------- 协议栈/线程 ---------------- */
 
 /*
  * bt_stack_entry() - 蓝牙栈主线程。
@@ -248,14 +414,17 @@ static void bt_queue_threads_start(void)
 static void bt_stack_entry(void *parameter)
 {
     bt_hw_cfg_t bt_hw_cfg = {0, BT_UART_DEV_NAME, 2, 0, 0, 0};
-    bt_sw_cfg_t bt_sw_cfg;
+    /* 必须零初始化: 库会按 28 字节读取本结构, 未显式赋值的字段(尤其
+     * profile_mask)必须是 0, 否则库会读到栈上残留值 */
+    bt_sw_cfg_t bt_sw_cfg = {0};
     void *tx_pool, *rx_pool;
+    rt_thread_t rx_thread;
 
     (void)parameter;
 
     /* aic8800 上电稳定后再拉起 wlan 驱动 */
     rt_thread_mdelay(BT_WLAN_PWR_ON_DELAY_MS);
-    if (rt_wlan_set_mode(RT_WLAN_DEVICE_STA_NAME, RT_WLAN_STATION) != RT_EOK) {
+    if (rt_wlan_set_mode(RT_WLAN_DEVICE_AP_NAME, RT_WLAN_AP) != RT_EOK) {
         mw_loge("bt wlan set mode failed!\n");
         return;
     }
@@ -289,6 +458,10 @@ static void bt_stack_entry(void *parameter)
     bt_sw_cfg.ancs_enable         = 0;
     bt_sw_cfg.absvol_enable       = 0;   /* 1: 使能 AT+ABSVOL */
     bt_sw_cfg.module_type         = FSC_MODULE_BW121;
+    bt_sw_cfg.profile_mask        = BT_PROFILE_MASK_DEFAULT;
+
+    /* 用 rt_kprintf 而不是 mw_logi: MW_LOGL_DEFAULT=ERROR, info 级默认被编掉 */
+    rt_kprintf("bt profile_mask=0x%x\n", bt_sw_cfg.profile_mask);
 
     /* 注意: 与源工程 main.c 一致 —— 返回 0 视为失败 */
     if (fscbt_init(&bt_hw_cfg, &bt_sw_cfg) == 0) {
@@ -296,8 +469,26 @@ static void bt_stack_entry(void *parameter)
         return;
     }
 
-    /* 起队列收发线程: rx 打印 + tx 驱动 */
-    bt_queue_threads_start();
+    /* 起 rx 线程: 解析指示 + 驱动电话簿同步状态机 */
+    rx_thread = rt_thread_create(BT_RX_THREAD_NAME, bt_rx_entry, RT_NULL,
+                                 BT_RX_THREAD_STACK, BT_RX_THREAD_PRIO,
+                                 BT_RX_THREAD_TICK);
+    if (rx_thread != RT_NULL)
+        rt_thread_startup(rx_thread);
+    else
+        mw_loge("create bt_rx thread failed!\n");
+
+    {
+        uint8_t sw = 1;
+
+        if (!get_usr_param(USR_PARAM_BT_SWITCH, &sw))
+            sw = 1;
+
+        bt_module_set_switch(sw ? true : false);
+    }
+
+    /* 主动取一次本机蓝牙地址: 亿连热点 SSID 用它做唯一后缀 */
+    bt_module_query_local_addr();
 
     while (1) {
         fscbt_run();
@@ -331,8 +522,8 @@ void bt_module_sleep(void)
     rt_base_t pwr_pin, en_pin;
     rt_object_t obj;
 
-    ///< 1. 先删栈线程(数据生产者), 再删队列收发线程.
-    ///<    用 rt_thread_find 而非保存句柄: bt_tx_entry 发完指令会自行退出.
+    ///< 1. 先删栈线程(数据生产者), 再删 rx 线程.
+    ///<    用 rt_thread_find 而非保存句柄: 线程创建失败时不会留下野句柄.
     tid = rt_thread_find(BT_STACK_THREAD_NAME);
     if (tid != RT_NULL)
         rt_thread_delete(tid);
@@ -341,9 +532,10 @@ void bt_module_sleep(void)
     if (tid != RT_NULL)
         rt_thread_delete(tid);
 
-    tid = rt_thread_find(BT_TX_THREAD_NAME);
-    if (tid != RT_NULL)
-        rt_thread_delete(tid);
+    ///< 释放电话簿/通话记录缓存 (PSRAM)
+    bt_module_phonebook_reset();
+    bt_module_calllog_reset();
+    g_bt_powered = 0;
 
     ///< 2. 关 UART2 并停时钟: 栈已删, 残留数据不应再触发 RX 中断;
     ///<    蓝牙芯片断电后 RX 引脚悬空, 关时钟彻底杜绝噪声中断
@@ -388,4 +580,4 @@ void bt_module_sleep(void)
         rt_timer_stop((rt_timer_t)obj);
 }
 
-#endif
+#endif /* MW_BT_MODULE_ENABLE */

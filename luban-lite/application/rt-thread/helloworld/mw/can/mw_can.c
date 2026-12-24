@@ -1397,7 +1397,7 @@ int mw_can_init(void) {
     rt_err_t ret = 0;
 
     ///< can stan by
-#if 0
+#if 1
     g_can_stb_pin = rt_pin_get(MW_CAN_STB_PIN);
     rt_pin_mode(g_can_stb_pin, PIN_MODE_OUTPUT);
     rt_pin_write(g_can_stb_pin, PIN_LOW);

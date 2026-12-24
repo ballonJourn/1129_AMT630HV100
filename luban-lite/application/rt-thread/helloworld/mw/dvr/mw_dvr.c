@@ -2,7 +2,7 @@
 #include <string.h>
 #include <aic_osal.h>      /* aicos_malloc / aicos_free / MEM_CMA */
 #include "mw_dvr.h"
-/* MPP decode + display path (aligned with third/carlink/src/ec_link.c) */
+/* MPP decode + display path (aligned with third/carlink/eclink_demo/src/ec_link.c) */
 #include "aic_core.h"      /* transitively required by mpp_ge.h */
 #include "mpp_fb.h"        /* mpp_fb_open / close / ioctl, AICFB_* */
 #include "mpp_ge.h"        /* mpp_ge_open / close / bitblt / emit / sync */
@@ -693,7 +693,7 @@ static void dvr_recv_cmd_process(st_bd_ctrl_if_t *pctrl)
 // Decode a JPEG (already in cap->cap_jpg_buf, of size cap->current_jpg_size)
 // and write the resulting frame into the UI layer at the configured display
 // window. Modeled on CarLink's videoPlay() at
-// third/carlink/src/ec_link.c:799.
+// third/carlink/eclink_demo/src/ec_link.c:799.
 //
 // Pipeline:
 //   1. mpp_decoder_get_packet -> fill with JPEG bytes -> put_packet

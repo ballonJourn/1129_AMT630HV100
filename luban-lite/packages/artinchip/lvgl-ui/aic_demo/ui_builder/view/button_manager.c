@@ -81,7 +81,7 @@ void button_manager_event(uint8_t id)
     if (current_click != CLICK_END)
         return;
 
-#if MW_ADC_KEY_ENABLE || MW_IO_KEY_ENABLE || MW_CAN_IO_KEY_ENABLE
+#if MW_ADC_KEY_ENABLE || MW_IO_KEY_ENABLE || MW_CAN_IO_KEY_ENABLE || MW_UART_IO_KEY_ENABLE
     switch (id) 
     {
       case UP_KEY_SHORT_PR:

@@ -552,9 +552,17 @@ static void bind_common(const sc_inst_t *inst)
         put_text(inst, "Starboy-The Weeknd", 0, t);
     }
 
-    /* 状态栏时钟：RTC 没设过时间时显示 "--:--"；12 / 24 小时制取自"时间设置" */
+    design_hooks_refresh_clock(inst);
+}
+
+/* 状态栏时钟：RTC 没设过时间时显示 "--:--"；12 / 24 小时制取自"时间设置"；冒号随 500ms 闪烁 */
+void design_hooks_refresh_clock(const sc_inst_t *inst)
+{
+    char t[40];
+    if (!inst || !inst->objs)
+        return;
     design_clock_text(t, sizeof t, design_live.clock_valid, design_live.clock_hour, design_live.clock_min,
-                      vehicle_get_param_time_format() != 0);
+                      vehicle_get_param_time_format() != 0, design_live.clock_colon);
     put_text(inst, "15:25", 0, t);
 }
 
@@ -900,8 +908,26 @@ static int  get_time(void)         { return vehicle_get_param_time_format() ? 0 
 static void set_time(int i)        { vehicle_set_param_time_format(i == 0 ? 1 : 0); }
 static int  get_unit(void)         { return vehicle_get_param_unit() == MPH ? 1 : 0; }
 static void set_unit(int i)        { vehicle_set_param_unit(i == 1 ? MPH : KM_H); global_refresh_unit(i == 1 ? MPH : KM_H); }
-static int  get_bright(void)       { return vehicle_get_brightness_is_auto() ? 0 : (vehicle_get_param_brightness() > 3 ? 3 : vehicle_get_param_brightness()); }
-static void set_bright(int i)      { if (i == 0) vehicle_set_brightness_auto(); else vehicle_set_param_brightness((uint8_t)i); }
+static int bright_level_to_opt(uint8_t lvl)
+{
+    if (lvl <= 2) return 1;
+    if (lvl <= 4) return 2;
+    return 3;
+}
+static int  get_bright(void)
+{
+    if (vehicle_get_brightness_is_auto()) return 0;
+    return bright_level_to_opt(vehicle_get_param_brightness());
+}
+static void set_bright(int i)
+{
+    if (i == 0) {
+        vehicle_set_brightness_auto();
+    } else {
+        static const uint8_t lv[3] = { 1, 3, 5 };
+        vehicle_set_param_brightness(lv[(i >= 1 && i <= 3) ? i - 1 : 0]);
+    }
+}
 static int  get_ota(void)          { return 0; }
 static void set_ota(int i)         { (void)i; }
 

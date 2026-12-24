@@ -10,6 +10,12 @@
 #include "gpio_key.h"
 #include "can_key.h"
 #include "mile_param.h"
+#if MW_UART_COMM_ENABLE
+#include "mw_uart_common.h"
+#endif
+#if MW_UART_IO_KEY_ENABLE
+#include "uart_io_key.h"
+#endif
 #include "power_manage.h"
 #include "low_power.h"
 #include "433_wireless_unlock.h"
@@ -21,10 +27,10 @@
 #include "mw_wdt.h"
 #include "audio_manage.h"
 
-#define LVDS_RST     "PD.16"
-#define LVDS_STBYB   "PD.15"
-#define LVDS_SLEEP   "PD.17"
-#define LVDS_BK_PIN  "PD.14"
+#define LVDS_RST     "PD.15"
+#define LVDS_STBYB   "PD.14"
+#define LVDS_SLEEP   "PA.9"
+#define LVDS_BK_PIN  "PA.8"
 #define WIFI_BT_ON_PIN  "PD.3"
 
 static uint32_t lvds_rst_pin = 0;
@@ -116,7 +122,18 @@ int mw_init(void) {
     if (mile_param_init() != 0) {
         mw_loge("mile param init error!\n");
         return -1;
-    } 
+    }
+#endif
+
+#if MW_UART_COMM_ENABLE
+#if MW_UART_IO_KEY_ENABLE
+    if (uart_io_key_init() != 0) {
+        mw_loge("mw uart io key init error!\n");
+    }
+#endif
+    if (uart_mcu_init() != 0) {
+        mw_loge("uart mcu init error!\n");
+    }
 #endif
 
 #if MW_CAN_ENABLE
@@ -189,6 +206,12 @@ int mw_init(void) {
 
 #if MW_AUDIO_ENABLE
     /* 声音非必要功能: 起不来只记日志, 不阻断整机初始化 */
+    if (audio_manage_init() != 0) {
+        mw_loge("mw audio init error!\n");
+    }
+#endif
+
+#if MW_AUDIO_ENABLE
     if (audio_manage_init() != 0) {
         mw_loge("mw audio init error!\n");
     }

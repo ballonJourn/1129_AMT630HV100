@@ -3,6 +3,21 @@
 #include <string.h>
 #include "design_clock.h"
 #include "vehicle_time.h"
+#include <time.h>
+
+#include "mw_uart_common.h"
+SystemTime_t get_mcu_time(void)
+{
+    time_t now = time(NULL);
+    struct tm *l = localtime(&now);
+    SystemTime_t t = {0};
+    if (l) {
+        t.tm_year = l->tm_year + 1900; t.tm_mon = l->tm_mon + 1; t.tm_mday = l->tm_mday;
+        t.tm_hour = l->tm_hour; t.tm_min = l->tm_min; t.tm_sec = l->tm_sec;
+    }
+    return t;
+}
+const char *get_mcu_version(void) { return "sim"; }
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -10,7 +25,7 @@ static int fails = 0;
 static const char *txt(bool valid, int h, int m, bool f24)
 {
     static char b[16];
-    design_clock_text(b, sizeof b, valid, h, m, f24);
+    design_clock_text(b, sizeof b, valid, h, m, f24, true);
     return b;
 }
 
@@ -32,6 +47,8 @@ int main(void)
     CHECK(!strcmp(txt(true, 24, 0, true),   "--:--"));
     CHECK(!strcmp(txt(true, -1, 0, true),   "--:--"));
     CHECK(!strcmp(txt(true, 10, 60, true),  "--:--"));
+    /* 冒号隐藏（500ms 闪烁的暗相）：用空格占位 */
+    { char b[16]; design_clock_text(b, sizeof b, true, 15, 25, true, false); CHECK(!strcmp(b, "15 25")); }
     /* 时间来源：测试覆盖值 / 强制无效 / 恢复读系统时间 */
     int h = -1, m = -1;
     vehicle_time_test_set(7, 8);

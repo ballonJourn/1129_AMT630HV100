@@ -57,6 +57,7 @@ typedef enum {
     VEH_LIGHT_READY,            ///< 0：off, 1:on
     VEH_LIGHT_GPS,             ///< 0：off, 1:on
     VEH_LIGHT_GB,             ///< 0：off, 1:on
+    VEH_LIGHT_OVERTAKING,     ///< 0：off, 1:on
 
     ///< Gear and Oil Data
     VEH_GEAR_POSITION,  ///< Gear position, 0/1: Park 2: Drive 3: Reverse
@@ -210,6 +211,10 @@ typedef enum {
 
     ///< DVR playback state (drives UI home-page hide/show)
     VEH_DVR_PLAYING,  ///< 0: DVR not rendering to UI layer, 1: DVR is rendering
+
+    ///< UART MCU 协议上报(uart_communicate 模块)
+    VEH_CAR_ACTIVE,   ///< 车辆激活状态(MCU 0x0002 上报值取反)
+    VEH_BLW_PLAY_STATE, ///< 背光音乐播放状态, 0: 停止 1: 播放(MCU 0x0012)
 
     VEH_DATA_END,
 } veh_data_e;

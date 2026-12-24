@@ -314,7 +314,20 @@ int upg_type_check(enum boot_device bd)
      * normal boot is disabled by product requirement; only an application-
      * initiated reboot with REBOOT_REASON_BL_UPGRADE enters U-Disk upgrade.
      */
-
+#if defined(AICUPG_UDISK_ENABLE)
+    /*
+     * D21x udisk upgrade in bootloader
+     * D13x maybe BROM not recognize the udisk but bootloader can recognize it
+     */
+    boot_time_trace("UDISK checked");
+    if (usbh_init() == 0) {
+        if (usbh_hub_connect_check()) {
+            upg_type = UPG_TYPE_UDISK;
+            upg_mode = UPG_MODE_NORMAL;
+            return 0;
+        }
+    }
+#endif
     if (userid_check()) {
         if (usbd_connect_pc_check()) {
             upg_type = UPG_TYPE_USB;

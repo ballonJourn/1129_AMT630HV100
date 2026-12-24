@@ -42,7 +42,7 @@ void home_logic_init()
     mileage_calc_init();
     ref_mileage_calc_init();
     
-#if MW_ADC_KEY_ENABLE || MW_IO_KEY_ENABLE || MW_CAN_IO_KEY_ENABLE
+#if MW_ADC_KEY_ENABLE || MW_IO_KEY_ENABLE || MW_CAN_IO_KEY_ENABLE || MW_UART_IO_KEY_ENABLE
     set_key_event_cb(button_manager_event) ;
 #endif
 

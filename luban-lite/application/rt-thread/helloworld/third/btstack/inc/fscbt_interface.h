@@ -56,6 +56,10 @@ typedef struct
 	unsigned char ancs_enable;			/* ancs on/off */
     unsigned char absvol_enable;		/*k abs vol on/off */
 	int module_type;     //M00ULE_TYPE_E
+	/* 协议特性掩码(2026-12-23 版库新增, 本字段必须保留在结构体末尾):
+	 * 0 = 使用库内默认值 0x5A0; 已知位: 0x20=A2DP, 0x80=AVRCP Controller,
+	 * 0x100=AVRCP Target, 0x200=HID, 其余位按库默认保留 */
+	unsigned int profile_mask;
 }bt_sw_cfg_t;
 
 /*!

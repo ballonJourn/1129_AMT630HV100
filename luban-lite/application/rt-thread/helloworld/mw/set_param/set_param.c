@@ -192,8 +192,7 @@ static void check_usr_param(void) {
 #endif
 }
 
-static void check_start_source(uint8_t start_src) {
-#if POWER_MANAGE_ENABLE
+void check_start_source(uint8_t start_src) {  ///< 供 uart_communicate MCU 启动源解析调用
     if (start_src) {
         start_by_acc = true;
         rt_log_info("\r\nStart by acc\n");
@@ -209,10 +208,6 @@ static void check_start_source(uint8_t start_src) {
         usr_param.usr_set.brightness = 3;
         usr_param.usr_set.auto_headlight = 0;
     }
-#else
-    start_by_acc = true;
-#endif
-    
     check_usr_param();
     is_recovery_usr_param = true;
 }

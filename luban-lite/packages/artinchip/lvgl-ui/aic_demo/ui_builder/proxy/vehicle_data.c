@@ -35,12 +35,6 @@ static const Signal_Lamp_Mapping_t signalMaps[] = {
     {ICON_CHARGE      , VEH_CHARGER_STATUS} ,
 };
 
-static const int drvModeMaps[] = {
-    [0] = DRV_MODE_N ,
-    [1] = DRV_MODE_E ,
-    [2] = DRV_MODE_S ,
-};
-
 
 
 int32_t vehicle_get_data_signal_lamp(signal_e lamp)
@@ -119,24 +113,30 @@ int32_t vehicle_get_data_power()
 int32_t vehicle_get_data_drv_mode() 
 {
 #if !ON_PC_CACLE
-    int32_t drv_mode = vehicle_get_data(VEH_DRIVE_MODE);
-    return drv_mode > DRV_MODE_S ? VEH_INVALID_VALUE : drvModeMaps[drv_mode] ;
+    switch (vehicle_get_data(VEH_DRIVE_MODE)) {
+        case 1: return DRV_MODE_N;
+        case 2: return DRV_MODE_E;
+        case 3: return DRV_MODE_S;
+        default: return VEH_INVALID_VALUE;
+    }
 #endif
 
-    return 0 ;
+    return DRV_MODE_N;
 }
 
-///< 驾驶模式索引：直接透传 CAN VEH_DRIVE_MODE 原始编码 (0 normal / 1 eco / 2 sport)，
-///< 与 mode_index_e 的顺序一致，供 home_refresh_mode_index 使用。
-///< 不要改用 vehicle_get_data_drv_mode()：那个返回 drv_mode_e，其 0/1 顺序与
-///< mode_index_e 相反，会把 normal / eco 显示颠倒。
+///< 驾驶模式索引: VEH_DRIVE_MODE 实际编码为 0 SETTING / 1 Normal / 2 ECO / 3 SPORT(mw_can.c),
+///< 转成 mode_index_e 三档, 供 home_refresh_mode_index / design_mode_page 使用。
 int32_t vehicle_get_data_mode_index()
 {
 #if !ON_PC_CACLE
-    return vehicle_get_data(VEH_DRIVE_MODE);
+    switch (vehicle_get_data(VEH_DRIVE_MODE)) {
+        case 2:  return MODE_ECO;
+        case 3:  return MODE_SPORT;
+        default: return MODE_NORMAL;
+    }
 #endif
 
-    return 0 ;
+    return MODE_NORMAL;
 }
 
 int32_t vehicle_get_data_remain_battary()

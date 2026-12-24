@@ -220,6 +220,12 @@ int restore_factory_usr_param(void);
 
 bool is_acc_start(void);
 
+/**
+ * @brief  处理启动源(MCU 0x000E 上报/上电默认), uart_communicate 模块调用
+ * @param  start_src 0:BAT 启动 1:ACC 启动
+ */
+void check_start_source(uint8_t start_src);
+
 #ifdef __cplusplus
 }
 #endif //__cplusplus

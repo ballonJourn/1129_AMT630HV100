@@ -101,3 +101,17 @@ int virtual_button_enabled(void)
 {
     return getenv("SIM_NO_VKEYS") == NULL;
 }
+
+#include "mw_uart_common.h"
+SystemTime_t get_mcu_time(void)
+{
+    time_t now = time(NULL);
+    struct tm *l = localtime(&now);
+    SystemTime_t t = {0};
+    if (l) {
+        t.tm_year = l->tm_year + 1900; t.tm_mon = l->tm_mon + 1; t.tm_mday = l->tm_mday;
+        t.tm_hour = l->tm_hour; t.tm_min = l->tm_min; t.tm_sec = l->tm_sec;
+    }
+    return t;
+}
+const char *get_mcu_version(void) { return "sim"; }

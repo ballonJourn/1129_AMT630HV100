@@ -7,6 +7,7 @@
  * 绑定方式：按设计稿里的占位文字（"100"、"TRIP:32.8km"…）或节点 id 找控件，运行时改文字。
  * 取不到有效数据的一律显示 "--"，不显示设计稿里的示例值。 */
 
+void design_hooks_refresh_clock(const sc_inst_t *inst);
 void design_hooks_show(const char *page, sc_inst_t *inst);   /* 页面刚建好 */
 void design_hooks_tick(const char *page, sc_inst_t *inst);   /* 每 200ms */
 void design_hooks_gauge_sweep(void);                         /* 开机自检：速度弧 + 指针扫一遍（0→满量程→当前车速） */

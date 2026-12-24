@@ -18,6 +18,7 @@ typedef uint8_t rt_uint8_t; typedef uint16_t rt_uint16_t; typedef long rt_err_t;
 #define RT_TICK_PER_SECOND 1000
 struct rt_thread { pthread_t th; void (*entry)(void*); void *param; int started; };
 typedef struct rt_thread *rt_thread_t;
+typedef void *rt_device_t;
 #define rt_kprintf printf
 /* msh 命令导出：sim 里不注册，只让文件能编过（hmi_theme 等）*/
 #define MSH_CMD_EXPORT_ALIAS(fn, name, desc)
